@@ -1,8 +1,11 @@
 import sqlite3
+from datetime import date
+from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from pdf import comprobante_pdf, reporte_pdf
+from configuracion import correo_del_taller
+from pdf import comprobante_pdf, dano_pdf, pedido_pdf, reporte_pdf
 
 from creditos import (
     NOMBRE_CALIFICACION,
@@ -30,6 +33,11 @@ COLUMNAS_PAGADOR = (
 # Columnas de un pago sin el PDF (que pesa); el comprobante se pide aparte
 COLUMNAS_PAGO = ("id", "orden_id", "monto", "tipo", "registrado_por", "fecha", *COLUMNAS_PAGADOR)
 METODOS = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}
+
+
+def meses_completos(desde: date, hasta: date) -> int:
+    """Meses completos entre dos fechas: del 7 de octubre al 7 de noviembre es 1 mes."""
+    return (hasta.year - desde.year) * 12 + hasta.month - desde.month - (1 if hasta.day < desde.day else 0)
 
 
 def dinero(valor: float) -> str:
@@ -1030,7 +1038,7 @@ class RepositorioPago(RepositorioBase):
     no_encontrado = "Pago no encontrado"
 
     CONSULTA_COBROS = f"""
-        SELECT o.id, o.estado, o.fecha_ingreso, v.placa, v.marca, v.modelo,
+        SELECT o.id, o.estado, o.fecha_ingreso, o.fecha_limite, o.fecha_listo, v.placa, v.marca, v.modelo,
                c.nombre AS cliente, c.telefono, {TOTAL_ORDEN} AS total, {PAGADO_ORDEN} AS pagado
         FROM ordenes_servicio o
         JOIN vehiculos v ON v.id = o.vehiculo_id
@@ -1192,6 +1200,15 @@ class RepositorioPago(RepositorioBase):
             cobro["estado_pago"] = "parcial"
         else:
             cobro["estado_pago"] = "pendiente"
+        # La deuda corre desde que el trabajo quedó listo (antes solo se aceptan anticipos)
+        cobro["deuda_desde"], cobro["dias_retraso"], cobro["meses_retraso"] = None, 0, 0
+        if cobro["saldo"] > 0 and cobro["estado"] in ("listo", "entregado"):
+            desde = date.fromisoformat(cobro["fecha_listo"] or cobro["fecha_limite"] or cobro["fecha_ingreso"])
+            hoy = date.today()
+            cobro["deuda_desde"] = desde
+            cobro["dias_retraso"] = max(0, (hoy - desde).days)
+            cobro["meses_retraso"] = max(0, meses_completos(desde, hoy))
+        cobro.pop("fecha_limite")
         return cobro
 
 
@@ -1497,3 +1514,244 @@ class RepositorioTarea(RepositorioBase):
         if tarea["asignado_a"] not in (None, usuario_id):
             raise HTTPException(status_code=404, detail=self.no_encontrado)
         return tarea
+
+
+class RepositorioProveedor(RepositorioBase):
+    """Proveedores (las «productoras») a los que se les piden productos nuevos."""
+
+    tabla = "proveedores"
+    columnas = ("nombre", "contacto", "correo", "telefono", "direccion", "productos", "activo")
+    no_encontrado = "Proveedor no encontrado"
+
+    CONSULTA = """
+        SELECT p.*, (SELECT COUNT(*) FROM pedidos x WHERE x.proveedor_id = p.id) AS pedidos,
+               (SELECT COUNT(*) FROM pedidos x WHERE x.proveedor_id = p.id AND x.estado = 'en_camino') AS en_camino
+        FROM proveedores p
+    """
+
+    def listar(self) -> list[dict]:
+        return [dict(fila) for fila in self.con.execute(self.CONSULTA + " ORDER BY p.nombre").fetchall()]
+
+    def obtener_completo(self, proveedor_id: int) -> dict:
+        self.obtener_por_id(proveedor_id)
+        return dict(self.con.execute(self.CONSULTA + " WHERE p.id = ?", (proveedor_id,)).fetchone())
+
+    def eliminar(self, proveedor_id: int) -> None:
+        self.obtener_por_id(proveedor_id)
+        if self.con.execute("SELECT 1 FROM pedidos WHERE proveedor_id = ?", (proveedor_id,)).fetchone():
+            raise HTTPException(
+                status_code=400, detail="El proveedor tiene pedidos en el historial: desmárquelo como activo"
+            )
+        self.con.execute("DELETE FROM proveedores WHERE id = ?", (proveedor_id,))
+
+
+class RepositorioPedido(RepositorioBase):
+    """Pedidos de producto nuevo: pedido → en camino (con su camión) → recibido por la administración."""
+
+    tabla = "pedidos"
+    columnas = ("proveedor_id", "notas", "creado_por")
+    no_encontrado = "Pedido no encontrado"
+
+    CONSULTA = """
+        SELECT x.id, x.proveedor_id, x.estado, x.notas, x.creado_por, x.fecha, x.factura_proveedor, x.camion_placa,
+               x.camion_descripcion, x.conductor, x.empresa_transporte, x.fecha_envio, x.fecha_estimada,
+               x.recibido_por, x.fecha_recibido, p.nombre AS proveedor, p.correo AS proveedor_correo,
+               p.contacto, p.telefono
+        FROM pedidos x JOIN proveedores p ON p.id = x.proveedor_id
+    """
+
+    @staticmethod
+    def codigo(pedido_id: int) -> str:
+        return f"PED-{pedido_id:06d}"
+
+    def listar(self, estado: str | None = None) -> list[dict]:
+        donde, valores = (" WHERE x.estado = ?", [estado]) if estado else ("", [])
+        filas = self.con.execute(self.CONSULTA + donde + " ORDER BY x.fecha DESC, x.id DESC", valores).fetchall()
+        return [self._completar(dict(fila)) for fila in filas]
+
+    def obtener_completo(self, pedido_id: int) -> dict:
+        self.obtener_por_id(pedido_id)
+        return self._completar(dict(self.con.execute(self.CONSULTA + " WHERE x.id = ?", (pedido_id,)).fetchone()))
+
+    def _completar(self, pedido: dict) -> dict:
+        pedido["codigo"] = self.codigo(pedido["id"])
+        pedido["productos"] = [dict(f) for f in self.con.execute(
+            """
+            SELECT d.*, COALESCE((SELECT SUM(n.cantidad) FROM danos_pedido n WHERE n.detalle_id = d.id), 0) AS danados
+            FROM detalle_pedido d WHERE d.pedido_id = ? ORDER BY d.id
+            """,
+            (pedido["id"],),
+        )]
+        pedido["danos"] = self._danos("WHERE n.pedido_id = ?", (pedido["id"],))
+        pedido["total"] = round(sum((d["costo_unitario"] or 0) * d["cantidad"] for d in pedido["productos"]), 2)
+        return pedido
+
+    def _danos(self, donde: str, valores: tuple) -> list[dict]:
+        filas = self.con.execute(
+            f"""
+            SELECT n.id, n.pedido_id, n.detalle_id, n.cantidad, n.descripcion, n.reportado_por, n.fecha,
+                   d.producto, d.codigo, d.tanda
+            FROM danos_pedido n JOIN detalle_pedido d ON d.id = n.detalle_id {donde} ORDER BY n.id
+            """,
+            valores,
+        ).fetchall()
+        return [{**dict(f), "numero": f"DAN-{f['id']:06d}"} for f in filas]
+
+    def crear_pedido(self, datos: dict, usuario: str) -> dict:
+        proveedor = RepositorioProveedor(self.con).obtener_por_id(datos["proveedor_id"])
+        if not proveedor["activo"]:
+            raise HTTPException(status_code=400, detail="Ese proveedor no está activo")
+        productos = []
+        for producto in datos["productos"]:
+            if producto["repuesto_id"] is not None:
+                repuesto = RepositorioRepuesto(self.con).obtener_por_id(producto["repuesto_id"])
+                producto = {**producto, "producto": producto["producto"] or repuesto["nombre"], "precio_venta": None}
+            productos.append(producto)
+        pedido = self.crear({"proveedor_id": proveedor["id"], "notas": datos.get("notas"), "creado_por": usuario})
+        for producto in productos:
+            self.con.execute(
+                """
+                INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, tanda, cantidad, costo_unitario, precio_venta)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (pedido["id"], producto["repuesto_id"], producto["producto"], producto["codigo"], producto["tanda"],
+                 producto["cantidad"], producto["costo_unitario"], producto["precio_venta"]),
+            )
+        self.guardar_pdf(pedido["id"])
+        return self.obtener_completo(pedido["id"])
+
+    def en_camino(self, pedido_id: int, datos: dict) -> dict:
+        """El proveedor lo despachó: se anota el camión. Se puede corregir mientras viene en camino."""
+        pedido = self.obtener_por_id(pedido_id)
+        if pedido["estado"] == "recibido":
+            raise HTTPException(status_code=400, detail="Este pedido ya se recibió")
+        fecha_estimada = datos["fecha_estimada"].isoformat() if datos.get("fecha_estimada") else None
+        self.con.execute(
+            """
+            UPDATE pedidos SET estado = 'en_camino', camion_placa = ?, camion_descripcion = ?, conductor = ?,
+                   empresa_transporte = ?, factura_proveedor = ?, fecha_estimada = ?,
+                   fecha_envio = COALESCE(fecha_envio, datetime('now', 'localtime'))
+            WHERE id = ?
+            """,
+            (datos["camion_placa"].upper(), datos.get("camion_descripcion"), datos["conductor"],
+             datos.get("empresa_transporte"), datos.get("factura_proveedor"), fecha_estimada, pedido_id),
+        )
+        self.guardar_pdf(pedido_id)
+        return self.obtener_completo(pedido_id)
+
+    def recibir(self, pedido_id: int, usuario: str) -> dict:
+        """La administración confirma que llegó: el producto entra al almacén (los nuevos se crean)."""
+        pedido = self.obtener_completo(pedido_id)
+        if pedido["estado"] == "recibido":
+            raise HTTPException(status_code=400, detail="Este pedido ya se recibió")
+        for producto in pedido["productos"]:
+            if producto["repuesto_id"] is not None and self.con.execute(
+                "SELECT 1 FROM repuestos WHERE id = ?", (producto["repuesto_id"],)
+            ).fetchone():
+                self.con.execute(
+                    "UPDATE repuestos SET existencia = existencia + ? WHERE id = ?",
+                    (producto["cantidad"], producto["repuesto_id"]),
+                )
+            else:
+                nuevo_repuesto = RepositorioRepuesto(self.con).crear({
+                    "nombre": producto["producto"],
+                    "precio": producto["precio_venta"] or producto["costo_unitario"] or 1,
+                    "existencia": producto["cantidad"],
+                })
+                self.con.execute(
+                    "UPDATE detalle_pedido SET repuesto_id = ? WHERE id = ?", (nuevo_repuesto["id"], producto["id"])
+                )
+        self.con.execute(
+            "UPDATE pedidos SET estado = 'recibido', recibido_por = ?, fecha_recibido = datetime('now', 'localtime') WHERE id = ?",
+            (usuario, pedido_id),
+        )
+        self.guardar_pdf(pedido_id)
+        return self.obtener_completo(pedido_id)
+
+    def reportar_dano(self, pedido_id: int, datos: dict, usuario: str) -> dict:
+        """Producto que llegó dañado: se descuenta del almacén y queda el reporte para el proveedor."""
+        pedido = self.obtener_completo(pedido_id)
+        if pedido["estado"] != "recibido":
+            raise HTTPException(status_code=400, detail="Primero marque el pedido como recibido")
+        producto = next((p for p in pedido["productos"] if p["id"] == datos["detalle_id"]), None)
+        if producto is None:
+            raise HTTPException(status_code=404, detail="Ese producto no es de este pedido")
+        disponibles = producto["cantidad"] - producto["danados"]
+        if datos["cantidad"] > disponibles:
+            raise HTTPException(status_code=400, detail=f"Solo quedan {disponibles} sin reportar de ese producto")
+        cursor = self.con.execute(
+            "INSERT INTO danos_pedido (pedido_id, detalle_id, cantidad, descripcion, reportado_por) VALUES (?, ?, ?, ?, ?)",
+            (pedido_id, producto["id"], datos["cantidad"], datos["descripcion"], usuario),
+        )
+        if producto["repuesto_id"] is not None:
+            self.con.execute(
+                "UPDATE repuestos SET existencia = MAX(0, existencia - ?) WHERE id = ?",
+                (datos["cantidad"], producto["repuesto_id"]),
+            )
+        dano = self._danos("WHERE n.id = ?", (cursor.lastrowid,))[0]
+        self.con.execute(
+            "UPDATE danos_pedido SET pdf = ? WHERE id = ?",
+            (dano_pdf({**pedido, **dano, "pedido": pedido["codigo"], "cantidad_pedida": producto["cantidad"]}), dano["id"]),
+        )
+        return self.obtener_completo(pedido_id)
+
+    def cancelar(self, pedido_id: int) -> None:
+        if self.obtener_por_id(pedido_id)["estado"] != "pedido":
+            raise HTTPException(status_code=400, detail="Solo se cancela un pedido que todavía no sale del proveedor")
+        self.con.execute("DELETE FROM pedidos WHERE id = ?", (pedido_id,))
+
+    def guardar_pdf(self, pedido_id: int) -> None:
+        self.con.execute(
+            "UPDATE pedidos SET pdf = ? WHERE id = ?", (pedido_pdf(self.obtener_completo(pedido_id)), pedido_id)
+        )
+
+    def pdf(self, pedido_id: int) -> bytes:
+        if self.obtener_por_id(pedido_id)["pdf"] is None:
+            self.guardar_pdf(pedido_id)
+        return self.obtener_por_id(pedido_id)["pdf"]
+
+    def pdf_de_dano(self, dano_id: int) -> bytes:
+        fila = self.con.execute("SELECT pdf FROM danos_pedido WHERE id = ?", (dano_id,)).fetchone()
+        if fila is None:
+            raise HTTPException(status_code=404, detail="Reporte de daño no encontrado")
+        return fila["pdf"]
+
+    def correo(self, pedido_id: int, motivo: str, dano_id: int | None = None) -> dict:
+        """Mensaje para el proveedor (con el correo del taller en copia), listo para abrir en el correo."""
+        p = self.obtener_completo(pedido_id)
+        lista = "\n".join(
+            f"- {d['producto']} · código {d['codigo']} · tanda {d['tanda'] or '—'} · {d['cantidad']} unidades"
+            for d in p["productos"]
+        )
+        camion = (
+            f"{p['camion_placa']} ({p['camion_descripcion'] or 'sin descripción'}), conductor {p['conductor']}"
+            if p["camion_placa"] else "sin camión registrado"
+        )
+        saludo = f"Buen día{', ' + p['contacto'] if p['contacto'] else ''}:"
+        if motivo == "pedido":
+            asunto = f"Pedido {p['codigo']} · Taller Mecánico"
+            cuerpo = f"{saludo}\n\nLes hacemos el siguiente pedido:\n{lista}\n\n" + (f"Notas: {p['notas']}\n\n" if p["notas"] else "")
+        elif motivo == "recibido":
+            if p["estado"] != "recibido":
+                raise HTTPException(status_code=400, detail="El pedido todavía no se ha recibido")
+            asunto = f"Pedido {p['codigo']} recibido · Taller Mecánico"
+            cuerpo = (f"{saludo}\n\nLes confirmamos que el pedido {p['codigo']} (factura {p['factura_proveedor'] or '—'}) "
+                      f"llegó al taller el {p['fecha_recibido']} en el camión {camion}.\n\nProductos recibidos:\n{lista}\n\n")
+        else:
+            dano = next((d for d in p["danos"] if d["id"] == dano_id), None)
+            if dano is None:
+                raise HTTPException(status_code=404, detail="Reporte de daño no encontrado")
+            asunto = f"Producto dañado en el pedido {p['codigo']} · Taller Mecánico"
+            cuerpo = (f"{saludo}\n\nEn el pedido {p['codigo']} (factura {p['factura_proveedor'] or '—'}) llegó producto dañado:\n"
+                      f"- Producto: {dano['producto']}\n- Código: {dano['codigo']}\n- Tanda: {dano['tanda'] or '—'}\n"
+                      f"- Cantidad dañada: {dano['cantidad']}\n- Camión: {camion}\n- Recibido el: {p['fecha_recibido']}\n\n"
+                      f"Qué pasó: {dano['descripcion']}\n\nAdjuntamos el reporte {dano['numero']} en PDF.\n\n")
+        cuerpo += "Saludos,\nTaller Mecánico"
+        copia = correo_del_taller()
+        parametros = "&".join(
+            f"{clave}={quote(valor)}" for clave, valor in (("cc", copia), ("subject", asunto), ("body", cuerpo)) if valor
+        )
+        return {
+            "para": p["proveedor_correo"], "copia": copia, "asunto": asunto, "cuerpo": cuerpo,
+            "enlace": f"mailto:{quote(p['proveedor_correo'] or '')}?{parametros}",
+        }

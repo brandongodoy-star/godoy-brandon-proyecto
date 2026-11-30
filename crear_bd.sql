@@ -1,5 +1,9 @@
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS danos_pedido;
+DROP TABLE IF EXISTS detalle_pedido;
+DROP TABLE IF EXISTS pedidos;
+DROP TABLE IF EXISTS proveedores;
 DROP TABLE IF EXISTS tareas;
 DROP TABLE IF EXISTS movimientos;
 DROP TABLE IF EXISTS ventas;
@@ -82,9 +86,17 @@ CREATE TABLE ordenes_servicio (
     calificacion  TEXT CHECK (calificacion IN ('excelente', 'bien', 'con problemas', 'rehacer')),
     indicaciones  TEXT,  -- lo que pidió o avisó el cliente; los mecánicos también lo ven
     fecha_limite  TEXT,  -- cuándo quiere el cliente su vehículo; NULL si no lo especificó
+    fecha_listo   TEXT,  -- cuándo quedó listo: desde ahí se cuenta el retraso del pago
     FOREIGN KEY (vehiculo_id) REFERENCES vehiculos(id),
     FOREIGN KEY (mecanico_id) REFERENCES mecanicos(id)
 );
+
+-- Cuando un trabajo pasa a «listo» se anota la fecha: desde ahí corre la deuda del cliente
+CREATE TRIGGER orden_lista AFTER UPDATE OF estado ON ordenes_servicio
+WHEN NEW.estado = 'listo' AND OLD.estado <> 'listo'
+BEGIN
+    UPDATE ordenes_servicio SET fecha_listo = date('now', 'localtime') WHERE id = NEW.id;
+END;
 
 CREATE TABLE detalle_orden (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -271,6 +283,64 @@ CREATE TABLE tareas (
     realizada_en TEXT
 );
 
+-- Proveedores (las «productoras») a los que se les piden productos nuevos
+CREATE TABLE proveedores (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre    TEXT NOT NULL UNIQUE,
+    contacto  TEXT,
+    correo    TEXT,
+    telefono  TEXT,
+    direccion TEXT,
+    productos TEXT,  -- qué vende
+    activo    INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+);
+
+-- Pedidos de producto nuevo: se piden → vienen en camino (en un camión) → la administración los recibe.
+-- Cada pedido guarda su comprobante en PDF, con el camión que lo transportó.
+CREATE TABLE pedidos (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    proveedor_id       INTEGER NOT NULL REFERENCES proveedores(id),
+    estado             TEXT NOT NULL DEFAULT 'pedido' CHECK (estado IN ('pedido', 'en_camino', 'recibido')),
+    notas              TEXT,
+    creado_por         TEXT,
+    fecha              TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    factura_proveedor  TEXT,  -- número de factura o guía que manda el proveedor
+    camion_placa       TEXT,
+    camion_descripcion TEXT,  -- marca, modelo y color del camión
+    conductor          TEXT,
+    empresa_transporte TEXT,
+    fecha_envio        TEXT,
+    fecha_estimada     TEXT,  -- cuándo debería llegar al taller
+    recibido_por       TEXT,
+    fecha_recibido     TEXT,
+    pdf                BLOB
+);
+
+-- Productos de cada pedido. Si ya existe en el almacén se enlaza; si es nuevo, al recibirlo se crea.
+CREATE TABLE detalle_pedido (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    pedido_id      INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+    repuesto_id    INTEGER REFERENCES repuestos(id) ON DELETE SET NULL,
+    producto       TEXT NOT NULL,
+    codigo         TEXT NOT NULL,  -- código del producto del proveedor
+    tanda          TEXT,           -- lote de fabricación
+    cantidad       INTEGER NOT NULL CHECK (cantidad > 0),
+    costo_unitario REAL CHECK (costo_unitario IS NULL OR costo_unitario > 0),
+    precio_venta   REAL CHECK (precio_venta IS NULL OR precio_venta > 0)  -- solo para productos nuevos
+);
+
+-- Producto que llegó dañado: se le avisa al proveedor con un reporte en PDF
+CREATE TABLE danos_pedido (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    pedido_id     INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+    detalle_id    INTEGER NOT NULL REFERENCES detalle_pedido(id) ON DELETE CASCADE,
+    cantidad      INTEGER NOT NULL CHECK (cantidad > 0),
+    descripcion   TEXT NOT NULL,
+    reportado_por TEXT,
+    fecha         TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    pdf           BLOB
+);
+
 
 INSERT INTO clientes (nombre, telefono, direccion) VALUES
 ('Carlos Mejía',    '9988-1122', 'Barrio Abajo, Comayagua'),
@@ -416,6 +486,31 @@ SELECT 'repuesto_usado', r.nombre || ' × ' || d.cantidad || ' en el proyecto #'
        d.cantidad, d.repuesto_id, d.orden_id, o.fecha_ingreso || ' 08:00:00'
 FROM detalle_orden d JOIN repuestos r ON r.id = d.repuesto_id JOIN ordenes_servicio o ON o.id = d.orden_id;
 
+-- Fecha en que quedaron listos los trabajos de ejemplo que ya terminaron
+UPDATE ordenes_servicio SET fecha_listo = '2026-10-02' WHERE id = 1;
+UPDATE ordenes_servicio SET fecha_listo = '2026-10-04' WHERE id = 2;
+UPDATE ordenes_servicio SET fecha_listo = '2026-10-07' WHERE id = 3;
+UPDATE ordenes_servicio SET fecha_listo = '2026-10-21' WHERE id = 8;
+UPDATE ordenes_servicio SET fecha_listo = '2026-10-21' WHERE id = 9;
+
+-- Proveedores y pedidos de ejemplo: uno ya recibido y otro en camino
+INSERT INTO proveedores (nombre, contacto, correo, telefono, direccion, productos) VALUES
+('Repuestos del Norte',         'Ana Castillo', 'ventas@repuestos-del-norte.example', '2550-1020', 'San Pedro Sula, bulevar del Norte',   'Filtros, aceites y lubricantes'),
+('Distribuidora Frenos y Más',  'Luis Bonilla', 'pedidos@frenosymas.example',         '2233-4040', 'Tegucigalpa, Col. Kennedy, 3.ª calle', 'Frenos, suspensión y amortiguadores');
+
+INSERT INTO pedidos (proveedor_id, estado, notas, creado_por, fecha, factura_proveedor, camion_placa, camion_descripcion,
+                     conductor, empresa_transporte, fecha_envio, fecha_estimada, recibido_por, fecha_recibido) VALUES
+(1, 'recibido', 'Pedido del mes de octubre', 'admin', '2026-10-10 09:00:00', 'FAC-88231', 'C 123456', 'Isuzu NPR blanco',
+ 'Mario Sosa', 'Transportes Rápidos', '2026-10-11 07:30:00', '2026-10-12', 'admin', '2026-10-12 10:15:00'),
+(2, 'en_camino', 'Para los trabajos de suspensión de diciembre', 'recepcion', '2026-11-26 10:00:00', 'FM-5512', 'C 654321',
+ 'Hino 300 azul', 'Jorge Mejía', 'Flota de Frenos y Más', '2026-11-28 08:00:00', '2026-12-01', NULL, NULL);
+
+INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, tanda, cantidad, costo_unitario) VALUES
+(1, 1, 'Filtro de aceite',   'FIL-ACE-001', 'L-2026-10A', 20, 75.00),
+(1, 2, 'Aceite de motor 1L', 'ACE-1L-20W', 'L-2026-09C', 48, 110.00),
+(2, 3, 'Pastillas de freno', 'PAS-DEL-77',  'T-4410',     10, 420.00),
+(2, 8, 'Amortiguador',       'AMO-TRA-15',  'T-4398',      6, 980.00);
+
 -- Tareas de traslado de ejemplo para los auxiliares
 INSERT INTO tareas (tipo, titulo, detalle, taller_id, orden_id, vehiculo_id, creada_por, fecha) VALUES
 ('traer_vehiculo', 'Traer HFG-6789 (Kia Sportage) al Taller Central',
@@ -424,4 +519,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 9;
+PRAGMA user_version = 10;

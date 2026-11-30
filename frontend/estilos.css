@@ -935,6 +935,61 @@ tbody tr.fila-grupo:hover td:first-child { box-shadow: none; }
 .subtitulo-panel { display: flex; align-items: center; gap: 8px; padding: 16px 20px 4px; font-size: 15px; font-weight: 800; border-top: 1px solid var(--borde); }
 @media (max-width: 560px) { .resumen-anticipos { grid-template-columns: 1fr 1fr; } }
 
+/* Cobros: retrasos, buscador e historial por mes */
+.barra-buscar-cobros { border-top: 1px solid var(--borde); }
+tbody tr.fila-retrasada td { background: color-mix(in srgb, var(--peligro) 6%, transparent); }
+tbody tr.fila-retrasada td:first-child { box-shadow: inset 3px 0 0 var(--peligro); }
+.insignia.retraso { animation: latido 2.4s ease-in-out infinite; }
+@keyframes latido { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--peligro) 18%, transparent); } }
+.historial-anios { display: grid; gap: 12px; padding: 16px 20px 20px; }
+.anio-cobros { border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+.anio-cobros > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; background: var(--superficie-2); }
+.anio-cobros > summary::-webkit-details-marker, .mes-cobros > summary::-webkit-details-marker { display: none; }
+.anio-cobros > summary .icono { color: var(--acento); }
+.anio { font-size: 20px; letter-spacing: -0.01em; }
+.monto-anio, .monto-mes { margin-left: auto; font-variant-numeric: tabular-nums; }
+.monto-anio { font-size: 17px; }
+.meses-cobros { display: grid; }
+.mes-cobros { border-top: 1px solid var(--borde); }
+.mes-cobros > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px 12px 22px; cursor: pointer; list-style: none; }
+.mes-cobros > summary:hover { background: var(--superficie-2); }
+.mes-cobros[open] > summary { box-shadow: inset 3px 0 0 var(--acento); }
+.nombre-mes { font-weight: 800; min-width: 92px; }
+.mes-cobros .tabla-contenedor { border-top: 1px dashed var(--borde); }
+
+/* Proveedores y pedidos */
+.tarjeta-pedido { display: grid; gap: 10px; align-content: start; padding: 16px; box-shadow: none; }
+.tarjeta-pedido.estado-pedido { border-left: 3px solid var(--reparacion); }
+.tarjeta-pedido.estado-en_camino { border-left: 3px solid var(--recibido); }
+.tarjeta-pedido.estado-recibido { border-left: 3px solid var(--listo); }
+.tarjeta-pedido .arriba { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tarjeta-pedido .titulo-tarea { display: flex; align-items: center; gap: 8px; }
+.tarjeta-pedido .titulo-tarea .icono { color: var(--acento); width: 18px; height: 18px; }
+.linea-pedido { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.linea-pedido li { position: relative; display: grid; gap: 2px; padding-top: 16px; font-size: 12px; color: var(--texto-tenue); }
+.linea-pedido li strong { font-size: 12.5px; color: var(--texto-suave); }
+.linea-pedido .punto { position: absolute; top: 0; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--borde); }
+.linea-pedido li::before { content: ""; position: absolute; top: 4px; left: 12px; right: -4px; height: 2px; background: var(--borde); }
+.linea-pedido li:last-child::before { display: none; }
+.linea-pedido li.hecho .punto { background: var(--acento); }
+.linea-pedido li.hecho::before { background: color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+.linea-pedido li.actual .punto { box-shadow: 0 0 0 4px var(--acento-suave); }
+.linea-pedido li.hecho strong { color: var(--texto); }
+.productos-pedido { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.productos-pedido li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; padding: 6px 10px; border-radius: var(--radio-chico); background: var(--superficie-2); }
+.productos-pedido .mono { font-size: 12px; color: var(--texto-tenue); }
+.camion-pedido { display: flex; gap: 10px; padding: 10px 12px; border-radius: var(--radio-chico); background: var(--recibido-suave); font-size: 13px; }
+.camion-pedido .icono { flex: none; width: 20px; height: 20px; color: var(--recibido); }
+.camion-pedido span { display: block; color: var(--texto-suave); font-size: 12.5px; }
+.danos-pedido { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.danos-pedido li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radio-chico); background: var(--peligro-suave); font-size: 12.5px; }
+.danos-pedido li > .icono { width: 16px; height: 16px; color: var(--peligro); flex: none; }
+.danos-pedido li > span { flex: 1; min-width: 180px; }
+.tarjeta-pedido .acciones-tarjeta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.fila-producto { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 14px 44px 14px 14px; margin-bottom: 10px; border: 1px dashed var(--borde); border-radius: var(--radio-chico); }
+.fila-producto .quitar-producto { position: absolute; top: 8px; right: 8px; }
+.fila-producto .campo[hidden] { display: none; }
+
 /* Quien prefiere menos movimiento no ve animaciones */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

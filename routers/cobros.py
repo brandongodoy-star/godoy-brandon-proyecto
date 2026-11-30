@@ -26,6 +26,13 @@ def listar_cobros(estado_pago: EstadoPago | None = None):
         return RepositorioPago(con).cobros(estado_pago)
 
 
+@router.get("/cobros/historial", response_model=list[ComprobanteRespuesta], dependencies=[Depends(solo_personal)])
+def historial_de_cobros():
+    """Todos los cobros (pagos, anticipos y ventas) con su fecha, para agruparlos por año y mes."""
+    with obtener_conexion() as con:
+        return RepositorioPago(con).comprobantes()
+
+
 @router.get("/ordenes/{orden_id}/cobro", response_model=CobroDetalle, dependencies=[Depends(solo_personal)])
 def ver_cobro(orden_id: int):
     with obtener_conexion() as con:

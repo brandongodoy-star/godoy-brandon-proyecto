@@ -566,6 +566,11 @@ class CobroProyecto(BaseModel):
     pagado: float
     saldo: float
     estado_pago: EstadoPago
+    # Deuda: corre desde que el trabajo quedó listo. Cada mes completo sin pagar es un mes de retraso.
+    fecha_listo: date | None = None
+    deuda_desde: date | None = None
+    dias_retraso: int = 0
+    meses_retraso: int = 0
 
 
 class CobroDetalle(CobroProyecto):
@@ -724,3 +729,125 @@ class EntregaRespuesta(BaseModel):
     auxiliar: str | None = None
     entregada_en: str | None = None
     recibida_en: str | None = None
+
+
+# ---------- Proveedores y pedidos de producto nuevo ----------
+CORREO_OPCIONAL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+EstadoPedido = Literal["pedido", "en_camino", "recibido"]
+
+
+class ProveedorEntrada(Entrada):
+    nombre: str = Field(min_length=3, max_length=100)
+    contacto: str | None = Field(default=None, max_length=100)
+    correo: str | None = Field(default=None, max_length=100, pattern=CORREO_OPCIONAL)
+    telefono: str | None = Field(default=None, max_length=20)
+    direccion: str | None = Field(default=None, max_length=200)
+    productos: str | None = Field(default=None, max_length=200)
+    activo: bool = True
+
+
+class ProveedorRespuesta(ProveedorEntrada):
+    id: int
+    pedidos: int = 0
+    en_camino: int = 0
+
+
+class ProductoPedidoEntrada(Entrada):
+    """Un producto del pedido: uno que ya está en el almacén o uno nuevo (con su precio de venta)."""
+
+    repuesto_id: int | None = Field(default=None, gt=0)
+    producto: str | None = Field(default=None, min_length=2, max_length=100)
+    codigo: str = Field(min_length=1, max_length=40)
+    tanda: str | None = Field(default=None, max_length=40)
+    cantidad: int = Field(gt=0, le=10000)
+    costo_unitario: float | None = Field(default=None, gt=0)
+    precio_venta: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def nuevo_con_nombre_y_precio(self):
+        if self.repuesto_id is None and (not self.producto or self.precio_venta is None):
+            raise ValueError("Un producto nuevo necesita su nombre y su precio de venta")
+        return self
+
+
+class PedidoEntrada(Entrada):
+    proveedor_id: int = Field(gt=0)
+    notas: str | None = Field(default=None, max_length=300)
+    productos: list[ProductoPedidoEntrada] = Field(min_length=1, max_length=30)
+
+
+class EnCaminoEntrada(Entrada):
+    """El proveedor ya lo despachó: el camión que lo trae y cuándo llega."""
+
+    camion_placa: str = Field(min_length=3, max_length=15)
+    camion_descripcion: str | None = Field(default=None, max_length=60)
+    conductor: str = Field(min_length=3, max_length=100)
+    empresa_transporte: str | None = Field(default=None, max_length=100)
+    factura_proveedor: str | None = Field(default=None, max_length=40)
+    fecha_estimada: date | None = None
+
+
+class DanoEntrada(Entrada):
+    detalle_id: int = Field(gt=0)
+    cantidad: int = Field(gt=0, le=10000)
+    descripcion: str = Field(min_length=5, max_length=500)
+
+
+class ProductoPedidoRespuesta(BaseModel):
+    id: int
+    repuesto_id: int | None = None
+    producto: str
+    codigo: str
+    tanda: str | None = None
+    cantidad: int
+    costo_unitario: float | None = None
+    precio_venta: float | None = None
+    danados: int = 0
+
+
+class DanoRespuesta(BaseModel):
+    id: int
+    numero: str
+    pedido_id: int
+    detalle_id: int
+    producto: str
+    codigo: str
+    tanda: str | None = None
+    cantidad: int
+    descripcion: str
+    reportado_por: str | None = None
+    fecha: str
+
+
+class PedidoRespuesta(BaseModel):
+    id: int
+    codigo: str
+    proveedor_id: int
+    proveedor: str
+    proveedor_correo: str | None = None
+    estado: EstadoPedido
+    notas: str | None = None
+    creado_por: str | None = None
+    fecha: str
+    factura_proveedor: str | None = None
+    camion_placa: str | None = None
+    camion_descripcion: str | None = None
+    conductor: str | None = None
+    empresa_transporte: str | None = None
+    fecha_envio: str | None = None
+    fecha_estimada: str | None = None
+    recibido_por: str | None = None
+    fecha_recibido: str | None = None
+    total: float
+    productos: list[ProductoPedidoRespuesta]
+    danos: list[DanoRespuesta]
+
+
+class CorreoRespuesta(BaseModel):
+    """Mensaje listo para el proveedor; `enlace` es un mailto: que lo abre en el programa de correo."""
+
+    para: str | None = None
+    copia: str | None = None
+    asunto: str
+    cuerpo: str
+    enlace: str

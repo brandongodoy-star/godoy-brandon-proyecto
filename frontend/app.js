@@ -33,6 +33,8 @@ function guardar(clave, valor, almacen = sessionStorage) {
 
 // ===================== Íconos =====================
 const ICONOS = {
+  fabrica: '<path d="M3 21V10l5 3v-3l5 3V6l8 4v11z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
+  correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
   taller: '<path d="M3 21V9.5L12 4l9 5.5V21"/><path d="M7 21v-7h10v7M7 17.5h10"/>',
   camion: '<path d="M2.5 6.5h11v9.5h-11zM13.5 9.5h4L21 13v3h-7.5"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   escudo: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
@@ -235,6 +237,7 @@ async function cargarDatos() {
         notificaciones: "/notificaciones", peticiones: "/peticiones", reportesTaller: "/reportes", cobros: "/cobros", mensajes: "/mensajes",
         ventas: "/ventas", movimientos: "/movimientos", anticipos: "/anticipos",
         talleres: "/talleres", tareas: "/tareas", entregas: "/peticiones/entregas", auxiliares: "/tareas/auxiliares",
+        historialCobros: "/cobros/historial", proveedores: "/proveedores", pedidos: "/pedidos",
       };
   if (estado.yo.rol === "administrador") Object.assign(rutas, { usuarios: "/usuarios", comprobantes: "/comprobantes" });
   const respuestas = await Promise.all(Object.values(rutas).map((ruta) => api(ruta)));
@@ -394,7 +397,8 @@ function formularioValido(formulario, error) {
   if (formulario.checkValidity()) return true;
   const invalido = formulario.querySelector(":invalid");
   // En una lista de opciones el nombre del campo es la leyenda, no el texto de la opción
-  const nombre = invalido.closest("fieldset")?.querySelector("legend")?.textContent ?? invalido.labels?.[0]?.textContent;
+  const nombre = invalido.closest("fieldset")?.querySelector("legend")?.textContent ?? invalido.labels?.[0]?.textContent
+    ?? invalido.closest(".campo")?.querySelector("label")?.textContent;
   error.textContent = `${nombre ?? "Un campo"}: ${invalido.validationMessage}`;
   invalido.focus();
   return false;
@@ -1436,50 +1440,173 @@ function tablaVentas(ventas) {
     : `<div class="vacio">${icono("repuestos")}<strong>Sin ventas todavía</strong><span>Use «Registrar pago» → «Producto individual» para vender un repuesto suelto.</span></div>`;
 }
 
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+/** «1 mes de retraso» desde que se cumple un mes sin pagar un trabajo listo; antes, cuántos días debe. */
+function textoRetraso(c) {
+  if (c.meses_retraso >= 1) return `${plural(c.meses_retraso, "mes", "meses")} de retraso`;
+  if (c.deuda_desde) return c.dias_retraso ? `Debe hace ${plural(c.dias_retraso, "día", "días")}` : "Debe desde hoy";
+  return "";
+}
+function insigniaRetraso(c) {
+  const texto = textoRetraso(c);
+  if (!texto) return `<span class="texto-tenue">—</span>`;
+  const atrasado = c.meses_retraso >= 1;
+  return `<span class="insignia ${atrasado ? "insignia-peligro retraso" : "insignia-baja"}" title="Debe desde el ${fecha(c.deuda_desde)}">${icono(atrasado ? "alerta" : "reloj")}${texto}</span>`;
+}
+
+function tablaCobros(lista, filtro) {
+  if (!lista.length) {
+    return `<div class="vacio">${icono("dinero")}<strong>Nada por aquí</strong><span>${estado.buscarCobros ? "Pruebe con otras letras en el buscador." : filtro === "retrasados" ? "Ningún cliente lleva un mes o más sin pagar." : "No hay proyectos en este filtro."}</span></div>`;
+  }
+  return `<div class="tabla-contenedor"><table>
+    <thead><tr><th>Proyecto</th><th>Cliente</th><th>Estado</th><th class="numero">Total</th><th class="numero">Pagado</th><th class="numero">Saldo</th><th>Pago</th><th>Retraso</th><th></th></tr></thead>
+    <tbody>${lista.map((c) => `<tr class="${c.meses_retraso >= 1 ? "fila-retrasada" : ""}">
+      <td><div class="celda-doble"><strong>#${c.id} <span class="placa">${esc(c.placa)}</span></strong><span>${esc(c.marca)} ${esc(c.modelo)}</span></div></td>
+      <td><div class="celda-doble"><strong>${esc(c.cliente)}</strong><span class="mono">${esc(c.telefono)}</span></div></td>
+      <td>${insigniaEstado(c.estado)}</td>
+      <td class="numero">${dinero(c.total)}</td><td class="numero">${dinero(c.pagado)}</td><td class="numero"><strong>${dinero(c.saldo)}</strong></td>
+      <td>${insigniaPago(c.estado_pago)}</td>
+      <td>${insigniaRetraso(c)}</td>
+      <td class="acciones-fila">
+        <button type="button" class="boton boton-icono" data-pagos="${c.id}" aria-label="Ver pagos" title="Ver pagos">${icono("reloj")}</button>
+        ${c.saldo > 0 && ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-anticipo="${c.id}" title="Pago anticipado">${icono("anticipo")} Anticipo</button>` : ""}
+        ${c.saldo > 0 && !ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-cobrar="${c.id}">${icono("dinero")} Cobrar</button>` : ""}
+      </td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+/** Historial de cobros por año y mes. Un año nuevo aparece solo al pasar diciembre. */
+function htmlHistorialMensual(lista, buscando) {
+  const hoyIso = hoy();
+  const anioActual = hoyIso.slice(0, 4);
+  const mesActual = hoyIso.slice(0, 7);
+  const anios = new Map();
+  if (!buscando) anios.set(anioActual, new Map([[mesActual, []]])); // el mes en curso, aunque todavía no tenga cobros
+  for (const c of lista) {
+    const anio = c.fecha.slice(0, 4);
+    const mes = c.fecha.slice(0, 7);
+    if (!anios.has(anio)) anios.set(anio, new Map());
+    if (!anios.get(anio).has(mes)) anios.get(anio).set(mes, []);
+    anios.get(anio).get(mes).push(c);
+  }
+  if (!lista.length && buscando) return `<div class="vacio">${icono("buscar")}<strong>Sin resultados</strong><span>Pruebe con otras letras en el buscador.</span></div>`;
+  const suma = (cobros) => cobros.reduce((total, c) => total + c.monto, 0);
+  const nombreTipo = { pago: "Pago", anticipo: "Anticipo", venta: "Venta" };
+  const claseTipo = { pago: "insignia-ok", anticipo: "insignia-premium", venta: "insignia-lujo" };
+  return `<div class="historial-anios">${[...anios.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([anio, meses]) => {
+    const delAnio = [...meses.values()].flat();
+    return `
+    <details class="anio-cobros" ${anio === anioActual || buscando ? "open" : ""}>
+      <summary>${icono("calendario")}<strong class="anio">${anio}</strong>
+        <span class="texto-tenue">${plural(delAnio.length, "cobro", "cobros")} · ${plural(meses.size, "mes", "meses")}</span>
+        <strong class="monto-anio">${dinero(suma(delAnio))}</strong></summary>
+      <div class="meses-cobros">${[...meses.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([mes, cobros], i) => {
+        const cuenta = (tipo) => cobros.filter((c) => c.tipo === tipo).length;
+        return `
+        <details class="mes-cobros" ${buscando || (anio === anioActual && i === 0) ? "open" : ""}>
+          <summary>
+            <span class="nombre-mes">${MESES[Number(mes.slice(5, 7)) - 1]}</span>
+            ${mes === mesActual ? `<span class="insignia insignia-premium">Mes en curso</span>` : ""}
+            <span class="texto-tenue">${plural(cuenta("pago"), "pago", "pagos")} · ${plural(cuenta("anticipo"), "anticipo", "anticipos")} · ${plural(cuenta("venta"), "venta", "ventas")}</span>
+            <strong class="monto-mes">${dinero(suma(cobros))}</strong>
+          </summary>
+          ${cobros.length ? `<div class="tabla-contenedor"><table>
+            <thead><tr><th>Fecha</th><th>Comprobante</th><th>Concepto</th><th>Pagó</th><th class="numero">Monto</th><th></th></tr></thead>
+            <tbody>${cobros.map((c) => `<tr>
+              <td class="sin-saltos">${fechaHora(c.fecha)}</td>
+              <td><div class="celda-doble"><strong class="mono">${esc(c.numero)}</strong><span><span class="insignia ${claseTipo[c.tipo]}">${nombreTipo[c.tipo]}</span></span></div></td>
+              <td>${esc(c.concepto)}</td>
+              <td><div class="celda-doble"><strong>${esc(c.pagador ?? "—")}</strong><span class="mono">${esc(c.identidad ?? "")}</span></div></td>
+              <td class="numero"><strong>${dinero(c.monto)}</strong></td>
+              <td class="acciones-fila">${botonPdf(c.pdf, "Comprobante")}</td></tr>`).join("")}
+            </tbody></table></div>` : `<p class="vacio-chico">Todavía no hay cobros este mes.</p>`}
+        </details>`;
+      }).join("")}</div>
+    </details>`;
+  }).join("")}</div>`;
+}
+
+const FILTROS_COBROS = [
+  ["saldo", "Con saldo"], ["retrasados", "Pagos retrasados"], ["pagado", "Pagados"], ["todos", "Todos"],
+  ["anticipos", "Anticipos"], ["ventas", "Ventas de repuestos"], ["mensual", "Historial por mes"],
+];
+
 function pintarCobros() {
-  const { cobros, ventas } = estado.datos;
+  const { cobros, ventas, anticipos, historialCobros } = estado.datos;
   const filtro = estado.filtroCobros ?? "saldo";
+  // El buscador filtra mientras se escribe, en cualquier pestaña
+  const termino = (estado.buscarCobros ?? "").trim().toLowerCase();
+  const coincide = (texto) => !termino || texto.toLowerCase().includes(termino);
+  // Los que llevan más tiempo sin pagar van primero
+  const porRetraso = (a, b) => b.dias_retraso - a.dias_retraso || b.id - a.id;
   const conSaldo = cobros.filter((c) => c.saldo > 0);
-  const { anticipos } = estado.datos;
-  const visibles = filtro === "saldo" ? conSaldo : filtro === "pagado" ? cobros.filter((c) => c.estado_pago === "pagado") : cobros;
+  const retrasados = conSaldo.filter((c) => c.meses_retraso >= 1).sort(porRetraso);
   const suma = (lista, campo) => lista.reduce((total, c) => total + c[campo], 0);
+  const textoCobro = (c) => `#${c.id} ${c.placa} ${c.marca} ${c.modelo} ${c.cliente} ${c.telefono} ${nombreEstado(c.estado)} ${ESTADOS_PAGO[c.estado_pago].nombre} ${textoRetraso(c)}`;
+  const listas = { saldo: [...conSaldo].sort(porRetraso), retrasados, pagado: cobros.filter((c) => c.estado_pago === "pagado"), todos: cobros };
+
+  let contenido;
+  let conteo;
+  if (filtro === "anticipos") {
+    const lista = anticipos.filter((a) => coincide(`#${a.orden_id} ${a.placa} ${a.marca} ${a.modelo} ${a.cliente} ${a.pagador_nombres ?? ""} ${a.pagador_apellidos ?? ""} ${a.pagador_identidad ?? ""}`));
+    contenido = htmlAnticipos(lista);
+    conteo = plural(lista.length, "anticipo", "anticipos");
+  } else if (filtro === "ventas") {
+    const lista = ventas.filter((v) => coincide(`${v.repuesto} ${v.pagador_nombres} ${v.pagador_apellidos} ${v.pagador_identidad} ${v.metodo}`));
+    contenido = tablaVentas(lista);
+    conteo = plural(lista.length, "venta", "ventas");
+  } else if (filtro === "mensual") {
+    const lista = historialCobros.filter((h) => coincide(`${h.numero} ${h.concepto} ${h.pagador ?? ""} ${h.identidad ?? ""} ${h.nota} ${h.metodo} ${h.tipo} ${MESES[Number(h.fecha.slice(5, 7)) - 1]} ${h.fecha.slice(0, 4)}`));
+    contenido = htmlHistorialMensual(lista, Boolean(termino));
+    conteo = plural(lista.length, "cobro", "cobros");
+  } else {
+    const lista = listas[filtro].filter((c) => coincide(textoCobro(c)));
+    contenido = tablaCobros(lista, filtro);
+    conteo = plural(lista.length, "proyecto", "proyectos");
+  }
 
   $("#vista").innerHTML = `
     <div class="estadisticas">
-      <div class="panel estadistica alerta"><span class="etiqueta">${icono("dinero")} Por cobrar</span><span class="valor">${dinero(suma(conSaldo, "saldo"))}</span><span class="detalle">${conSaldo.length} proyectos con saldo</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Por cobrar</span><span class="valor">${dinero(suma(conSaldo, "saldo"))}</span><span class="detalle">${plural(conSaldo.length, "proyecto", "proyectos")} con saldo</span></div>
       <div class="panel estadistica"><span class="etiqueta">${icono("check")} Cobrado en trabajos</span><span class="valor">${dinero(suma(cobros, "pagado"))}</span><span class="detalle">pagos y anticipos de proyectos</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("repuestos")} Ventas de repuestos</span><span class="valor">${dinero(suma(ventas, "total"))}</span><span class="detalle">${ventas.length === 1 ? "1 venta" : `${ventas.length} ventas`} de producto individual</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("alerta")} Listos sin pagar</span><span class="valor">${conSaldo.filter((c) => c.estado === "listo").length}</span><span class="detalle">el cliente debe pagar al retirar</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("repuestos")} Ventas de repuestos</span><span class="valor">${dinero(suma(ventas, "total"))}</span><span class="detalle">${plural(ventas.length, "venta", "ventas")} de producto individual</span></div>
+      <div class="panel estadistica ${retrasados.length ? "alerta" : ""}"><span class="etiqueta">${icono("alerta")} Pagos retrasados</span><span class="valor">${retrasados.length}</span>
+        <span class="detalle">${retrasados.length ? `el más antiguo: ${plural(retrasados[0].meses_retraso, "mes", "meses")} · ${dinero(suma(retrasados, "saldo"))}` : "ninguno con un mes o más"}</span></div>
     </div>
     <section class="panel">
       <div class="barra-herramientas">
         <div class="pestanas-filtro" role="tablist">
-          ${[["saldo", "Con saldo"], ["pagado", "Pagados"], ["todos", "Todos"], ["anticipos", "Anticipos"], ["ventas", "Ventas de repuestos"]].map(([clave, texto]) =>
-            `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-filtro="${clave}">${texto}${clave === "anticipos" ? ` <span class="cuenta-pestana">${anticipos.length}</span>` : ""}</button>`).join("")}
+          ${FILTROS_COBROS.map(([clave, texto]) => {
+            const n = clave === "retrasados" ? retrasados.length : clave === "anticipos" ? anticipos.length : null;
+            const cuenta = n === null ? "" : ` <span class="${clave === "retrasados" && n ? "contador-pestana" : "cuenta-pestana"}">${n}</span>`;
+            return `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-filtro="${clave}">${texto}${cuenta}</button>`;
+          }).join("")}
         </div>
-        ${filtro === "anticipos"
-          ? `<button type="button" class="boton boton-primario boton-chico" id="nuevo-anticipo">${icono("anticipo")} Registrar anticipo</button>`
-          : `<span class="conteo">${filtro === "ventas" ? `${ventas.length} ventas` : `${visibles.length} proyectos`}</span>`}
       </div>
-      ${filtro === "anticipos" ? htmlAnticipos() : filtro === "ventas" ? tablaVentas(ventas) : visibles.length ? `<div class="tabla-contenedor"><table>
-        <thead><tr><th>Proyecto</th><th>Cliente</th><th>Estado</th><th class="numero">Total</th><th class="numero">Pagado</th><th class="numero">Saldo</th><th>Pago</th><th></th></tr></thead>
-        <tbody>${visibles.map((c) => `<tr>
-          <td><div class="celda-doble"><strong>#${c.id} <span class="placa">${esc(c.placa)}</span></strong><span>${esc(c.marca)} ${esc(c.modelo)}</span></div></td>
-          <td><div class="celda-doble"><strong>${esc(c.cliente)}</strong><span class="mono">${esc(c.telefono)}</span></div></td>
-          <td>${insigniaEstado(c.estado)}</td>
-          <td class="numero">${dinero(c.total)}</td><td class="numero">${dinero(c.pagado)}</td><td class="numero"><strong>${dinero(c.saldo)}</strong></td>
-          <td>${insigniaPago(c.estado_pago)}</td>
-          <td class="acciones-fila">
-            <button type="button" class="boton boton-icono" data-pagos="${c.id}" aria-label="Ver pagos" title="Ver pagos">${icono("reloj")}</button>
-            ${c.saldo > 0 && ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-anticipo="${c.id}" title="Pago anticipado">${icono("anticipo")} Anticipo</button>` : ""}
-            ${c.saldo > 0 && !ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-cobrar="${c.id}">${icono("dinero")} Cobrar</button>` : ""}
-          </td></tr>`).join("")}
-        </tbody></table></div>` : `<div class="vacio">${icono("dinero")}<strong>Nada por aquí</strong><span>No hay proyectos en este filtro.</span></div>`}
+      <div class="barra-herramientas barra-buscar-cobros">
+        <label class="buscador">${icono("buscar")}
+          <input id="buscar-cobros" type="search" placeholder="Buscar por cliente, placa, número, comprobante, ID…" value="${esc(estado.buscarCobros ?? "")}" aria-label="Buscar cobros" autocomplete="off" />
+        </label>
+        ${filtro === "anticipos" ? `<button type="button" class="boton boton-primario boton-chico" id="nuevo-anticipo">${icono("anticipo")} Registrar anticipo</button>` : ""}
+        <span class="conteo">${conteo}</span>
+      </div>
+      ${contenido}
     </section>`;
 
   $("#vista").querySelectorAll("[data-filtro]").forEach((boton) =>
     boton.addEventListener("click", () => { estado.filtroCobros = boton.dataset.filtro; pintarCobros(); })
   );
+  const buscador = $("#buscar-cobros");
+  buscador.addEventListener("input", () => {
+    estado.buscarCobros = buscador.value;
+    const posicion = buscador.selectionStart;
+    pintarCobros();
+    const nuevo = $("#buscar-cobros");
+    nuevo.focus();
+    nuevo.setSelectionRange(posicion, posicion);
+  });
   $("#nuevo-anticipo")?.addEventListener("click", () => registrarPago(undefined, "anticipo"));
   $("#vista").querySelectorAll("[data-cobrar]").forEach((boton) =>
     boton.addEventListener("click", () => registrarPago(porId(cobros, Number(boton.dataset.cobrar))))
@@ -1492,9 +1619,8 @@ function pintarCobros() {
   );
 }
 
-// ===================== Recepción: apartado de pagos anticipados =====================
 /** Pestaña «Anticipos» de Cobros: los adelantos registrados y los proyectos que todavía pueden recibir uno. */
-function htmlAnticipos() {
+function htmlAnticipos(lista = estado.datos.anticipos) {
   const { anticipos, cobros } = estado.datos;
   const conAnticipo = new Set(anticipos.map((a) => a.orden_id));
   // Proyectos activos con saldo: son los que todavía pueden recibir un anticipo
@@ -1508,9 +1634,9 @@ function htmlAnticipos() {
       <div><span>Pueden recibir anticipo</span><strong>${pueden.length}</strong></div>
       <div><span>Activos sin anticipo</span><strong class="${sinAnticipo ? "negativo" : ""}">${sinAnticipo}</strong></div>
     </div>
-    ${anticipos.length ? `<div class="tabla-contenedor"><table>
+    ${lista.length ? `<div class="tabla-contenedor"><table>
       <thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Entrega</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
-      <tbody>${anticipos.map((a) => `<tr>
+      <tbody>${lista.map((a) => `<tr>
         <td class="sin-saltos">${fechaHora(a.fecha)}</td>
         <td><div class="celda-doble"><strong>#${a.orden_id} <span class="placa">${esc(a.placa)}</span></strong><span>${esc(a.marca)} ${esc(a.modelo)} · ${esc(nombreEstado(a.estado))}</span></div></td>
         <td>${esc(a.cliente)}</td>
@@ -2933,7 +3059,7 @@ Object.assign(AYUDA_PERSONAL, {
     notas: ["Las piezas que se aprueban se llevan al taller del mecánico que las pidió.", "Un taller con mecánicos no se puede eliminar: cámbielos de taller primero."],
   },
   traslados: {
-    para: "Lo que hacen los auxiliares de operaciones y traslado: llevar piezas, recibir producto nuevo y traer o llevar vehículos.",
+    para: "Traslados de material (piezas para los mecánicos, mercadería que llega) y de autos (traerlos al taller o llevarlos al cliente).",
     pasos: [
       "Use «Nueva tarea» para pedir que traigan un vehículo al taller, lo lleven al cliente o reciban producto del proveedor.",
       "Asígnela a un auxiliar o déjela para cualquiera: el primero que la acepte se la queda.",
@@ -2955,6 +3081,33 @@ AYUDA_MECANICO.bandeja.pasos.push("Cuando le envíen material verá «Producto e
 AYUDA_PERSONAL.usuarios.notas[0] = "Roles: Administración (todo), Recepción (el día a día), Mecánico (solo su área) y Auxiliar de operaciones y traslado (su bandeja y sus trabajos).";
 AYUDA_PERSONAL.mecanicos.pasos.push("Elija el taller de cada mecánico: ahí le llevan las piezas que pide.");
 AYUDA_PERSONAL.cobros.notas.push("Cada pago, anticipo y venta guarda su comprobante en PDF: ábralo con «Comprobante» en «Ver pagos», en Ventas, en Anticipos o en Movimientos.");
+Object.assign(AYUDA_PERSONAL, {
+  proveedores: {
+    para: "Los proveedores (las productoras) y los pedidos de producto nuevo: qué se pidió, qué viene en camino y qué llegó.",
+    pasos: [
+      "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su código, tanda (lote) y cantidad. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
+      "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
+      "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión (placa, conductor, empresa) y la factura.",
+      "Cuando llegue, la administración presiona «Recibido»: el producto entra al almacén y puede «Avisar que llegó» al proveedor.",
+      "Si algo llegó dañado, la administración usa «Reportar daño»: se descuenta del almacén y queda un reporte en PDF para enviarlo.",
+    ],
+    notas: [
+      "Cada pedido guarda su comprobante en PDF con los productos, códigos, tandas y el camión que lo trajo.",
+      "En «Historial de pedidos» se busca por código, proveedor, producto, tanda o camión.",
+      "El correo del taller se toma del archivo .correo_taller (no se sube a GitHub).",
+    ],
+  },
+});
+AYUDA_PERSONAL.cobros.pasos.push("«Pagos retrasados» muestra a los clientes con un mes o más sin pagar, del más atrasado al más reciente.");
+AYUDA_PERSONAL.cobros.pasos.push("«Historial por mes» guarda los cobros por año y por mes; al pasar diciembre empieza un año nuevo.");
+AYUDA_PERSONAL.cobros.notas.push("La deuda corre desde que el trabajo quedó listo: al cumplir un mes sin pagar se marca «1 mes de retraso», y así cada mes.");
+AYUDA_PERSONAL.cobros.notas.push("El buscador filtra mientras escribe, en cualquier pestaña: cliente, placa, número, comprobante o ID.");
+AYUDA_PERSONAL.traslados.pasos = [
+  "Use «Nuevo traslado» y elija si es de material (recibir mercadería u otro) o de un auto (traerlo al taller o llevarlo al cliente).",
+  "Las pestañas «Material» y «Autos» separan los traslados; abajo se filtran por asignar, en curso o realizados.",
+  "Al aceptar una petición de material se crea solo el traslado de la pieza al taller del mecánico.",
+  "En «Entregas de material» vea quién llevó cada pieza y cuándo el mecánico confirmó que la recibió.",
+];
 AYUDA_MECANICO.reportes.notas.push("Al enviarlo se guarda una copia en PDF; ábrala con el botón «PDF» de cada reporte.");
 
 const AYUDA_AUXILIAR = {
@@ -3124,17 +3277,17 @@ function formularioTarea() {
   const talleres = estado.datos.talleres.filter((t) => t.activo);
   const vehiculos = [...estado.datos.vehiculos].sort((a, b) => a.placa.localeCompare(b.placa));
   abrirFormulario({
-    titulo: "Nueva tarea de traslado",
-    subtitulo: "Le llega a la bandeja de los auxiliares de operaciones y traslado",
+    titulo: "Nuevo traslado",
+    subtitulo: "Traslado de material o de un auto",
     campos: [
       {
         nombre: "tipo", etiqueta: "¿Qué hay que hacer?", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true,
         porDefecto: "traer_vehiculo",
         opciones: [
-          { valor: "traer_vehiculo", texto: "Traer vehículo", detalle: "Del cliente a un taller" },
-          { valor: "llevar_vehiculo", texto: "Llevar vehículo", detalle: "De un taller al cliente" },
-          { valor: "recibir_producto", texto: "Recibir producto", detalle: "Mercadería nueva del proveedor" },
-          { valor: "otro", texto: "Otra tarea", detalle: "Algo distinto" },
+          { valor: "traer_vehiculo", texto: "Auto: traerlo", detalle: "Del cliente a un taller" },
+          { valor: "llevar_vehiculo", texto: "Auto: llevarlo", detalle: "De un taller al cliente" },
+          { valor: "recibir_producto", texto: "Material: recibir", detalle: "Mercadería que llega al taller" },
+          { valor: "otro", texto: "Material: otro", detalle: "Otro traslado de material" },
         ],
       },
       {
@@ -3164,10 +3317,10 @@ function formularioTarea() {
         opciones: estado.datos.auxiliares.map((a) => ({ valor: a.id, texto: a.nombre || a.username })),
       },
     ],
-    textoBoton: "Asignar tarea",
+    textoBoton: "Crear traslado",
     enviar: async (datos) => {
       const tarea = await api("/tareas", { metodo: "POST", datos });
-      aviso(`Tarea asignada: ${tarea.titulo}`);
+      aviso(`Traslado creado: ${tarea.titulo}`);
     },
   });
   conectarGrupos(dialogo, "tipo", { traer_vehiculo: ["vehiculo"], llevar_vehiculo: ["vehiculo"], recibir_producto: ["producto"], otro: [] });
@@ -3197,43 +3350,391 @@ function tablaEntregas(entregas) {
     </tr>`).join("")}</tbody></table></div>`;
 }
 
+// Traslados de material (piezas, mercadería) y de autos (traerlos o llevarlos)
+const GRUPOS_TRASLADO = {
+  material: { nombre: "Material", icono: "caja", tipos: ["entregar_pieza", "recibir_producto", "otro"] },
+  autos: { nombre: "Autos", icono: "vehiculos", tipos: ["traer_vehiculo", "llevar_vehiculo"] },
+};
+const ESTADOS_FILTRO_TRASLADO = [["pendiente", "Por asignar"], ["aceptada", "En curso"], ["realizada", "Realizados"], ["todos", "Todos"]];
+
 function pintarTraslados() {
   const { tareas, entregas } = estado.datos;
-  const pestana = estado.pestanaTraslados ?? "pendiente";
-  const de = (e) => tareas.filter((t) => t.estado === e);
+  const grupo = estado.grupoTraslado ?? "material";
+  const filtro = estado.estadoTraslado ?? "pendiente";
+  const de = (g) => tareas.filter((t) => GRUPOS_TRASLADO[g].tipos.includes(t.tipo));
+  const activos = (lista) => lista.filter((t) => t.estado !== "realizada");
   const sinConfirmar = entregas.filter((e) => !e.recibida_en);
   const pestanas = [
-    ["pendiente", "Por aceptar", de("pendiente").length],
-    ["aceptada", "En curso", de("aceptada").length],
-    ["realizada", "Realizadas", de("realizada").length],
-    ["entregas", "Entregas de material", sinConfirmar.length],
+    ...Object.entries(GRUPOS_TRASLADO).map(([clave, g]) => [clave, `${icono(g.icono)} ${g.nombre}`, activos(de(clave)).length]),
+    ["entregas", `${icono("repuestos")} Entregas de material`, sinConfirmar.length],
   ];
-  const lista = pestana === "entregas" ? null : de(pestana);
+  let contenido = "";
+  if (grupo === "entregas") {
+    contenido = tablaEntregas(entregas);
+  } else {
+    const delGrupo = de(grupo);
+    const lista = filtro === "todos" ? delGrupo : delGrupo.filter((t) => t.estado === filtro);
+    contenido = `
+      <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
+        ${ESTADOS_FILTRO_TRASLADO.map(([clave, texto]) => `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-estado-traslado="${clave}">${texto}
+          <span class="cuenta-pestana">${clave === "todos" ? delGrupo.length : delGrupo.filter((t) => t.estado === clave).length}</span></button>`).join("")}
+      </div></div>
+      ${lista.length ? `<div class="rejilla-tareas">${lista.map((t) => tarjetaTarea(t,
+          t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>`
+        : `<div class="vacio">${icono(GRUPOS_TRASLADO[grupo].icono)}<strong>Nada por aquí</strong><span>${filtro === "pendiente" ? `Use «Nuevo traslado» para mover ${grupo === "autos" ? "un auto" : "material"}.` : "No hay traslados en este estado."}</span></div>`}`;
+  }
   $("#vista").innerHTML = `
     <div class="estadisticas">
-      <div class="panel estadistica alerta"><span class="etiqueta">${icono("bandeja")} Por aceptar</span><span class="valor">${de("pendiente").length}</span><span class="detalle">esperan a un auxiliar</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("camion")} En curso</span><span class="valor">${de("aceptada").length}</span><span class="detalle">un auxiliar ya las tomó</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Realizadas</span><span class="valor">${de("realizada").length}</span><span class="detalle">trabajos de traslado hechos</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("repuestos")} Sin confirmar</span><span class="valor">${sinConfirmar.length}</span><span class="detalle">material que el mecánico no ha marcado recibido</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("caja")} Material por mover</span><span class="valor">${activos(de("material")).length}</span><span class="detalle">piezas y mercadería</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("vehiculos")} Autos por mover</span><span class="valor">${activos(de("autos")).length}</span><span class="detalle">traer o llevar</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Realizados</span><span class="valor">${tareas.filter((t) => t.estado === "realizada").length}</span><span class="detalle">traslados terminados</span></div>
+      <div class="panel estadistica ${sinConfirmar.length ? "alerta" : ""}"><span class="etiqueta">${icono("repuestos")} Sin confirmar</span><span class="valor">${sinConfirmar.length}</span><span class="detalle">material que el mecánico no ha marcado recibido</span></div>
+    </div>
+    <section class="panel">
+      <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
+        ${pestanas.map(([clave, texto, n]) => `<button type="button" class="pestana-filtro ${clave === grupo ? "activa" : ""}" data-grupo-traslado="${clave}">${texto} <span class="cuenta-pestana">${n}</span></button>`).join("")}
+      </div></div>
+      ${contenido}
+    </section>`;
+
+  $("#vista").querySelectorAll("[data-grupo-traslado]").forEach((b) =>
+    b.addEventListener("click", () => { estado.grupoTraslado = b.dataset.grupoTraslado; pintarTraslados(); }));
+  $("#vista").querySelectorAll("[data-estado-traslado]").forEach((b) =>
+    b.addEventListener("click", () => { estado.estadoTraslado = b.dataset.estadoTraslado; pintarTraslados(); }));
+  $("#vista").querySelectorAll("[data-cancelar-tarea]").forEach((b) => b.addEventListener("click", async () => {
+    const seguro = await confirmar({ titulo: "¿Cancelar el traslado?", texto: "Se quitará de la bandeja de los auxiliares.", boton: "Cancelar traslado" });
+    if (seguro && (await intentar(() => api(`/tareas/${b.dataset.cancelarTarea}`, { metodo: "DELETE" })))) {
+      aviso("Traslado cancelado");
+      await refrescar();
+    }
+  }));
+}
+
+// ===================== Proveedores y pedidos de producto nuevo =====================
+const ESTADOS_PEDIDO = {
+  pedido: { nombre: "Pedido", clase: "insignia-baja", icono: "documento" },
+  en_camino: { nombre: "En camino", clase: "insignia-premium", icono: "camion" },
+  recibido: { nombre: "Recibido", clase: "insignia-ok", icono: "check" },
+};
+const esAdmin = () => estado.yo?.rol === "administrador";
+const insigniaPedido = (e) => `<span class="insignia ${ESTADOS_PEDIDO[e].clase}">${icono(ESTADOS_PEDIDO[e].icono)}${ESTADOS_PEDIDO[e].nombre}</span>`;
+
+/** Abre el programa de correo con el mensaje para el proveedor (y el correo del taller en copia). */
+async function abrirCorreo(pedidoId, motivo, danoId) {
+  const correo = await intentar(() => api(`/pedidos/${pedidoId}/correo?motivo=${motivo}${danoId ? `&dano_id=${danoId}` : ""}`));
+  if (!correo) return;
+  if (!correo.para) aviso("Ese proveedor no tiene correo: agréguelo en la pestaña «Proveedores»", "error");
+  location.href = correo.enlace;
+}
+
+function lineaPedido(p) {
+  const paso = (clave, titulo, fechaTexto) => {
+    const orden = ["pedido", "en_camino", "recibido"];
+    const hecho = orden.indexOf(p.estado) >= orden.indexOf(clave);
+    return `<li class="${hecho ? "hecho" : ""} ${p.estado === clave ? "actual" : ""}"><span class="punto"></span><strong>${titulo}</strong><span>${fechaTexto ?? "—"}</span></li>`;
+  };
+  return `<ol class="linea-pedido">
+    ${paso("pedido", "Pedido", fechaHora(p.fecha))}
+    ${paso("en_camino", "En camino", p.fecha_envio ? `salió ${fechaHora(p.fecha_envio)}` : null)}
+    ${paso("recibido", "Recibido", p.fecha_recibido ? fechaHora(p.fecha_recibido) : p.fecha_estimada ? `llega ~ ${fecha(p.fecha_estimada)}` : null)}
+  </ol>`;
+}
+
+function tarjetaPedido(p) {
+  const acciones = [];
+  if (p.estado === "pedido") {
+    acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="pedido">${icono("correo")} Enviar por correo</button>`);
+    acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-en-camino="${p.id}">${icono("camion")} Marcar en camino</button>`);
+    acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-cancelar-pedido="${p.id}">${icono("cerrar")} Cancelar</button>`);
+  } else if (p.estado === "en_camino") {
+    acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-en-camino="${p.id}">${icono("editar")} Datos del camión</button>`);
+    acciones.push(esAdmin()
+      ? `<button type="button" class="boton boton-primario boton-chico" data-recibir-pedido="${p.id}">${icono("check")} Recibido</button>`
+      : `<span class="texto-tenue para-quien">La administración confirma la llegada</span>`);
+  } else {
+    acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="recibido">${icono("correo")} Avisar que llegó</button>`);
+    if (esAdmin()) acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-dano-pedido="${p.id}">${icono("alerta")} Reportar daño</button>`);
+  }
+  acciones.push(botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante"));
+  return `
+    <article class="panel tarjeta-pedido estado-${p.estado}">
+      <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
+      <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
+      ${lineaPedido(p)}
+      <ul class="productos-pedido">${p.productos.map((d) => `
+        <li><strong>${esc(d.producto)} × ${d.cantidad}</strong>
+          <span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span>
+          ${!d.repuesto_id ? `<span class="insignia insignia-lujo">Nuevo</span>` : ""}
+          ${d.danados ? `<span class="insignia insignia-peligro">${d.danados} dañados</span>` : ""}</li>`).join("")}</ul>
+      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong> · ${esc(p.camion_descripcion ?? "")}
+        <span>${esc(p.conductor ?? "")}${p.empresa_transporte ? ` · ${esc(p.empresa_transporte)}` : ""}${p.factura_proveedor ? ` · factura ${esc(p.factura_proveedor)}` : ""}</span></div></div>` : ""}
+      ${p.danos.length ? `<ul class="danos-pedido">${p.danos.map((n) => `
+        <li>${icono("alerta")}<span><strong>${esc(n.numero)}</strong> · ${esc(n.producto)} × ${n.cantidad} · «${esc(n.descripcion)}»</span>
+          ${botonPdf(`/danos/${n.id}/pdf`)}
+          <button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="dano" data-dano="${n.id}">${icono("correo")} Enviar reporte</button></li>`).join("")}</ul>` : ""}
+      ${p.total ? `<span class="texto-tenue">Total del pedido: <strong>${dinero(p.total)}</strong>${p.notas ? ` · ${esc(p.notas)}` : ""}</span>` : ""}
+      <div class="acciones-tarjeta">${acciones.join("")}</div>
+    </article>`;
+}
+
+function filaProductoPedido() {
+  const opciones = estado.datos.repuestos.map((r) => `<option value="${r.id}">${esc(r.nombre)} · hay ${r.existencia}</option>`).join("");
+  return `<div class="fila-producto">
+    <div class="campo"><label>Producto</label><select data-c="repuesto_id" required><option value="">Seleccione…</option><option value="nuevo">Producto nuevo…</option>${opciones}</select></div>
+    <div class="campo solo-nuevo"><label>Nombre del producto nuevo</label><input data-c="producto" minlength="2" maxlength="100" /></div>
+    <div class="campo"><label>Código</label><input data-c="codigo" required maxlength="40" /></div>
+    <div class="campo"><label>Tanda (lote)</label><input data-c="tanda" maxlength="40" /></div>
+    <div class="campo"><label>Cantidad</label><input data-c="cantidad" type="number" min="1" max="10000" step="1" value="1" required /></div>
+    <div class="campo"><label>Costo unitario (L)</label><input data-c="costo_unitario" type="number" min="1" step="any" /></div>
+    <div class="campo solo-nuevo"><label>Precio de venta (L)</label><input data-c="precio_venta" type="number" min="1" step="any" /></div>
+    <button type="button" class="boton boton-icono peligro quitar-producto" aria-label="Quitar producto" title="Quitar producto">${icono("borrar")}</button>
+  </div>`;
+}
+
+function formularioPedido(proveedorId) {
+  const proveedores = estado.datos.proveedores.filter((p) => p.activo);
+  if (!proveedores.length) {
+    aviso("Primero registre un proveedor activo", "error");
+    return;
+  }
+  abrirDialogo(`
+    <form id="formulario-pedido" novalidate>
+      ${encabezadoDialogo("Nuevo pedido a proveedor", "Se guarda en el historial con su comprobante en PDF")}
+      <div class="dialogo-cuerpo">
+        <div class="rejilla-campos">
+          <div class="campo completo"><label for="pedido-proveedor">Proveedor</label>
+            <select id="pedido-proveedor" required><option value="">Seleccione…</option>
+              ${proveedores.map((p) => `<option value="${p.id}" ${p.id === proveedorId ? "selected" : ""}>${esc(p.nombre)}${p.productos ? ` · ${esc(p.productos)}` : ""}</option>`).join("")}</select></div>
+          <div class="campo completo"><label for="pedido-notas">Notas</label><input id="pedido-notas" maxlength="300" placeholder="Ejemplo: urgente para la próxima semana" /></div>
+        </div>
+        <h3 class="seccion-titulo">Productos</h3>
+        <div id="productos-pedido">${filaProductoPedido()}</div>
+        <button type="button" class="boton boton-secundario boton-chico" id="agregar-producto">${icono("mas")} Agregar producto</button>
+        <p class="mensaje-error" id="error-pedido" aria-live="polite"></p>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton boton-secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton boton-primario">${icono("documento")} Hacer pedido</button>
+      </div>
+    </form>`, (raiz) => {
+    const lista = $("#productos-pedido", raiz);
+    const conectar = (fila) => {
+      const select = fila.querySelector('[data-c="repuesto_id"]');
+      const sincronizar = () => fila.querySelectorAll(".solo-nuevo").forEach((caja) => {
+        const nuevo = select.value === "nuevo";
+        caja.hidden = !nuevo;
+        const control = caja.querySelector("input");
+        control.disabled = !nuevo;
+        control.required = nuevo;
+      });
+      select.addEventListener("change", sincronizar);
+      sincronizar();
+      fila.querySelector(".quitar-producto").addEventListener("click", () => {
+        if (lista.children.length > 1) fila.remove();
+        else aviso("El pedido necesita al menos un producto", "error");
+      });
+    };
+    conectar(lista.firstElementChild);
+    $("#agregar-producto", raiz).addEventListener("click", () => {
+      lista.insertAdjacentHTML("beforeend", filaProductoPedido());
+      conectar(lista.lastElementChild);
+    });
+    const formulario = $("#formulario-pedido", raiz);
+    formulario.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const error = $("#error-pedido", raiz);
+      error.textContent = "";
+      if (!formularioValido(formulario, error)) return;
+      const productos = [...lista.children].map((fila) => {
+        const valor = (c) => fila.querySelector(`[data-c="${c}"]`).value.trim();
+        const numero = (c) => (valor(c) ? Number(valor(c)) : null);
+        const nuevo = valor("repuesto_id") === "nuevo";
+        return {
+          repuesto_id: nuevo ? null : Number(valor("repuesto_id")), producto: nuevo ? valor("producto") : null,
+          codigo: valor("codigo"), tanda: valor("tanda") || null, cantidad: numero("cantidad"),
+          costo_unitario: numero("costo_unitario"), precio_venta: nuevo ? numero("precio_venta") : null,
+        };
+      });
+      const boton = formulario.querySelector("[type=submit]");
+      boton.disabled = true;
+      try {
+        const pedido = await api("/pedidos", { metodo: "POST", datos: {
+          proveedor_id: Number($("#pedido-proveedor", raiz).value), notas: $("#pedido-notas", raiz).value.trim() || null, productos,
+        } });
+        dialogo.close();
+        aviso(`Pedido ${pedido.codigo} guardado. Envíelo al proveedor con «Enviar por correo»`);
+        estado.pestanaProveedores = "curso";
+        await refrescar();
+      } catch (e) {
+        if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
+      } finally {
+        boton.disabled = false;
+      }
+    });
+  });
+}
+
+function formularioEnCamino(p) {
+  abrirFormulario({
+    titulo: `${p.codigo} en camino`,
+    subtitulo: `${p.proveedor} · el camión queda en el comprobante del pedido`,
+    campos: [
+      { nombre: "camion_placa", etiqueta: "Placa del camión", requerido: true, minlength: 3, maxlength: 15 },
+      { nombre: "camion_descripcion", etiqueta: "Camión", maxlength: 60, ayuda: "Marca, modelo y color" },
+      { nombre: "conductor", etiqueta: "Conductor", requerido: true, minlength: 3, maxlength: 100 },
+      { nombre: "empresa_transporte", etiqueta: "Empresa de transporte", maxlength: 100 },
+      { nombre: "factura_proveedor", etiqueta: "Factura o guía del proveedor", maxlength: 40 },
+      { nombre: "fecha_estimada", etiqueta: "Llegada estimada", tipo: "date", min: hoy() },
+    ],
+    valores: p,
+    textoBoton: "Guardar: va en camino",
+    enviar: async (datos) => {
+      await api(`/pedidos/${p.id}/en-camino`, { metodo: "POST", datos });
+      aviso(`${p.codigo} va en camino al taller`);
+    },
+  });
+}
+
+function formularioDano(p) {
+  const productos = p.productos.filter((d) => d.cantidad > d.danados);
+  abrirFormulario({
+    titulo: `Producto dañado · ${p.codigo}`,
+    subtitulo: "Se descuenta del almacén y queda un reporte en PDF para el proveedor",
+    campos: [
+      {
+        nombre: "detalle_id", etiqueta: "Producto", tipo: "select", requerido: true, completo: true,
+        opciones: productos.map((d) => ({ valor: d.id, texto: `${d.producto} · código ${d.codigo}${d.tanda ? ` · tanda ${d.tanda}` : ""} · ${d.cantidad - d.danados} sin reportar` })),
+      },
+      { nombre: "cantidad", etiqueta: "Cantidad dañada", tipo: "number", requerido: true, min: 1, paso: 1, porDefecto: 1 },
+      { nombre: "descripcion", etiqueta: "Qué pasó", tipo: "textarea", requerido: true, minlength: 5, maxlength: 500, completo: true,
+        ayuda: "Por ejemplo: llegaron rotos, abiertos, mojados o con otra referencia" },
+    ],
+    textoBoton: "Reportar daño",
+    enviar: async (datos) => {
+      await api(`/pedidos/${p.id}/danos`, { metodo: "POST", datos });
+      aviso("Daño reportado y descontado del almacén. Avise al proveedor con «Enviar reporte»");
+    },
+  });
+}
+
+function formularioProveedor(proveedor) {
+  abrirFormulario({
+    titulo: proveedor ? `Editar ${proveedor.nombre}` : "Nuevo proveedor",
+    subtitulo: "A su correo se le mandan los pedidos, los avisos de llegada y los reportes de daño",
+    campos: [
+      { nombre: "nombre", etiqueta: "Nombre", requerido: true, minlength: 3, maxlength: 100, completo: true },
+      { nombre: "contacto", etiqueta: "Persona de contacto", maxlength: 100 },
+      { nombre: "correo", etiqueta: "Correo", tipo: "email", maxlength: 100 },
+      { nombre: "telefono", etiqueta: "Teléfono", tipo: "tel", maxlength: 20 },
+      { nombre: "direccion", etiqueta: "Dirección", maxlength: 200 },
+      { nombre: "productos", etiqueta: "Qué vende", maxlength: 200, completo: true, ayuda: "Ejemplo: filtros, aceites y lubricantes" },
+      { nombre: "activo", etiqueta: "Activo (se le pueden hacer pedidos)", tipo: "checkbox", porDefecto: true, completo: true },
+    ],
+    valores: proveedor ?? {},
+    textoBoton: proveedor ? "Guardar cambios" : "Crear proveedor",
+    enviar: async (datos) => {
+      await api(proveedor ? `/proveedores/${proveedor.id}` : "/proveedores", { metodo: proveedor ? "PUT" : "POST", datos });
+      aviso(proveedor ? "Proveedor actualizado" : "Proveedor creado");
+    },
+  });
+}
+
+function pintarProveedores() {
+  const { proveedores, pedidos } = estado.datos;
+  const pestana = estado.pestanaProveedores ?? "curso";
+  const termino = (estado.buscarPedidos ?? "").trim().toLowerCase();
+  const enCurso = pedidos.filter((p) => p.estado !== "recibido");
+  const mesActual = hoy().slice(0, 7);
+  const danados = pedidos.reduce((total, p) => total + p.danos.reduce((t, n) => t + n.cantidad, 0), 0);
+  const historial = pedidos.filter((p) => !termino || `${p.codigo} ${p.proveedor} ${p.factura_proveedor ?? ""} ${p.camion_placa ?? ""} ${p.conductor ?? ""} ${p.productos.map((d) => `${d.producto} ${d.codigo} ${d.tanda ?? ""}`).join(" ")}`.toLowerCase().includes(termino));
+  let contenido;
+  if (pestana === "curso") {
+    contenido = enCurso.length ? `<div class="rejilla-tareas">${enCurso.map(tarjetaPedido).join("")}</div>`
+      : `<div class="vacio">${icono("camion")}<strong>No hay pedidos en curso</strong><span>Use «Nuevo pedido» para pedir producto a un proveedor.</span></div>`;
+  } else if (pestana === "historial") {
+    contenido = `
+      <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
+        <input id="buscar-pedidos" type="search" placeholder="Buscar por código, proveedor, producto, tanda, camión…" value="${esc(estado.buscarPedidos ?? "")}" aria-label="Buscar pedidos" autocomplete="off" /></label>
+        <span class="conteo">${plural(historial.length, "pedido", "pedidos")}</span></div>
+      ${historial.length ? `<div class="rejilla-tareas">${historial.map(tarjetaPedido).join("")}</div>`
+        : `<div class="vacio">${icono("buscar")}<strong>Sin resultados</strong><span>Pruebe con otras letras.</span></div>`}`;
+  } else {
+    contenido = proveedores.length ? `<div class="tabla-contenedor"><table>
+      <thead><tr><th>Proveedor</th><th>Contacto</th><th>Qué vende</th><th class="numero">Pedidos</th><th>Estado</th><th></th></tr></thead>
+      <tbody>${proveedores.map((p) => `<tr>
+        <td><div class="celda-doble"><strong>${esc(p.nombre)}</strong><span>${esc(p.direccion || "—")}</span></div></td>
+        <td><div class="celda-doble"><strong>${esc(p.contacto || "—")}</strong><span>${esc(p.correo || "Sin correo")} · <span class="mono">${esc(p.telefono || "—")}</span></span></div></td>
+        <td>${esc(p.productos || "—")}</td>
+        <td class="numero">${p.pedidos}${p.en_camino ? ` <span class="insignia insignia-premium">${p.en_camino} en camino</span>` : ""}</td>
+        <td>${p.activo ? `<span class="insignia insignia-ok">Activo</span>` : `<span class="insignia insignia-neutra">Inactivo</span>`}</td>
+        <td class="acciones-fila">
+          ${p.activo ? `<button type="button" class="boton boton-secundario boton-chico" data-pedir="${p.id}">${icono("mas")} Pedir</button>` : ""}
+          <button type="button" class="boton boton-icono" data-editar-proveedor="${p.id}" aria-label="Editar proveedor">${icono("editar")}</button>
+          ${esAdmin() ? `<button type="button" class="boton boton-icono peligro" data-eliminar-proveedor="${p.id}" aria-label="Eliminar proveedor">${icono("borrar")}</button>` : ""}
+        </td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="vacio">${icono("fabrica")}<strong>Sin proveedores</strong><span>Agregue uno con «Nuevo proveedor».</span></div>`;
+  }
+  $("#vista").innerHTML = `
+    <div class="estadisticas">
+      <div class="panel estadistica"><span class="etiqueta">${icono("camion")} En camino</span><span class="valor">${pedidos.filter((p) => p.estado === "en_camino").length}</span><span class="detalle">vienen hacia el taller</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("documento")} Sin despachar</span><span class="valor">${pedidos.filter((p) => p.estado === "pedido").length}</span><span class="detalle">pedidos que el proveedor no ha enviado</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Recibidos este mes</span><span class="valor">${pedidos.filter((p) => p.fecha_recibido?.startsWith(mesActual)).length}</span><span class="detalle">de ${plural(pedidos.length, "pedido", "pedidos")} en el historial</span></div>
+      <div class="panel estadistica ${danados ? "alerta" : ""}"><span class="etiqueta">${icono("alerta")} Productos dañados</span><span class="valor">${danados}</span><span class="detalle">reportados a los proveedores</span></div>
     </div>
     <section class="panel">
       <div class="barra-herramientas">
         <div class="pestanas-filtro" role="tablist">
-          ${pestanas.map(([clave, texto, n]) => `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-traslado="${clave}">${texto} <span class="cuenta-pestana">${n}</span></button>`).join("")}
+          ${[["curso", "Pedidos en curso", enCurso.length], ["historial", "Historial de pedidos", pedidos.length], ["proveedores", "Proveedores", proveedores.length]].map(([clave, texto, n]) =>
+            `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-proveedor="${clave}">${texto} <span class="cuenta-pestana">${n}</span></button>`).join("")}
         </div>
+        ${pestana === "proveedores" ? `<button type="button" class="boton boton-primario boton-chico" id="nuevo-proveedor">${icono("mas")} Nuevo proveedor</button>` : ""}
       </div>
-      ${pestana === "entregas" ? tablaEntregas(entregas)
-        : lista.length ? `<div class="rejilla-tareas">${lista.map((t) => tarjetaTarea(t,
-            t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>`
-        : `<div class="vacio">${icono("camion")}<strong>Nada por aquí</strong><span>${pestana === "pendiente" ? "Use «Nueva tarea» para pedir que traigan o lleven un vehículo, o que reciban producto." : "No hay tareas en este estado."}</span></div>`}
+      ${contenido}
     </section>`;
 
-  $("#vista").querySelectorAll("[data-pestana-traslado]").forEach((b) =>
-    b.addEventListener("click", () => { estado.pestanaTraslados = b.dataset.pestanaTraslado; pintarTraslados(); }));
-  $("#vista").querySelectorAll("[data-cancelar-tarea]").forEach((b) => b.addEventListener("click", async () => {
-    const seguro = await confirmar({ titulo: "¿Cancelar la tarea?", texto: "Se quitará de la bandeja de los auxiliares.", boton: "Cancelar tarea" });
-    if (seguro && (await intentar(() => api(`/tareas/${b.dataset.cancelarTarea}`, { metodo: "DELETE" })))) {
-      aviso("Tarea cancelada");
+  const vista = $("#vista");
+  vista.querySelectorAll("[data-pestana-proveedor]").forEach((b) =>
+    b.addEventListener("click", () => { estado.pestanaProveedores = b.dataset.pestanaProveedor; pintarProveedores(); }));
+  $("#nuevo-proveedor")?.addEventListener("click", () => formularioProveedor());
+  const buscar = $("#buscar-pedidos");
+  buscar?.addEventListener("input", () => {
+    estado.buscarPedidos = buscar.value;
+    const posicion = buscar.selectionStart;
+    pintarProveedores();
+    const nuevo = $("#buscar-pedidos");
+    nuevo.focus();
+    nuevo.setSelectionRange(posicion, posicion);
+  });
+  const pedidoDe = (b, clave) => porId(pedidos, Number(b.dataset[clave]));
+  vista.querySelectorAll("[data-pedir]").forEach((b) => b.addEventListener("click", () => formularioPedido(Number(b.dataset.pedir))));
+  vista.querySelectorAll("[data-editar-proveedor]").forEach((b) =>
+    b.addEventListener("click", () => formularioProveedor(porId(proveedores, Number(b.dataset.editarProveedor)))));
+  vista.querySelectorAll("[data-eliminar-proveedor]").forEach((b) => b.addEventListener("click", async () => {
+    const proveedor = porId(proveedores, Number(b.dataset.eliminarProveedor));
+    const seguro = await confirmar({ titulo: "¿Eliminar el proveedor?", texto: `Se eliminará «${proveedor.nombre}». Si ya tiene pedidos, mejor márquelo como inactivo.` });
+    if (seguro && (await intentar(() => api(`/proveedores/${proveedor.id}`, { metodo: "DELETE" })))) {
+      aviso("Proveedor eliminado");
+      await refrescar();
+    }
+  }));
+  vista.querySelectorAll("[data-correo-pedido]").forEach((b) =>
+    b.addEventListener("click", () => abrirCorreo(Number(b.dataset.correoPedido), b.dataset.motivo, b.dataset.dano)));
+  vista.querySelectorAll("[data-en-camino]").forEach((b) => b.addEventListener("click", () => formularioEnCamino(pedidoDe(b, "enCamino"))));
+  vista.querySelectorAll("[data-dano-pedido]").forEach((b) => b.addEventListener("click", () => formularioDano(pedidoDe(b, "danoPedido"))));
+  vista.querySelectorAll("[data-cancelar-pedido]").forEach((b) => b.addEventListener("click", async () => {
+    const p = pedidoDe(b, "cancelarPedido");
+    if (await confirmar({ titulo: `¿Cancelar ${p.codigo}?`, texto: "Se quitará del historial. Solo se puede mientras el proveedor no lo despache.", boton: "Cancelar pedido" })
+        && (await intentar(() => api(`/pedidos/${p.id}`, { metodo: "DELETE" })))) {
+      aviso("Pedido cancelado");
+      await refrescar();
+    }
+  }));
+  vista.querySelectorAll("[data-recibir-pedido]").forEach((b) => b.addEventListener("click", async () => {
+    const p = pedidoDe(b, "recibirPedido");
+    const seguro = await confirmar({ titulo: `¿Llegó ${p.codigo}?`, texto: "Los productos entran al almacén (los nuevos se crean). Después puede avisarle al proveedor y reportar lo que llegó dañado.", boton: "Sí, recibido" });
+    if (seguro && (await intentar(() => api(`/pedidos/${p.id}/recibido`, { metodo: "POST" })))) {
+      aviso(`${p.codigo} recibido: el producto ya está en el almacén. Avise al proveedor con «Avisar que llegó»`);
+      estado.pestanaProveedores = "historial";
       await refrescar();
     }
   }));
@@ -3389,7 +3890,9 @@ const VISTAS_PERSONAL = {
   cobros: { titulo: "Cobros", icono: "dinero", pintar: pintarCobros,
     boton: "Registrar pago", nuevo: () => elegirTipoDePago(), cuenta: () => estado.datos.cobros.filter((c) => c.saldo > 0).length },
   movimientos: { titulo: "Movimientos", icono: "reloj", pintar: pintarMovimientos },
-  traslados: { titulo: "Traslados", icono: "camion", pintar: pintarTraslados, boton: "Nueva tarea", nuevo: () => formularioTarea(),
+  proveedores: { titulo: "Proveedores", icono: "fabrica", pintar: pintarProveedores, boton: "Nuevo pedido", nuevo: () => formularioPedido(),
+    cuenta: () => estado.datos.pedidos.filter((p) => p.estado === "en_camino").length },
+  traslados: { titulo: "Traslados", icono: "camion", pintar: pintarTraslados, boton: "Nuevo traslado", nuevo: () => formularioTarea(),
     cuenta: () => estado.datos.tareas.filter((t) => t.estado !== "realizada").length },
   repuestos: { titulo: "Almacén", icono: "repuestos" },
   puntuaciones: { titulo: "Puntuaciones", icono: "estrella", pintar: pintarPuntuaciones,

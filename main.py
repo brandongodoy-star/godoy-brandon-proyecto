@@ -19,6 +19,7 @@ from routers import (
     notificaciones,
     ordenes,
     peticiones,
+    proveedores,
     reportes,
     repuestos,
     talleres,
@@ -53,6 +54,7 @@ app.include_router(cobros.router)
 app.include_router(mensajes.router)
 app.include_router(movimientos.router)
 app.include_router(talleres.router)
+app.include_router(proveedores.router)
 app.include_router(tareas.router)
 app.include_router(tareas.router_auxiliar)
 app.include_router(clientes.router)

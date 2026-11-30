@@ -86,6 +86,35 @@ class _Documento:
             self.texto(MARGEN + sangria, self.y, renglon, tamano)
             self.y -= tamano + 5
 
+    def tabla(self, columnas: list[tuple[str, float]], filas: list[list[str]], tamano: float = 9.5) -> None:
+        """Tabla con encabezado gris; cada celda se parte en renglones según el ancho de su columna."""
+        ancho_total = ANCHO - 2 * MARGEN
+
+        def encabezado() -> None:
+            self.rectangulo(MARGEN, self.y - 6, ancho_total, 20, (0.95, 0.94, 0.92))
+            x = MARGEN + 6
+            for titulo, ancho in columnas:
+                self.texto(x, self.y, titulo.upper(), 8, negrita=True, color=GRIS)
+                x += ancho
+            self.y -= 22
+
+        self.espacio(40)
+        encabezado()
+        for fila in filas:
+            partes = [_partir(valor, tamano, ancho - 10) for valor, (_, ancho) in zip(fila, columnas)]
+            alto = max(len(p) for p in partes) * (tamano + 3) + 8
+            if self.y - alto < MARGEN + 30:
+                self.nueva_pagina()
+                encabezado()
+            x = MARGEN + 6
+            for renglones, (_, ancho) in zip(partes, columnas):
+                for i, renglon in enumerate(renglones):
+                    self.texto(x, self.y - i * (tamano + 3), renglon, tamano)
+                x += ancho
+            self.y -= alto
+            self.ops.append(f"0.9 0.89 0.86 RG 0.5 w {MARGEN} {self.y + tamano + 2:.1f} m {ANCHO - MARGEN} {self.y + tamano + 2:.1f} l S")
+        self.y -= 6
+
     def bytes(self) -> bytes:
         total = len(self.paginas)
         objetos = [
@@ -229,4 +258,112 @@ def comprobante_pdf(c: dict) -> bytes:
     doc.espacio(30)
     doc.parrafo("Este comprobante lo generó el sistema del taller al registrar el cobro. "
                 "De la tarjeta solo se guardan la marca y los últimos 4 dígitos.", 9)
+    return doc.bytes()
+
+
+def _encabezado(doc: _Documento, titulo: str, subtitulo: str, numero: str) -> None:
+    doc.rectangulo(0, ALTO - 88, ANCHO, 88, NARANJA)
+    doc.texto(MARGEN, ALTO - 46, titulo, 20, negrita=True, color=(1, 1, 1))
+    doc.texto(MARGEN, ALTO - 66, subtitulo, 10.5, color=(1, 0.93, 0.88))
+    doc.texto(ANCHO - MARGEN - 120, ALTO - 50, numero, 15, negrita=True, color=(1, 1, 1))
+    doc.y = ALTO - 122
+
+
+def _seccion(doc: _Documento, titulo: str, filas: list[tuple[str, str]]) -> None:
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, titulo, 12, negrita=True)
+    doc.y -= 8
+    doc.linea(doc.y)
+    doc.y -= 18
+    for etiqueta, valor in filas:
+        renglones = _partir(valor, 11, ANCHO - 2 * MARGEN - 160)
+        doc.espacio(15 * len(renglones) + 6)
+        doc.texto(MARGEN, doc.y, etiqueta.upper(), 8.5, negrita=True, color=GRIS)
+        for i, renglon in enumerate(renglones):
+            doc.texto(MARGEN + 160, doc.y - i * 15, renglon, 11)
+        doc.y -= 15 * len(renglones) + 6
+    doc.y -= 10
+
+
+ESTADOS_PEDIDO = {"pedido": "Pedido al proveedor", "en_camino": "En camino al taller", "recibido": "Recibido en el taller"}
+
+
+def pedido_pdf(p: dict) -> bytes:
+    """«Factura» o comprobante del pedido: proveedor, productos con código y tanda, y el camión que lo trae."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"Taller Mecánico · Pedido {p['codigo']} generado el {generado}")
+    _encabezado(doc, "Taller Mecánico", "Comprobante de pedido a proveedor", p["codigo"])
+
+    doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
+    doc.texto(MARGEN + 16, doc.y - 14, "ESTADO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 16, doc.y - 34, ESTADOS_PEDIDO[p["estado"]], 15, negrita=True, color=NARANJA)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 14, "FECHA DEL PEDIDO", 8.5, negrita=True, color=GRIS)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 32, p["fecha"], 11.5)
+    doc.y -= 74
+
+    _seccion(doc, "Proveedor", [
+        ("Nombre", p["proveedor"]), ("Contacto", p.get("contacto") or "—"),
+        ("Correo", p.get("proveedor_correo") or p.get("correo") or "—"), ("Teléfono", p.get("telefono") or "—"),
+    ])
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Productos", 12, negrita=True)
+    doc.y -= 22
+    total = 0.0
+    filas = []
+    for d in p["productos"]:
+        costo = d.get("costo_unitario")
+        subtotal = costo * d["cantidad"] if costo else None
+        total += subtotal or 0
+        filas.append([d["producto"], d["codigo"], d.get("tanda") or "—", str(d["cantidad"]),
+                      f"L {costo:,.2f}" if costo else "—", f"L {subtotal:,.2f}" if subtotal else "—"])
+    doc.tabla([("Producto", 150), ("Código", 80), ("Tanda", 75), ("Cantidad", 55), ("Costo", 70), ("Subtotal", 70)], filas)
+    if total:
+        doc.texto(ANCHO - MARGEN - 160, doc.y, f"Total del pedido: L {total:,.2f}", 11, negrita=True)
+        doc.y -= 26
+
+    _seccion(doc, "Transporte", [
+        ("Camión (placa)", p.get("camion_placa") or "Todavía no se asigna"),
+        ("Camión", p.get("camion_descripcion") or "—"),
+        ("Conductor", p.get("conductor") or "—"),
+        ("Empresa de transporte", p.get("empresa_transporte") or "—"),
+        ("Factura o guía", p.get("factura_proveedor") or "—"),
+        ("Salió del proveedor", p.get("fecha_envio") or "—"),
+        ("Llegada estimada", p.get("fecha_estimada") or "—"),
+    ])
+    registro = [
+        ("Pedido por", p.get("creado_por") or "—"),
+        ("Recibido por", p.get("recibido_por") or "—"),
+        ("Fecha de recibido", p.get("fecha_recibido") or "—"),
+    ]
+    if p.get("notas"):
+        registro.append(("Notas", p["notas"]))
+    _seccion(doc, "Registro", registro)
+    return doc.bytes()
+
+
+def dano_pdf(d: dict) -> bytes:
+    """Reporte al proveedor de un producto que llegó dañado, con su código, tanda y el camión que lo trajo."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"Taller Mecánico · Reporte de daño {d['numero']} generado el {generado}")
+    _encabezado(doc, "Taller Mecánico", "Reporte de producto dañado al proveedor", d["numero"])
+    _seccion(doc, "Producto dañado", [
+        ("Producto", d["producto"]), ("Código", d["codigo"]), ("Tanda", d.get("tanda") or "—"),
+        ("Cantidad dañada", f"{d['cantidad']} de {d['cantidad_pedida']}"),
+    ])
+    _seccion(doc, "Pedido", [
+        ("Pedido", d["pedido"]), ("Proveedor", d["proveedor"]), ("Factura o guía", d.get("factura_proveedor") or "—"),
+        ("Recibido el", d.get("fecha_recibido") or "—"),
+    ])
+    _seccion(doc, "Transporte", [
+        ("Camión (placa)", d.get("camion_placa") or "—"), ("Camión", d.get("camion_descripcion") or "—"),
+        ("Conductor", d.get("conductor") or "—"), ("Empresa de transporte", d.get("empresa_transporte") or "—"),
+    ])
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Qué pasó", 12, negrita=True)
+    doc.y -= 8
+    doc.linea(doc.y)
+    doc.y -= 20
+    doc.parrafo(d["descripcion"], 11.5)
+    doc.y -= 10
+    _seccion(doc, "Registro", [("Reportado por", d.get("reportado_por") or "—"), ("Fecha", d["fecha"])])
     return doc.bytes()

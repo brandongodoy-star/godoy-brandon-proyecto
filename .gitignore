@@ -5,3 +5,4 @@ __pycache__/
 *.db
 .env
 .clave_secreta
+.correo_taller
