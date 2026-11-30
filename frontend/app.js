@@ -33,6 +33,10 @@ function guardar(clave, valor, almacen = sessionStorage) {
 
 // ===================== Íconos =====================
 const ICONOS = {
+  registradora: '<rect x="3" y="11" width="18" height="9" rx="1.5"/><path d="M6 11V6h8v5M9 8.5h2M7 15h2M11 15h2M15 15h2"/><path d="M16 11V8h3v3"/>',
+  factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  excel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>',
+  engranaje: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   fabrica: '<path d="M3 21V10l5 3v-3l5 3V6l8 4v11z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
   taller: '<path d="M3 21V9.5L12 4l9 5.5V21"/><path d="M7 21v-7h10v7M7 17.5h10"/>',
@@ -139,6 +143,14 @@ const insigniaEstado = (clave) =>
   `<span class="insignia ${claseEstado(clave)}"><span class="punto" style="background:currentColor"></span>${esc(nombreEstado(clave))}</span>`;
 const insigniaCategoria = (clave) => `<span class="insignia ${CATEGORIAS[clave].clase}">${CATEGORIAS[clave].nombre}</span>`;
 const ORDEN_ESCALAS = Object.keys(CATEGORIAS); // estándar → premium → lujo
+// Clase de auto según cómo se maneja: de cambios (mecánico), automático, eléctrico o híbrido
+const TRANSMISIONES = {
+  mecanica: { nombre: "Mecánico", detalle: "De cambios (palanca y clutch)" },
+  automatica: { nombre: "Automático", detalle: "Caja automática" },
+  electrica: { nombre: "Eléctrico", detalle: "Motor eléctrico, sin combustión" },
+  hibrida: { nombre: "Híbrido", detalle: "Combustión y eléctrico" },
+};
+const insigniaTransmision = (t) => `<span class="insignia insignia-transmision">${icono("engranaje")}${TRANSMISIONES[t ?? "mecanica"].nombre}</span>`;
 
 /** Días que faltan para una fecha AAAA-MM-DD (negativo si ya pasó). */
 const diasPara = (iso) => Math.round((new Date(`${iso}T00:00:00`) - new Date(`${hoy()}T00:00:00`)) / 86400000);
@@ -231,13 +243,14 @@ async function cargarDatos() {
   const rutas = esMecanico()
     ? { trabajos: "/mecanico/trabajos", perfil: "/mecanico/perfil", reportes: "/mecanico/reportes", almacen: "/mecanico/repuestos", mensajes: "/mecanico/mensajes" }
     : esAuxiliar()
-    ? { tareas: "/auxiliar/tareas" }
+    ? { tareas: "/auxiliar/tareas", pedidos: "/auxiliar/pedidos", avisos: "/auxiliar/avisos", mensajes: "/auxiliar/mensajes" }
     : {
         clientes: "/clientes", vehiculos: "/vehiculos", mecanicos: "/mecanicos", repuestos: "/repuestos", ordenes: "/ordenes",
         notificaciones: "/notificaciones", peticiones: "/peticiones", reportesTaller: "/reportes", cobros: "/cobros", mensajes: "/mensajes",
         ventas: "/ventas", movimientos: "/movimientos", anticipos: "/anticipos",
         talleres: "/talleres", tareas: "/tareas", entregas: "/peticiones/entregas", auxiliares: "/tareas/auxiliares",
         historialCobros: "/cobros/historial", proveedores: "/proveedores", pedidos: "/pedidos",
+        caja: "/caja/resumen", cierres: "/caja/cierres", avisosAuxiliares: "/avisos-auxiliares", mensajesAuxiliares: "/mensajes-auxiliares",
       };
   if (estado.yo.rol === "administrador") Object.assign(rutas, { usuarios: "/usuarios", comprobantes: "/comprobantes" });
   const respuestas = await Promise.all(Object.values(rutas).map((ruta) => api(ruta)));
@@ -350,7 +363,7 @@ function campoHTML(campo, valor) {
       <div class="lista-opciones">${opciones || `<span class="ayuda">${esc(campo.textoVacio ?? "No hay opciones")}</span>`}</div>${ayuda}</fieldset>`;
   }
   if (campo.tipo === "select") {
-    const opcion = (o) => `<option value="${esc(o.valor)}" ${o.valor === valor ? "selected" : ""}>${esc(o.texto)}</option>`;
+    const opcion = (o) => `<option value="${esc(o.valor)}" ${o.valor === valor ? "selected" : ""} ${o.bloqueado ? "disabled" : ""}>${esc(o.texto)}${o.bloqueado ? ` — ${esc(o.bloqueado)}` : ""}</option>`;
     // Opciones con «grupo» se agrupan (por ejemplo, los vehículos por escala de trabajo)
     const grupos = [...new Set(campo.opciones.map((o) => o.grupo).filter(Boolean))];
     const opciones = grupos.length
@@ -508,6 +521,7 @@ const MODULOS = {
       { titulo: "Placa", valor: (v) => `<span class="placa">${esc(v.placa)}</span>` },
       { titulo: "Vehículo", valor: (v) => `<div class="celda-doble"><strong>${esc(v.marca)} ${esc(v.modelo)}</strong><span>Año ${v.anio}</span></div>` },
       { titulo: "Categoría", valor: (v) => insigniaCategoria(v.categoria) },
+      { titulo: "Clase de auto", valor: (v) => insigniaTransmision(v.transmision) },
       { titulo: "Dueño", valor: (v) => esc(porId(estado.datos.clientes, v.cliente_id)?.nombre ?? "—") },
       { titulo: "Órdenes", clase: "numero", valor: (v) => cantidad(estado.datos.ordenes, "vehiculo_id", v.id) },
     ],
@@ -515,7 +529,7 @@ const MODULOS = {
       de: (v) => v.categoria, claves: ORDEN_ESCALAS, nombre: (e) => NOMBRE_ESCALA(e), insignia: insigniaCategoria,
       todas: "Todas las escalas", etiqueta: "Escala de trabajo", singular: "vehículo", plural: "vehículos",
     },
-    texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${CATEGORIAS[v.categoria].nombre} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
+    texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${CATEGORIAS[v.categoria].nombre} ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
     nombre: (v) => `${v.placa} (${v.marca} ${v.modelo})`,
     campos: () => [
       { nombre: "placa", etiqueta: "Placa", requerido: true, minlength: 3, maxlength: 10, ayuda: "Se guarda en mayúsculas" },
@@ -531,10 +545,42 @@ const MODULOS = {
         opciones: opcionesCategoria, porDefecto: "estandar",
         ayuda: "Premium pide un mecánico Técnico; Lujo, uno Maestro",
       },
+      {
+        nombre: "transmision", etiqueta: "Clase de auto", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true,
+        porDefecto: "mecanica", opciones: Object.entries(TRANSMISIONES).map(([valor, t]) => ({ valor, texto: t.nombre, detalle: t.detalle })),
+      },
     ],
   },
   mecanicos: {
-    ruta: "/mecanicos", singular: "mecánico",
+    ruta: "/mecanicos", singular: "mecánico", eliminaSoloAdmin: true,
+    // Se muestran como una colección de tarjetas, no como tabla
+    tarjeta: (m) => {
+      const nivel = nivelDe(m.creditos);
+      const siguiente = NIVELES[NIVELES.indexOf(nivel) + 1];
+      const progreso = siguiente ? Math.round(((m.creditos - nivel.minimo) / (siguiente.minimo - nivel.minimo)) * 100) : 100;
+      const ocupado = mecanicosOcupados().get(m.id);
+      const taller = porId(estado.datos.talleres, m.taller_id);
+      return `
+        <div class="tarjeta-mecanico ${m.activo ? "" : "inactivo"}">
+          <div class="cara-mecanico">
+            <span class="avatar avatar-grande">${esc(iniciales(m.nombre))}</span>
+            <div class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")}</span></div>
+          </div>
+          <div class="fila-insignias">${insigniaNivel(m.creditos)}
+            ${!m.activo ? `<span class="insignia insignia-neutra">Inactivo</span>`
+              : ocupado ? `<span class="insignia insignia-premium">${icono("ordenes")}Proyecto #${ocupado}</span>`
+              : `<span class="insignia insignia-ok">${icono("check")}Disponible</span>`}</div>
+          <div class="progreso-creditos" title="${siguiente ? `Le faltan ${siguiente.minimo - m.creditos} créditos para ${siguiente.nombre}` : "Nivel más alto"}">
+            <div class="barra-creditos"><span style="width:${progreso}%"></span></div>
+            <span>${m.creditos} créditos${siguiente ? ` · ${siguiente.nombre} en ${siguiente.minimo}` : " · nivel máximo"}</span>
+          </div>
+          <ul class="datos-tarea">
+            <li>${icono("taller")}<span>${esc(taller?.nombre ?? "Sin taller")}</span></li>
+            <li>${icono("perfil")}<span class="mono">${esc(m.telefono || "Sin teléfono")}</span></li>
+            ${m.correo ? `<li>${icono("correo")}<span>${esc(m.correo)}</span></li>` : ""}
+          </ul>
+        </div>`;
+    },
     columnas: [
       { titulo: "Nombre", valor: (m) => `<div class="mecanico-mini"><span class="avatar">${esc(iniciales(m.nombre))}</span><div class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")}</span></div></div>` },
       { titulo: "Nivel", valor: (m) => `${insigniaNivel(m.creditos)} <span class="texto-tenue">${m.creditos} cr.</span>` },
@@ -668,6 +714,7 @@ function pintarModulo(clave) {
   }
   // Clientes y vehículos: recepción los registra, pero solo la administración los edita o elimina
   const puedeCambiar = !modulo.editaSoloAdmin || estado.yo.rol === "administrador";
+  const puedeEliminar = puedeCambiar && (!modulo.eliminaSoloAdmin || estado.yo.rol === "administrador");
   const columnas = modulo.columnas.length + 1;
 
   const filaHTML = (item) => `
@@ -676,9 +723,14 @@ function pintarModulo(clave) {
             <td class="acciones-fila">
               ${modulo.accionExtra ? `<button type="button" class="boton boton-icono" data-extra="${item.id}" aria-label="${esc(modulo.accionExtra.etiqueta)}" title="${esc(modulo.accionExtra.etiqueta)}">${icono(modulo.accionExtra.icono)}</button>` : ""}
               ${modulo.sinEditar || !puedeCambiar ? "" : `<button type="button" class="boton boton-icono" data-editar="${item.id}" aria-label="Editar">${icono("editar")}</button>`}
-              ${puedeCambiar ? `<button type="button" class="boton boton-icono peligro" data-eliminar="${item.id}" aria-label="Eliminar">${icono("borrar")}</button>` : ""}
+              ${puedeEliminar ? `<button type="button" class="boton boton-icono peligro" data-eliminar="${item.id}" aria-label="Eliminar">${icono("borrar")}</button>` : ""}
             </td>
           </tr>`;
+  const botonesTarjeta = (item) => `
+          <div class="acciones-tarjeta">
+            ${modulo.sinEditar || !puedeCambiar ? "" : `<button type="button" class="boton boton-secundario boton-chico" data-editar="${item.id}">${icono("editar")} Editar</button>`}
+            ${puedeEliminar ? `<button type="button" class="boton boton-icono peligro" data-eliminar="${item.id}" aria-label="Eliminar">${icono("borrar")}</button>` : ""}
+          </div>`;
   // Con «Todas» se muestra un encabezado por escala; con un filtro, solo esa escala
   const cuerpo = g && filtroEscala === "todas"
     ? escalas.map((e) => {
@@ -705,7 +757,9 @@ function pintarModulo(clave) {
         ${pestanasEscala}
         <span class="conteo">${filas.length} de ${estado.datos[clave].length}</span>
       </div>
-      ${filas.length ? `
+      ${filas.length && modulo.tarjeta ? `
+      <div class="coleccion-tarjetas">${filas.map((item) => `<article class="panel carta">${modulo.tarjeta(item)}${botonesTarjeta(item)}</article>`).join("")}</div>`
+      : filas.length ? `
       <div class="tabla-contenedor"><table>
         <thead><tr>${modulo.columnas.map((c) => `<th class="${c.clase ?? ""}">${c.titulo}</th>`).join("")}<th></th></tr></thead>
         <tbody>${cuerpo}
@@ -1060,7 +1114,7 @@ async function abrirOrden(id) {
         <div class="dato"><small>Cliente</small><strong>${esc(cliente?.nombre ?? "—")}</strong><span class="mono">${esc(cliente?.telefono ?? "")}</span></div>
         <div class="dato"><small>Líder del trabajo</small><strong>${esc(mecanico?.nombre ?? "—")}</strong>${mecanico ? insigniaNivel(mecanico.creditos) : ""}</div>
         <div class="dato"><small>Mano de obra</small><strong>${dinero(orden.mano_obra)}</strong></div>
-        <div class="dato"><small>Escala del trabajo</small>${vehiculo ? insigniaCategoria(vehiculo.categoria) : "—"}</div>
+        <div class="dato"><small>Escala y clase de auto</small>${vehiculo ? `${insigniaCategoria(vehiculo.categoria)} ${insigniaTransmision(vehiculo.transmision)}` : "—"}</div>
         <div class="dato"><small>Fecha límite de entrega</small><strong>${orden.fecha_limite ? fecha(orden.fecha_limite) : "No especificó"}</strong>${orden.fecha_limite ? insigniaLimite(orden.fecha_limite, orden.estado) : ""}</div>
         <div class="dato completo"><small>Equipo</small>${orden.equipo.length
           ? `<div class="chips-equipo">${orden.equipo.map((mid) => {
@@ -1114,6 +1168,7 @@ async function abrirOrden(id) {
       ${siguiente ? `<button type="button" class="boton boton-primario" id="avanzar-orden">${siguiente.clave === "entregado" ? "Calificar y entregar" : `Pasar a «${siguiente.nombre}»`} ${icono("flecha")}</button>` : ""}
     </div>`, (raiz) => {
     $("#cobrar-orden", raiz)?.addEventListener("click", (e) => registrarPago(cobro, e.currentTarget.dataset.tipo));
+    $("#cobrar-orden", raiz)?.insertAdjacentHTML("beforebegin", botonPdf(`/ordenes/${orden.id}/factura`, "Factura"));
     $("#mensaje-equipo", raiz)?.addEventListener("click", () =>
       nuevoMensaje({ mecanico_ids: [orden.mecanico_id, ...orden.equipo], orden_id: orden.id })
     );
@@ -1262,22 +1317,24 @@ async function elegirTipoDePago() {
     <div class="dialogo-encabezado"><div><h2>¿Qué se va a pagar?</h2><p>Elija el tipo de cobro</p></div></div>
     <div class="dialogo-cuerpo"><div class="opciones-cobro">
       <button type="button" class="opcion-cobro" data-respuesta="producto">${icono("repuestos")}<strong>Producto individual</strong><span>Venta de un repuesto suelto del almacén</span></button>
-      <button type="button" class="opcion-cobro" data-respuesta="trabajo">${icono("ordenes")}<strong>Trabajo de taller</strong><span>Pago de un proyecto ya listo (servicio)</span></button>
-      <button type="button" class="opcion-cobro" data-respuesta="anticipo">${icono("anticipo")}<strong>Pago anticipado</strong><span>Adelanto de un proyecto que todavía no está listo</span></button>
+      <button type="button" class="opcion-cobro" data-respuesta="trabajo">${icono("ordenes")}<strong>Trabajo de taller</strong><span>Pago completo o abono. Si el trabajo aún no está listo, se registra solo como anticipo</span></button>
     </div></div>
     <div class="dialogo-pie"><button type="button" class="boton boton-secundario" data-respuesta="">Cancelar</button></div>`);
   if (respuesta === "producto") formularioVenta();
-  else if (respuesta === "trabajo") registrarPago();
+  else if (respuesta === "trabajo") registrarPago(undefined, "auto");
   else if (respuesta === "anticipo") registrarPago(undefined, "anticipo");
 }
 
 /** Pago (tipo «pago») o pago anticipado (tipo «anticipo») de un proyecto. Son dos formularios aparte.
  *  Sin `cobro`, primero se elige el proyecto entre los que pueden recibirlo. */
 function registrarPago(cobro, tipo = "pago") {
+  // «auto»: el sistema decide si es pago o anticipo según el estado del trabajo (no hay que elegirlo)
+  const automatico = tipo === "auto";
   const esAnticipo = tipo === "anticipo";
   // El anticipo es antes de que el trabajo esté listo; el pago, solo cuando ya está listo o entregado
   const activo = (c) => ESTADOS_EDITABLES.includes(c.estado);
-  const candidatos = estado.datos.cobros.filter((c) => c.saldo > 0 && (esAnticipo ? activo(c) : !activo(c)));
+  const tipoDe = (c) => (automatico ? (activo(c) ? "anticipo" : "pago") : tipo);
+  const candidatos = estado.datos.cobros.filter((c) => c.saldo > 0 && (automatico || (esAnticipo ? activo(c) : !activo(c))));
   if (cobro && esAnticipo && !activo(cobro)) {
     aviso("El trabajo ya está terminado: registre un pago, no un anticipo", "error");
     return;
@@ -1291,7 +1348,8 @@ function registrarPago(cobro, tipo = "pago") {
     return;
   }
   const limiteDe = (c) => porId(estado.datos.ordenes, c.id)?.fecha_limite;
-  const resumen = (c) => (c ? `Total ${dinero(c.total)} · pagado ${dinero(c.pagado)} · saldo ${dinero(c.saldo)}` : "Elija un proyecto");
+  const resumen = (c) => (c ? `Total ${dinero(c.total)} · pagado ${dinero(c.pagado)} · saldo ${dinero(c.saldo)}${automatico
+    ? ` · se registra como ${tipoDe(c) === "anticipo" ? "ANTICIPO (el trabajo aún no está listo)" : "PAGO"}` : ""}` : "Elija un proyecto");
   const campos = [
     ...(cobro ? [] : [{
       nombre: "orden_id", etiqueta: esAnticipo ? "Proyecto que recibe el anticipo" : "Proyecto a cobrar", tipo: "radios",
@@ -1311,18 +1369,20 @@ function registrarPago(cobro, tipo = "pago") {
     ...camposPagador(),
     ...camposMetodo(),
   ];
-  const titulo = esAnticipo ? "Pago anticipado" : "Pago de trabajo de taller";
+  const titulo = automatico ? "Cobro de trabajo de taller" : esAnticipo ? "Pago anticipado" : "Pago de trabajo de taller";
   abrirFormulario({
     titulo: cobro ? `${titulo} · proyecto #${cobro.id}` : titulo,
     subtitulo: cobro
       ? `${cobro.cliente} · ${cobro.placa} ${cobro.marca} ${cobro.modelo}`
+      : automatico ? "Pague todo o abone lo que quiera: si el trabajo aún no está listo, queda como anticipo"
       : esAnticipo ? "Adelanto antes de que el trabajo esté listo; se descuenta del saldo" : "Pago de un trabajo listo o entregado",
     campos,
     valores: cobro ? separarNombre(cobro.cliente) : {},
-    textoBoton: esAnticipo ? "Registrar anticipo" : "Registrar pago",
+    textoBoton: automatico ? "Registrar cobro" : esAnticipo ? "Registrar anticipo" : "Registrar pago",
     enviar: async ({ orden_id, ...datos }) => {
-      const resultado = await api(`/ordenes/${orden_id ?? cobro.id}/pagos`, { metodo: "POST", datos: { ...datos, tipo } });
-      const hecho = esAnticipo ? "Anticipo registrado" : "Pago registrado";
+      const tipoFinal = tipoDe(cobro ?? porId(candidatos, orden_id));
+      const resultado = await api(`/ordenes/${orden_id ?? cobro.id}/pagos`, { metodo: "POST", datos: { ...datos, tipo: tipoFinal } });
+      const hecho = tipoFinal === "anticipo" ? "Anticipo registrado" : "Pago registrado";
       aviso(`${resultado.saldo > 0 ? `${hecho}. Queda ${dinero(resultado.saldo)}` : "Proyecto pagado por completo"} · comprobante PDF guardado`);
     },
   });
@@ -1331,11 +1391,23 @@ function registrarPago(cobro, tipo = "pago") {
   // Al elegir el proyecto se ajustan el monto y los datos de quien paga
   const monto = $("#campo-monto", dialogo);
   const ayudaMonto = monto.parentElement.querySelector(".ayuda");
+  // Atajos del monto: el saldo completo o la mitad; cualquier otro monto es un abono
+  monto.insertAdjacentHTML("afterend", `<div class="atajos-monto">
+    <button type="button" class="boton boton-secundario boton-chico" data-atajo="1">Saldo completo</button>
+    <button type="button" class="boton boton-secundario boton-chico" data-atajo="0.5">La mitad</button>
+    <span class="texto-tenue">o escriba un abono</span></div>`);
+  let actual = cobro;
+  dialogo.querySelectorAll("[data-atajo]").forEach((b) => b.addEventListener("click", () => {
+    if (!actual) return aviso("Primero elija el proyecto", "error");
+    const valor = actual.saldo * Number(b.dataset.atajo);
+    monto.value = Number.isInteger(actual.saldo) ? Math.max(1, Math.round(valor)) : Math.round(valor * 100) / 100;
+  }));
   let precargado = cobro ? separarNombre(cobro.cliente) : {};
   dialogo.querySelectorAll('input[name="orden_id"]').forEach((radio) => radio.addEventListener("change", () => {
     const elegido = porId(candidatos, Number(radio.value));
+    actual = elegido;
     Object.assign(monto, { min: Math.min(1, elegido.saldo), max: elegido.saldo, step: Number.isInteger(elegido.saldo) ? 1 : "any" });
-    if (!esAnticipo) monto.value = elegido.saldo;
+    if (!esAnticipo && tipoDe(elegido) === "pago") monto.value = elegido.saldo;
     ayudaMonto.textContent = resumen(elegido);
     // El nombre del cliente se precarga, pero no se pisa lo que ya escribió recepción
     const nuevo = separarNombre(elegido.cliente);
@@ -1409,6 +1481,7 @@ async function verPagos(ordenId) {
     </div>
     <div class="dialogo-pie">
       <button type="button" class="boton boton-secundario separar" data-cerrar>Cerrar</button>
+      ${botonPdf(`/ordenes/${cobro.id}/factura`, "Factura")}
       ${cobro.saldo > 0 ? (ESTADOS_EDITABLES.includes(cobro.estado)
         ? `<button type="button" class="boton boton-primario" id="cobrar-desde-pagos" data-tipo="anticipo">${icono("anticipo")} Registrar anticipo</button>`
         : `<button type="button" class="boton boton-primario" id="cobrar-desde-pagos" data-tipo="pago">${icono("dinero")} Registrar pago</button>`) : ""}
@@ -1471,6 +1544,7 @@ function tablaCobros(lista, filtro) {
       <td>${insigniaRetraso(c)}</td>
       <td class="acciones-fila">
         <button type="button" class="boton boton-icono" data-pagos="${c.id}" aria-label="Ver pagos" title="Ver pagos">${icono("reloj")}</button>
+        <button type="button" class="boton boton-icono" data-pdf="/ordenes/${c.id}/factura" aria-label="Factura del proyecto" title="Factura: todo lo que se hizo y se gastó">${icono("factura")}</button>
         ${c.saldo > 0 && ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-anticipo="${c.id}" title="Pago anticipado">${icono("anticipo")} Anticipo</button>` : ""}
         ${c.saldo > 0 && !ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-cobrar="${c.id}">${icono("dinero")} Cobrar</button>` : ""}
       </td></tr>`).join("")}
@@ -1789,7 +1863,7 @@ const PESTANAS_BANDEJA = [
   { clave: "peticiones", titulo: "Peticiones de material", cuenta: () => estado.datos.peticiones.filter((p) => p.estado === "pendiente").length },
   { clave: "reportes", titulo: "Reportes", cuenta: () => estado.datos.reportesTaller.filter((r) => r.estado === "abierto").length },
   { clave: "avisos", titulo: "Avisos", cuenta: () => estado.datos.notificaciones.filter((n) => !n.leida).length },
-  { clave: "mensajes", titulo: "Mensajes", cuenta: () => mensajesSinLeer().length },
+  { clave: "mensajes", titulo: "Mensajes", cuenta: () => mensajesSinLeer().length + mensajesAyudantesSinLeer().length },
 ];
 const TIPO_AVISO = { listo: ["Trabajo listo", "insignia-ok"], avance: ["Avance", "insignia-premium"], reporte: ["Reporte", "insignia-peligro"] };
 const mensajesSinLeer = () => estado.datos.mensajes.filter((m) => m.direccion === "a_recepcion" && !m.leido);
@@ -1838,6 +1912,8 @@ function pintarBandeja() {
           <div class="acciones-tarjeta">${r.tiene_pdf ? botonPdf(`/reportes/${r.id}/pdf`) : ""}
             ${r.estado === "abierto" ? `<button type="button" class="boton boton-secundario boton-chico" data-resolver="${r.id}">${icono("check")} ${r.sobre_mecanico ? "Resolver y decidir créditos" : "Marcar resuelto"}</button>` : ""}</div>
         </article>`).join("")}</div>` : `<div class="panel vacio">${icono("reporte")}<strong>Sin reportes abiertos</strong><span>Los reportes de los mecánicos y de los líderes llegan aquí.</span></div>`}`;
+  } else if (pestana === "mensajes" && (estado.mensajesDe ?? "mecanicos") === "ayudantes") {
+    contenido = selectorMensajes() + htmlMensajesAyudantes();
   } else if (pestana === "mensajes") {
     // Arriba los mensajes nuevos de los mecánicos; abajo el historial completo, una conversación por mecánico
     const nuevos = mensajesSinLeer();
@@ -1854,7 +1930,7 @@ function pintarBandeja() {
     const termino = (estado.buscarHistorial ?? "").toLowerCase();
     const textoDe = (c) => `${c.mecanico} ${c.mensajes.map((m) => `${m.asunto} ${m.texto}`).join(" ")}`.toLowerCase();
 
-    contenido = `
+    contenido = selectorMensajes() + `
       <section class="panel">
         <div class="panel-encabezado"><h2>Mensajes nuevos <span class="conteo">${nuevos.length}</span></h2>
           <button type="button" class="boton boton-primario boton-chico" id="nuevo-mensaje">${icono("mas")} Nuevo mensaje</button></div>
@@ -1979,6 +2055,16 @@ function pintarBandeja() {
   });
   $("#nuevo-mensaje")?.addEventListener("click", () => nuevoMensaje());
   accion("[data-historial]", (b) => { estado.filtroHistorial = b.dataset.historial; pintarBandeja(); });
+  accion("[data-mensajes-de]", (b) => { estado.mensajesDe = b.dataset.mensajesDe; pintarBandeja(); });
+  $("#nuevo-mensaje-ayudante")?.addEventListener("click", () => mensajeAAyudantes());
+  accion("[data-leido-ayudante]", async (b) => {
+    if (await intentar(() => api(`/mensajes-auxiliares/${b.dataset.leidoAyudante}/leido`, { metodo: "POST" }))) await refrescar();
+  });
+  accion("[data-responder-ayudante]", async (b) => {
+    const m = porId(estado.datos.mensajesAuxiliares, Number(b.dataset.responderAyudante));
+    await intentar(() => api(`/mensajes-auxiliares/${m.id}/leido`, { metodo: "POST" }));
+    mensajeAAyudantes({ usuario_ids: [m.usuario_id], asunto: (m.asunto.startsWith("Re: ") ? m.asunto : `Re: ${m.asunto}`).slice(0, 100) });
+  });
   accion("[data-responder-a]", (b) => {
     const id = Number(b.dataset.responderA);
     const ultimo = estado.datos.mensajes.find((m) => m.mecanico_id === id);
@@ -2334,7 +2420,23 @@ function pintarTrabajos() {
   const { trabajos, perfil } = estado.datos;
   const cuantos = (clave) => trabajos.filter((t) => t.estado === clave).length;
 
+  // Lo más importante arriba: el trabajo que tiene ahora, con lo que sigue por hacer
+  const actual = trabajos.find((t) => t.estado === "en reparacion") ?? trabajos.find((t) => t.estado === "recibido");
+  const siguientePaso = !actual ? "" : actual.estado === "recibido"
+    ? (actual.soy_lider ? "Siguiente paso: empiece la reparación" : `Espere a que ${actual.lider} empiece la reparación`)
+    : (actual.soy_lider ? "Siguiente paso: califique a su equipo y márquelo como listo" : "Siguiente paso: haga su tarea y avise si surge algo");
   $("#vista").innerHTML = `
+    ${actual ? `<section class="panel trabajo-actual">
+      <div class="trabajo-actual-texto">
+        <span class="area-vista">Su trabajo de ahora</span>
+        <h2><span class="placa">${esc(actual.placa)}</span> ${esc(actual.marca)} ${esc(actual.modelo)} ${actual.anio}</h2>
+        <p>${esc(actual.diagnostico || "Sin diagnóstico")}</p>
+        <div class="fila-insignias">${insigniaEstado(actual.estado)} ${insigniaCategoria(actual.categoria)} ${insigniaTransmision(actual.transmision)} ${insigniaLimite(actual.fecha_limite, actual.estado)}
+          ${actual.soy_lider ? `<span class="insignia insignia-lujo">${icono("estrella")}Usted es el líder</span>` : ""}</div>
+        <strong class="siguiente-paso">${icono("flecha")} ${esc(siguientePaso)}</strong>
+      </div>
+      <button type="button" class="boton boton-primario boton-grande" data-trabajo="${actual.id}">${icono("ordenes")} Abrir el trabajo</button>
+    </section>` : `<section class="panel trabajo-actual vacio-actual">${icono("check")}<div><strong>No tiene un trabajo activo</strong><span>Cuando recepción le asigne uno, aparecerá aquí primero.</span></div></section>`}
     <div class="estadisticas">
       <div class="panel estadistica"><span class="etiqueta">${icono("mecanicos")} En reparación</span><span class="valor">${cuantos("en reparacion")}</span><span class="detalle">trabajando ahora</span></div>
       <div class="panel estadistica"><span class="etiqueta">${icono("ordenes")} Por empezar</span><span class="valor">${cuantos("recibido")}</span><span class="detalle">asignados por recepción</span></div>
@@ -2472,7 +2574,7 @@ async function abrirTrabajo(id) {
       <h3 class="seccion-titulo">Descripción del proyecto</h3>
       <div class="datos-orden">
         <div class="dato"><small>Vehículo</small><strong>${esc(trabajo.marca)} ${esc(trabajo.modelo)} ${trabajo.anio}</strong>
-          <span class="mono">${esc(trabajo.placa)}</span> ${insigniaCategoria(trabajo.categoria)}</div>
+          <span class="mono">${esc(trabajo.placa)}</span> ${insigniaCategoria(trabajo.categoria)} ${insigniaTransmision(trabajo.transmision)}</div>
         <div class="dato"><small>Cliente</small><strong>${esc(trabajo.cliente)}</strong><span>Líder: ${esc(trabajo.lider)}</span></div>
         <div class="dato completo"><small>Fecha límite de entrega</small><strong>${trabajo.fecha_limite ? fecha(trabajo.fecha_limite) : "El cliente no especificó"}</strong>${trabajo.fecha_limite ? insigniaLimite(trabajo.fecha_limite, trabajo.estado) : ""}</div>
         <div class="dato completo"><small>Lo que tiene el auto</small><strong>${esc(trabajo.diagnostico || "Sin descripción")}</strong></div>
@@ -3108,6 +3210,24 @@ AYUDA_PERSONAL.traslados.pasos = [
   "Al aceptar una petición de material se crea solo el traslado de la pieza al taller del mecánico.",
   "En «Entregas de material» vea quién llevó cada pieza y cuándo el mecánico confirmó que la recibió.",
 ];
+Object.assign(AYUDA_PERSONAL, {
+  caja: {
+    para: "El cierre de caja del día: lo cobrado por forma de pago y el efectivo que debe haber, para que nada quede en el aire.",
+    pasos: [
+      "Durante el día, los cobros aparecen solos en «Cobros de hoy».",
+      "Al terminar, cuente el efectivo y escríbalo: el sistema dice si cuadra, sobra o falta.",
+      "Presione «Cerrar caja del día»: queda un PDF en el «Historial de cierres».",
+    ],
+    notas: ["Con la caja de hoy cerrada ya no se registran más cobros hoy.", "Solo la administración puede reabrir una caja cerrada."],
+  },
+});
+AYUDA_PERSONAL.cobros.pasos.push("El ícono de factura de cada proyecto abre su PDF con todo lo que se hizo y se gastó: diagnóstico, equipo, repuestos, mano de obra y pagos.");
+AYUDA_PERSONAL.cobros.notas.push("Al cobrar un trabajo no hay que elegir el tipo: si aún no está listo se registra como anticipo, y si ya está listo, como pago. Puede pagar todo o abonar lo que quiera.");
+AYUDA_PERSONAL.mecanicos.notas.push("Los mecánicos se ven como tarjetas: nivel, créditos, taller y si están disponibles. Solo la administración puede eliminarlos.");
+AYUDA_PERSONAL.bandeja.pasos.push("En «Mensajes» hay dos partes: Mecánicos y Ayudantes.");
+AYUDA_PERSONAL.administracion.pasos.push("Con «Hojas y listados» baje los reportes y los cobros en Excel, o el listado de reportes en PDF.");
+AYUDA_PERSONAL.administracion.pasos.push("En «Reportes de ayudantes» vea lo que mandan los ayudantes y márquelo como visto.");
+AYUDA_PERSONAL.vehiculos.pasos.push("Indique la clase de auto: mecánico (de cambios), automático, eléctrico o híbrido.");
 AYUDA_MECANICO.reportes.notas.push("Al enviarlo se guarda una copia en PDF; ábrala con el botón «PDF» de cada reporte.");
 
 const AYUDA_AUXILIAR = {
@@ -3128,6 +3248,19 @@ const FLUJO_AUXILIAR = [
   "Hace el traslado o recibe el producto.",
   "Lo marca como realizado: queda en el historial.",
 ];
+Object.assign(AYUDA_AUXILIAR, {
+  pedidos: {
+    para: "Los pedidos de los proveedores que vienen en camino al taller y los que ya llegaron.",
+    pasos: ["Cuando llegue el camión, revise los productos y las cantidades.", "Presione «Confirmar que llegó»: el producto entra al almacén."],
+    notas: ["Si algo llegó dañado, avíselo en «Reportes y avisos» y elija el pedido."],
+  },
+  reportes: {
+    para: "Para mantener al tanto a la administración: avisos de lo que pasa y reportes de problemas.",
+    pasos: ["Elija si es un aviso o un reporte y escriba qué pasó.", "Si tiene que ver con un trabajo o un pedido, elíjalo.", "Vea abajo si la administración ya lo vio."],
+    notas: [],
+  },
+});
+AYUDA_AUXILIAR.bandeja.pasos.push("Abajo están los mensajes con recepción: léalos y escríbale cuando necesite algo.");
 
 // «?» abre la ayuda, salvo mientras se escribe en un campo o hay un diálogo abierto
 document.addEventListener("keydown", (evento) => {
@@ -3314,7 +3447,10 @@ function formularioTarea() {
       { nombre: "detalle", etiqueta: "Indicaciones", tipo: "textarea", maxlength: 500, completo: true, ayuda: "Dirección, a quién buscar, horarios…" },
       {
         nombre: "asignado_a", etiqueta: "Auxiliar", tipo: "select", textoVacio: "Cualquier auxiliar (el primero que la acepte)", completo: true,
-        opciones: estado.datos.auxiliares.map((a) => ({ valor: a.id, texto: a.nombre || a.username })),
+        opciones: estado.datos.auxiliares.map((a) => ({
+          valor: a.id, texto: a.nombre || a.username,
+          bloqueado: a.tarea_en_curso ? `No disponible (en curso: ${a.titulo_en_curso})` : undefined,
+        })),
       },
     ],
     textoBoton: "Crear traslado",
@@ -3747,7 +3883,8 @@ function pintarAdministracion() {
   const termino = (estado.buscarAdmin ?? "").toLowerCase();
   const porRol = (rol) => usuarios.filter((u) => u.rol === rol).length;
   const filtrados = reportes.filter((r) => `${r.id} ${r.titulo} ${r.descripcion} ${r.mecanico} ${r.sobre_mecanico ?? ""}`.toLowerCase().includes(termino));
-  const pestanas = [["reportes", "Reportes (PDF)"], ["comprobantes", "Comprobantes de cobro (PDF)"], ["entregas", "Historial de entregas"], ["tareas", "Traslados realizados"]];
+  const pestanas = [["reportes", "Reportes (PDF)"], ["comprobantes", "Comprobantes de cobro (PDF)"], ["ayudantes", "Reportes de ayudantes"], ["entregas", "Historial de entregas"], ["tareas", "Traslados realizados"]];
+  const avisosAyudantes = estado.datos.avisosAuxiliares;
   const cobrosFiltrados = comprobantes.filter((c) => `${c.numero} ${c.concepto} ${c.pagador} ${c.identidad ?? ""} ${c.nota}`.toLowerCase().includes(termino));
 
   let contenido;
@@ -3790,6 +3927,15 @@ function pintarAdministracion() {
             <button type="button" class="boton boton-icono" data-pdf-descargar="${c.pdf}" data-nombre="comprobante-${c.numero}.pdf" aria-label="Descargar PDF" title="Descargar PDF">${icono("descargar")}</button></td>
         </tr>`).join("")}</tbody></table></div>`
         : `<div class="vacio">${icono("dinero")}<strong>${termino ? "Sin resultados" : "Todavía no hay cobros"}</strong><span>Cada pago, anticipo y venta guarda aquí su comprobante en PDF.</span></div>`}`;
+  } else if (pestana === "ayudantes") {
+    contenido = avisosAyudantes.length ? `<ul class="lista">${avisosAyudantes.map((a) => `
+      <li class="reporte ${a.estado === "abierto" ? "no-leida" : ""}"><div class="reporte-arriba">
+        <span class="insignia ${a.tipo === "reporte" ? "insignia-peligro" : "insignia-premium"}">${a.tipo === "reporte" ? "Reporte" : "Aviso"}</span>
+        <span class="insignia ${a.estado === "visto" ? "insignia-ok" : "insignia-baja"}">${a.estado === "visto" ? "Visto" : "Nuevo"}</span></div>
+        <strong>${esc(a.titulo)}</strong><p>${esc(a.descripcion)}</p>
+        <div class="pie-reporte"><span class="texto-tenue">${esc(a.autor)} · ${fechaHora(a.fecha)}${a.pedido_id ? ` · pedido PED-${String(a.pedido_id).padStart(6, "0")}` : ""}</span>
+          ${a.estado === "abierto" ? `<button type="button" class="boton boton-secundario boton-chico" data-visto-ayudante="${a.id}">${icono("check")} Marcar visto</button>` : ""}</div></li>`).join("")}</ul>`
+      : `<div class="vacio">${icono("reporte")}<strong>Sin reportes de ayudantes</strong><span>Lo que manden los ayudantes llega aquí.</span></div>`;
   } else if (pestana === "entregas") {
     contenido = tablaEntregas(entregas);
   } else {
@@ -3806,15 +3952,29 @@ function pintarAdministracion() {
       <div class="panel estadistica"><span class="etiqueta">${icono("usuarios")} Cuentas</span><span class="valor">${usuarios.length}</span>
         <span class="detalle">${porRol("recepcion")} recepción · ${porRol("mecanico")} mecánicos · ${porRol("auxiliar")} auxiliares</span></div>
     </div>
+    <section class="panel exportar">
+      <div class="panel-encabezado"><h2>${icono("excel")} Hojas y listados</h2><span class="texto-tenue">Para archivar, imprimir o abrir en Excel</span></div>
+      <div class="botones-exportar">
+        <button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/reportes/excel" data-nombre="reportes.xlsx">${icono("excel")} Reportes en Excel</button>
+        <button type="button" class="boton boton-secundario boton-chico" data-pdf="/reportes/listado.pdf">${icono("documento")} Reportes en PDF</button>
+        <button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/comprobantes/excel" data-nombre="cobros.xlsx">${icono("excel")} Cobros en Excel</button>
+      </div>
+    </section>
     <section class="panel">
       <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
-        ${pestanas.map(([clave, texto]) => `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-admin="${clave}">${texto}</button>`).join("")}
+        ${pestanas.map(([clave, texto]) => {
+          const n = clave === "ayudantes" ? avisosAyudantes.filter((a) => a.estado === "abierto").length : 0;
+          return `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-admin="${clave}">${texto}${n ? ` <span class="contador-pestana">${n}</span>` : ""}</button>`;
+        }).join("")}
       </div></div>
       ${contenido}
     </section>`;
 
   $("#vista").querySelectorAll("[data-pestana-admin]").forEach((b) =>
     b.addEventListener("click", () => { estado.pestanaAdmin = b.dataset.pestanaAdmin; estado.buscarAdmin = ""; pintarAdministracion(); }));
+  $("#vista").querySelectorAll("[data-visto-ayudante]").forEach((b) => b.addEventListener("click", async () => {
+    if (await intentar(() => api(`/avisos-auxiliares/${b.dataset.vistoAyudante}/visto`, { metodo: "POST" }))) await refrescar();
+  }));
   $("#buscar-admin")?.addEventListener("input", (e) => {
     estado.buscarAdmin = e.target.value;
     const posicion = e.target.selectionStart;
@@ -3838,7 +3998,9 @@ function pintarBandejaAuxiliar() {
            <button type="button" class="boton boton-primario boton-chico" data-aceptar-tarea="${t.id}">${icono("check")} Aceptar</button>`,
           { verAuxiliar: false })).join("")}</div>`
         : `<div class="vacio">${icono("bandeja")}<strong>No hay trabajos nuevos</strong><span>Cuando recepción le asigne algo, o apruebe una pieza para llevar, aparecerá aquí.</span></div>`}
-    </section>`;
+    </section>
+    ${htmlMensajesDelAyudante()}`;
+  conectarMensajesDelAyudante();
   $("#vista").querySelectorAll("[data-aceptar-tarea]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
     const tarea = await intentar(() => api(`/auxiliar/tareas/${b.dataset.aceptarTarea}/aceptar`, { metodo: "POST" }));
@@ -3880,6 +4042,295 @@ function pintarTrabajosAuxiliar() {
   }));
 }
 
+
+// ===================== Cierre de caja =====================
+function pintarCaja() {
+  const { caja, cierres } = estado.datos;
+  const hoyCerrada = caja.cerrada;
+  const estadoDiferencia = (d) => (Math.abs(d) < 0.005 ? ["Cuadra", "insignia-ok"] : d > 0 ? [`Sobra ${dinero(d)}`, "insignia-premium"] : [`Falta ${dinero(-d)}`, "insignia-peligro"]);
+  $("#vista").innerHTML = `
+    ${hoyCerrada ? `<div class="panel aviso-caja cerrada">${icono("candado")}<div><strong>La caja de hoy ya está cerrada</strong>
+      <span>La cerró ${esc(caja.cierre.cerrado_por ?? "—")} el ${fechaHora(caja.cierre.cerrado_en)} · ${estadoDiferencia(caja.cierre.diferencia)[0]}. No se pueden registrar más cobros hoy${esAdmin() ? "" : " (la administración puede reabrirla)"}.</span></div>
+      ${botonPdf(`/caja/cierres/${caja.cierre.id}/pdf`)}
+      ${esAdmin() ? `<button type="button" class="boton boton-secundario boton-chico" data-reabrir="${caja.cierre.id}">${icono("reloj")} Reabrir</button>` : ""}</div>`
+      : `<div class="panel aviso-caja">${icono("registradora")}<div><strong>Caja abierta · ${fecha(caja.fecha)}</strong>
+      <span>Al terminar el día, cuente el efectivo y cierre la caja para que nada quede en el aire.</span></div></div>`}
+    <div class="estadisticas">
+      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Cobrado hoy</span><span class="valor">${dinero(caja.total)}</span><span class="detalle">${plural(caja.cobros, "cobro", "cobros")}</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("registradora")} Efectivo esperado</span><span class="valor">${dinero(caja.efectivo)}</span><span class="detalle">lo que debe haber en caja</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Tarjeta</span><span class="valor">${dinero(caja.tarjeta)}</span><span class="detalle">pagos con POS</span></div>
+      <div class="panel estadistica"><span class="etiqueta">${icono("enviar")} Transferencia</span><span class="valor">${dinero(caja.transferencia)}</span><span class="detalle">depósitos y banca en línea</span></div>
+    </div>
+    <div class="rejilla-dos">
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Cobros de hoy <span class="conteo">${caja.cobros}</span></h2></div>
+        ${caja.detalle.length ? `<div class="tabla-contenedor"><table>
+          <thead><tr><th>Hora</th><th>Comprobante</th><th>Concepto</th><th>Forma</th><th class="numero">Monto</th><th></th></tr></thead>
+          <tbody>${caja.detalle.map((c) => `<tr><td class="mono">${esc(c.fecha.slice(11, 16))}</td><td class="mono">${esc(c.numero)}</td>
+            <td>${esc(c.concepto)}</td><td>${esc(METODOS_PAGO[c.metodo] ?? c.metodo)}</td><td class="numero"><strong>${dinero(c.monto)}</strong></td>
+            <td class="acciones-fila">${botonPdf(c.pdf)}</td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="vacio-chico">Todavía no hay cobros hoy.</p>`}
+      </section>
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Cerrar la caja</h2></div>
+        ${hoyCerrada ? `<p class="vacio-chico">La caja de hoy ya se cerró. Mañana se abre sola.</p>` : `
+        <form id="formulario-cierre" class="panel-cuerpo" novalidate>
+          <div class="rejilla-campos">
+            <div class="campo completo"><label for="efectivo-contado">Efectivo contado en caja (L)</label>
+              <input id="efectivo-contado" type="number" min="0" step="any" required value="${caja.efectivo}" />
+              <span class="ayuda" id="diferencia-caja">Cuadra con lo esperado</span></div>
+            <div class="campo completo"><label for="notas-cierre">Notas</label><textarea id="notas-cierre" maxlength="300" placeholder="Por ejemplo: se pagó un flete con efectivo de caja"></textarea></div>
+          </div>
+          <p class="mensaje-error" id="error-cierre" aria-live="polite"></p>
+          <button type="submit" class="boton boton-primario">${icono("candado")} Cerrar caja del día</button>
+        </form>`}
+      </section>
+    </div>
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Historial de cierres</h2><span class="conteo">${cierres.length}</span></div>
+      ${cierres.length ? `<div class="tabla-contenedor"><table>
+        <thead><tr><th>Día</th><th class="numero">Cobros</th><th class="numero">Total</th><th class="numero">Efectivo esperado</th><th class="numero">Contado</th><th>Diferencia</th><th>Cerró</th><th></th></tr></thead>
+        <tbody>${cierres.map((c) => {
+          const [texto, clase] = estadoDiferencia(c.diferencia);
+          return `<tr><td><strong>${fecha(c.fecha)}</strong></td><td class="numero">${c.cobros}</td><td class="numero">${dinero(c.total)}</td>
+            <td class="numero">${dinero(c.efectivo)}</td><td class="numero">${dinero(c.efectivo_contado)}</td>
+            <td><span class="insignia ${clase}">${texto}</span></td><td>${esc(c.cerrado_por ?? "—")}</td>
+            <td class="acciones-fila">${botonPdf(`/caja/cierres/${c.id}/pdf`)}</td></tr>`;
+        }).join("")}</tbody></table></div>`
+        : `<div class="vacio">${icono("registradora")}<strong>Sin cierres todavía</strong><span>Cada día que se cierre queda aquí con su PDF.</span></div>`}
+    </section>`;
+
+  const contado = $("#efectivo-contado");
+  contado?.addEventListener("input", () => {
+    const diferencia = Math.round(((Number(contado.value) || 0) - caja.efectivo) * 100) / 100;
+    $("#diferencia-caja").textContent = estadoDiferencia(diferencia)[0] === "Cuadra" ? "Cuadra con lo esperado" : `${estadoDiferencia(diferencia)[0]} respecto a lo esperado`;
+  });
+  $("#formulario-cierre")?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const formulario = evento.currentTarget;
+    if (!formularioValido(formulario, $("#error-cierre"))) return;
+    const seguro = await confirmar({ titulo: "¿Cerrar la caja de hoy?", texto: "Ya no se podrán registrar más cobros hoy. Queda un PDF con el resumen.", boton: "Cerrar caja" });
+    if (!seguro) return;
+    const cierre = await intentar(() => api("/caja/cierres", { metodo: "POST", datos: { efectivo_contado: Number(contado.value), notas: $("#notas-cierre").value.trim() || null } }));
+    if (cierre) {
+      aviso(`Caja cerrada · ${estadoDiferencia(cierre.diferencia)[0]}`);
+      await refrescar();
+    }
+  });
+  $("#vista").querySelectorAll("[data-reabrir]").forEach((b) => b.addEventListener("click", async () => {
+    if (await confirmar({ titulo: "¿Reabrir la caja de hoy?", texto: "Se borra el cierre para poder registrar más cobros. Luego vuelva a cerrarla.", boton: "Reabrir" })
+        && (await intentar(() => api(`/caja/cierres/${b.dataset.reabrir}`, { metodo: "DELETE" })))) {
+      aviso("Caja reabierta");
+      await refrescar();
+    }
+  }));
+}
+
+// ===================== Mensajería con los ayudantes (recepción) =====================
+const mensajesAyudantesSinLeer = () => (estado.datos.mensajesAuxiliares ?? []).filter((m) => m.direccion === "a_recepcion" && !m.leido);
+
+function selectorMensajes() {
+  const de = estado.mensajesDe ?? "mecanicos";
+  const opciones = [["mecanicos", "Mecánicos", mensajesSinLeer().length], ["ayudantes", "Ayudantes", mensajesAyudantesSinLeer().length]];
+  return `<div class="selector-mensajes">${opciones.map(([clave, texto, n]) =>
+    `<button type="button" class="pestana-filtro ${clave === de ? "activa" : ""}" data-mensajes-de="${clave}">${icono(clave === "mecanicos" ? "mecanicos" : "camion")} ${texto}${n ? ` <span class="contador-pestana">${n}</span>` : ""}</button>`).join("")}</div>`;
+}
+
+function htmlMensajesAyudantes() {
+  const mensajes = estado.datos.mensajesAuxiliares;
+  const nuevos = mensajesAyudantesSinLeer();
+  const conversaciones = new Map();
+  for (const m of [...mensajes].sort((a, b) => a.id - b.id)) {
+    if (!conversaciones.has(m.usuario_id)) conversaciones.set(m.usuario_id, { id: m.usuario_id, nombre: m.auxiliar, mensajes: [] });
+    conversaciones.get(m.usuario_id).mensajes.push(m);
+  }
+  return `
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Mensajes nuevos de ayudantes <span class="conteo">${nuevos.length}</span></h2>
+        <button type="button" class="boton boton-primario boton-chico" id="nuevo-mensaje-ayudante">${icono("mas")} Mensaje a ayudantes</button></div>
+      ${nuevos.length ? `<ul class="lista">${nuevos.map((m) => `
+        <li class="no-leida"><div class="fila-lista fila-mensaje"><span class="avatar">${esc(iniciales(m.auxiliar))}</span>
+          <span class="principal"><strong>${esc(m.asunto)}</strong><span>De ${esc(m.auxiliar)} · ${fechaHora(m.fecha)}</span><span class="texto-mensaje">${esc(m.texto)}</span></span>
+          <span class="acciones-mensaje">
+            <button type="button" class="boton boton-icono" data-responder-ayudante="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
+            <button type="button" class="boton boton-icono" data-leido-ayudante="${m.id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>
+          </span></div></li>`).join("")}</ul>`
+        : `<p class="vacio-chico">No hay mensajes nuevos de los ayudantes.</p>`}
+    </section>
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Historial con los ayudantes</h2><span class="conteo">${mensajes.length} en total</span></div>
+      ${conversaciones.size ? `<div class="conversaciones">${[...conversaciones.values()].map((c) => `
+        <details class="conversacion">
+          <summary><span class="avatar">${esc(iniciales(c.nombre))}</span>
+            <span class="principal"><strong>${esc(c.nombre)}</strong><span>${plural(c.mensajes.length, "mensaje", "mensajes")} · último: ${esc(c.mensajes.at(-1).asunto)}</span></span>
+            <span class="texto-tenue fecha-conversacion">${fechaHora(c.mensajes.at(-1).fecha)}</span></summary>
+          <ul class="hilo">${c.mensajes.map((m) => burbujaMensaje(m, {
+            propio: m.direccion === "a_auxiliar", quien: m.direccion === "a_auxiliar" ? `${m.remitente} → ${m.auxiliar}` : m.auxiliar,
+            nota: m.leido ? "Leído" : "Sin leer",
+          })).join("")}</ul>
+        </details>`).join("")}</div>` : `<p class="vacio-chico">Todavía no hay mensajes con los ayudantes.</p>`}
+    </section>`;
+}
+
+function mensajeAAyudantes(valores = {}) {
+  abrirFormulario({
+    titulo: "Mensaje a los ayudantes",
+    subtitulo: "Les llega a su bandeja",
+    valores,
+    campos: [
+      {
+        nombre: "usuario_ids", etiqueta: "Para", tipo: "checks", completo: true,
+        opciones: estado.datos.auxiliares.map((a) => ({
+          valor: a.id, texto: a.nombre || a.username,
+          detalle: a.tarea_en_curso ? `No disponible · en curso: ${a.titulo_en_curso}` : "Disponible",
+        })),
+      },
+      { nombre: "asunto", etiqueta: "Asunto", requerido: true, minlength: 3, maxlength: 100, completo: true },
+      { nombre: "texto", etiqueta: "Mensaje", tipo: "textarea", requerido: true, minlength: 3, maxlength: 1000, completo: true },
+    ],
+    textoBoton: "Enviar mensaje",
+    enviar: async (datos) => {
+      if (!datos.usuario_ids.length) throw new Error("Elija al menos un ayudante");
+      const enviados = await api("/mensajes-auxiliares", { metodo: "POST", datos });
+      aviso(enviados.length === 1 ? `Mensaje enviado a ${enviados[0].auxiliar}` : `Mensaje enviado a ${enviados.length} ayudantes`);
+    },
+  });
+}
+
+// ===================== Área del ayudante: pedidos, reportes y mensajes =====================
+function pintarPedidosAuxiliar() {
+  const { pedidos } = estado.datos;
+  const enCamino = pedidos.filter((p) => p.estado === "en_camino");
+  const recibidos = pedidos.filter((p) => p.estado === "recibido").slice(0, 10);
+  const tarjeta = (p, accion) => `
+    <article class="panel tarjeta-pedido estado-${p.estado}">
+      <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
+      <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
+      ${lineaPedido(p)}
+      <ul class="productos-pedido">${p.productos.map((d) => `<li><strong>${esc(d.producto)} × ${d.cantidad}</strong><span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span></li>`).join("")}</ul>
+      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong> · ${esc(p.camion_descripcion ?? "")}<span>${esc(p.conductor ?? "")}</span></div></div>` : ""}
+      <div class="acciones-tarjeta">${accion}${botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante")}</div>
+    </article>`;
+  $("#vista").innerHTML = `
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Viene en camino <span class="conteo">${enCamino.length}</span></h2></div>
+      ${enCamino.length ? `<div class="rejilla-tareas">${enCamino.map((p) => tarjeta(p,
+          `<button type="button" class="boton boton-primario boton-chico" data-confirmar-pedido="${p.id}">${icono("check")} Confirmar que llegó</button>`)).join("")}</div>`
+        : `<div class="vacio">${icono("camion")}<strong>No viene nada en camino</strong><span>Cuando un proveedor despache un pedido, aparecerá aquí.</span></div>`}
+    </section>
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Recibidos hace poco <span class="conteo">${recibidos.length}</span></h2></div>
+      ${recibidos.length ? `<div class="rejilla-tareas">${recibidos.map((p) => tarjeta(p, `<span class="texto-tenue para-quien">Recibió ${esc(p.recibido_por ?? "—")}</span>`)).join("")}</div>`
+        : `<p class="vacio-chico">Todavía no se ha recibido nada.</p>`}
+    </section>`;
+  $("#vista").querySelectorAll("[data-confirmar-pedido]").forEach((b) => b.addEventListener("click", async () => {
+    const pedido = porId(pedidos, Number(b.dataset.confirmarPedido));
+    const seguro = await confirmar({ titulo: `¿Llegó ${pedido.codigo}?`, texto: "Revise que vengan los productos y cantidades. Al confirmar, entran al almacén.", boton: "Sí, llegó" });
+    if (seguro && (await intentar(() => api(`/auxiliar/pedidos/${pedido.id}/recibido`, { metodo: "POST" })))) {
+      aviso(`${pedido.codigo} recibido. Si algo llegó dañado, avise en «Reportes»`);
+      await refrescar();
+    }
+  }));
+}
+
+function pintarReportesAuxiliar() {
+  const { avisos, tareas, pedidos } = estado.datos;
+  const campos = [
+    {
+      nombre: "tipo", etiqueta: "¿Qué es?", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true, porDefecto: "aviso",
+      opciones: [{ valor: "aviso", texto: "Aviso", detalle: "Algo que la administración debe saber" }, { valor: "reporte", texto: "Reporte", detalle: "Un problema: daño, faltante, falla" }],
+    },
+    { nombre: "titulo", etiqueta: "Título", requerido: true, minlength: 3, maxlength: 100, completo: true },
+    { nombre: "descripcion", etiqueta: "Qué pasó", tipo: "textarea", requerido: true, minlength: 5, maxlength: 1000, completo: true },
+    { nombre: "tarea_id", etiqueta: "Trabajo relacionado", tipo: "select", textoVacio: "Ninguno", opciones: misTareas().map((t) => ({ valor: t.id, texto: t.titulo })) },
+    { nombre: "pedido_id", etiqueta: "Pedido relacionado", tipo: "select", textoVacio: "Ninguno", opciones: pedidos.map((p) => ({ valor: p.id, texto: `${p.codigo} · ${p.proveedor}` })) },
+  ];
+  $("#vista").innerHTML = `
+    <div class="rejilla-dos">
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Nuevo reporte o aviso</h2></div>
+        <form id="formulario-aviso" class="panel-cuerpo" novalidate>
+          <div class="rejilla-campos">${campos.map((c) => campoHTML(c, c.porDefecto)).join("")}</div>
+          <p class="mensaje-error" id="error-aviso" aria-live="polite"></p>
+          <button type="submit" class="boton boton-primario">${icono("enviar")} Enviar a la administración</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Mis reportes y avisos</h2><span class="conteo">${avisos.length}</span></div>
+        ${avisos.length ? `<ul class="lista">${avisos.map((a) => `
+          <li class="reporte"><div class="reporte-arriba">
+            <span class="insignia ${a.tipo === "reporte" ? "insignia-peligro" : "insignia-premium"}">${a.tipo === "reporte" ? "Reporte" : "Aviso"}</span>
+            <span class="insignia ${a.estado === "visto" ? "insignia-ok" : "insignia-baja"}">${a.estado === "visto" ? "Visto por administración" : "Enviado"}</span></div>
+            <strong>${esc(a.titulo)}</strong><p>${esc(a.descripcion)}</p><span class="texto-tenue">${fechaHora(a.fecha)}</span></li>`).join("")}</ul>`
+          : `<div class="vacio">${icono("reporte")}<strong>Sin reportes</strong><span>Mantenga al tanto a la administración desde aquí.</span></div>`}
+      </section>
+    </div>`;
+  const formulario = $("#formulario-aviso");
+  formulario.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const error = $("#error-aviso");
+    if (!formularioValido(formulario, error)) return;
+    try {
+      await api("/auxiliar/avisos", { metodo: "POST", datos: leerFormulario(formulario, campos) });
+      aviso("Enviado a la administración");
+      await refrescar();
+    } catch (e) {
+      if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
+    }
+  });
+}
+
+function htmlMensajesDelAyudante() {
+  const mensajes = estado.datos.mensajes;
+  const nuevos = mensajes.filter((m) => m.direccion === "a_auxiliar" && !m.leido);
+  const historial = [...mensajes].sort((a, b) => a.id - b.id);
+  return `
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Mensajes con recepción <span class="conteo">${nuevos.length} nuevos</span></h2>
+        <div class="acciones-encabezado">
+          ${nuevos.length ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-mensajes-ayudante">Marcar todo como leído</button>` : ""}
+          <button type="button" class="boton boton-primario boton-chico" id="escribir-recepcion-ayudante">${icono("enviar")} Escribir a recepción</button>
+        </div></div>
+      ${historial.length ? `<ul class="hilo hilo-alto">${historial.map((m) => burbujaMensaje(m, {
+        propio: m.direccion === "a_recepcion", quien: m.direccion === "a_recepcion" ? "Usted → Recepción" : m.remitente,
+        nota: m.direccion === "a_recepcion" ? (m.leido ? "Leído por recepción" : "Enviado") : m.leido ? "" : "Nuevo",
+        nuevo: m.direccion === "a_auxiliar" && !m.leido,
+      })).join("")}</ul>` : `<p class="vacio-chico">Todavía no hay mensajes con recepción.</p>`}
+    </section>`;
+}
+
+function conectarMensajesDelAyudante() {
+  bajarHilos($("#vista"));
+  $("#leer-mensajes-ayudante")?.addEventListener("click", async () => {
+    if (await intentar(() => api("/auxiliar/mensajes/leer-todos", { metodo: "POST" }))) await refrescar();
+  });
+  $("#escribir-recepcion-ayudante")?.addEventListener("click", () => abrirFormulario({
+    titulo: "Escribir a recepción",
+    subtitulo: "Pida algo o avise cómo va un trabajo",
+    campos: [
+      { nombre: "asunto", etiqueta: "Asunto", requerido: true, minlength: 3, maxlength: 100, completo: true },
+      { nombre: "texto", etiqueta: "Mensaje", tipo: "textarea", requerido: true, minlength: 3, maxlength: 1000, completo: true },
+      { nombre: "tarea_id", etiqueta: "Trabajo relacionado", tipo: "select", textoVacio: "Ninguno", completo: true, opciones: misTareas().map((t) => ({ valor: t.id, texto: t.titulo })) },
+    ],
+    textoBoton: "Enviar a recepción",
+    enviar: async (datos) => {
+      await api("/auxiliar/mensajes", { metodo: "POST", datos });
+      aviso("Mensaje enviado a recepción");
+    },
+  }));
+}
+
+// ===================== Menú con submenús =====================
+// Las secciones de recepción y administración se agrupan, de lo más usado a lo menos
+const GRUPOS_MENU = [
+  { clave: "taller", titulo: "Taller", vistas: ["resumen", "ordenes", "bandeja", "puntuaciones"] },
+  { clave: "dinero", titulo: "Dinero", vistas: ["cobros", "caja", "movimientos"] },
+  { clave: "inventario", titulo: "Inventario y compras", vistas: ["repuestos", "proveedores", "traslados"] },
+  { clave: "registros", titulo: "Registros", vistas: ["vehiculos", "clientes", "mecanicos", "talleres"] },
+  { clave: "administracion", titulo: "Administración", vistas: ["administracion", "usuarios"] },
+];
+const gruposCerrados = new Set((() => { try { return JSON.parse(leerGuardado("taller-menu-cerrado", localStorage) ?? "[]"); } catch { return []; } })());
+
 // ===================== Navegación =====================
 const VISTAS_PERSONAL = {
   resumen: { titulo: "Resumen", icono: "resumen", pintar: pintarResumen },
@@ -3889,6 +4340,7 @@ const VISTAS_PERSONAL = {
     cuenta: () => pendientesBandeja() },
   cobros: { titulo: "Cobros", icono: "dinero", pintar: pintarCobros,
     boton: "Registrar pago", nuevo: () => elegirTipoDePago(), cuenta: () => estado.datos.cobros.filter((c) => c.saldo > 0).length },
+  caja: { titulo: "Cierre de caja", icono: "registradora", pintar: pintarCaja, cuenta: () => (estado.datos.caja.cerrada ? "✓" : estado.datos.caja.cobros) },
   movimientos: { titulo: "Movimientos", icono: "reloj", pintar: pintarMovimientos },
   proveedores: { titulo: "Proveedores", icono: "fabrica", pintar: pintarProveedores, boton: "Nuevo pedido", nuevo: () => formularioPedido(),
     cuenta: () => estado.datos.pedidos.filter((p) => p.estado === "en_camino").length },
@@ -3923,17 +4375,44 @@ const VISTAS_MECANICO = {
 
 const VISTAS_AUXILIAR = {
   bandeja: { titulo: "Bandeja", icono: "bandeja", pintar: pintarBandejaAuxiliar,
-    cuenta: () => estado.datos.tareas.filter((t) => t.estado === "pendiente").length },
+    cuenta: () => estado.datos.tareas.filter((t) => t.estado === "pendiente").length
+      + estado.datos.mensajes.filter((m) => m.direccion === "a_auxiliar" && !m.leido).length },
   trabajos: { titulo: "Trabajos", icono: "camion", pintar: pintarTrabajosAuxiliar,
     cuenta: () => misTareas().filter((t) => t.estado === "aceptada").length },
+  pedidos: { titulo: "Pedidos", icono: "fabrica", pintar: pintarPedidosAuxiliar,
+    cuenta: () => estado.datos.pedidos.filter((p) => p.estado === "en_camino").length },
+  reportes: { titulo: "Reportes y avisos", icono: "reporte", pintar: pintarReportesAuxiliar },
 };
 
 function pintarMenu() {
-  $("#menu").innerHTML = Object.entries(estado.vistas).map(([clave, vista]) => {
+  const enlace = (clave) => {
+    const vista = estado.vistas[clave];
     const cuenta = vista.cuenta?.();
     return `<a href="#/${clave}" class="${clave === estado.vista ? "activo" : ""}" ${clave === estado.vista ? 'aria-current="page"' : ""}>
       ${icono(vista.icono)}<span>${vista.titulo}</span>${cuenta !== undefined ? `<span class="contador">${cuenta}</span>` : ""}</a>`;
+  };
+  if (esMecanico() || esAuxiliar()) {
+    $("#menu").innerHTML = Object.keys(estado.vistas).map(enlace).join("");
+    return;
+  }
+  $("#menu").innerHTML = GRUPOS_MENU.map((g) => {
+    const vistas = g.vistas.filter((v) => estado.vistas[v]);
+    if (!vistas.length) return "";
+    // El grupo de la sección abierta siempre se ve
+    const abierto = !gruposCerrados.has(g.clave) || vistas.includes(estado.vista);
+    const pendientes = vistas.reduce((total, v) => total + (Number(estado.vistas[v].cuenta?.()) || 0), 0);
+    return `<div class="grupo-menu ${abierto ? "abierto" : ""}">
+      <button type="button" class="titulo-grupo-menu" data-grupo-menu="${g.clave}" aria-expanded="${abierto}">
+        <span>${g.titulo}</span>${!abierto && pendientes ? `<span class="punto-pendiente" title="${pendientes} pendientes"></span>` : ""}${icono("flecha")}</button>
+      <div class="enlaces-grupo">${vistas.map(enlace).join("")}</div></div>`;
   }).join("");
+  $("#menu").querySelectorAll("[data-grupo-menu]").forEach((b) => b.addEventListener("click", () => {
+    const clave = b.dataset.grupoMenu;
+    if (gruposCerrados.has(clave)) gruposCerrados.delete(clave);
+    else gruposCerrados.add(clave);
+    guardar("taller-menu-cerrado", JSON.stringify([...gruposCerrados]), localStorage);
+    pintarMenu();
+  }));
 }
 
 function pintarVista() {

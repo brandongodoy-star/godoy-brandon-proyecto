@@ -1,5 +1,8 @@
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS mensajes_auxiliar;
+DROP TABLE IF EXISTS avisos_auxiliar;
+DROP TABLE IF EXISTS cierres_caja;
 DROP TABLE IF EXISTS danos_pedido;
 DROP TABLE IF EXISTS detalle_pedido;
 DROP TABLE IF EXISTS pedidos;
@@ -38,6 +41,8 @@ CREATE TABLE vehiculos (
     anio       INTEGER NOT NULL CHECK (anio BETWEEN 1950 AND 2100),
     cliente_id INTEGER NOT NULL,
     categoria  TEXT NOT NULL DEFAULT 'estandar' CHECK (categoria IN ('estandar', 'premium', 'lujo')),
+    transmision TEXT NOT NULL DEFAULT 'mecanica'
+                CHECK (transmision IN ('mecanica', 'automatica', 'electrica', 'hibrida')),
     FOREIGN KEY (cliente_id) REFERENCES clientes(id)
 );
 
@@ -329,6 +334,50 @@ CREATE TABLE detalle_pedido (
     precio_venta   REAL CHECK (precio_venta IS NULL OR precio_venta > 0)  -- solo para productos nuevos
 );
 
+-- Cierre de caja: al final del día se cuadra lo cobrado (por forma de pago) con el efectivo contado
+CREATE TABLE cierres_caja (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha            TEXT NOT NULL UNIQUE,  -- el día que se cierra (AAAA-MM-DD)
+    cobros           INTEGER NOT NULL,
+    total            REAL NOT NULL,
+    efectivo         REAL NOT NULL,
+    tarjeta          REAL NOT NULL,
+    transferencia    REAL NOT NULL,
+    efectivo_contado REAL NOT NULL CHECK (efectivo_contado >= 0),
+    diferencia       REAL NOT NULL,  -- contado menos esperado: negativo si falta dinero
+    notas            TEXT,
+    cerrado_por      TEXT,
+    cerrado_en       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    pdf              BLOB
+);
+
+-- Reportes y avisos que los ayudantes (auxiliares) mandan a la administración
+CREATE TABLE avisos_auxiliar (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    autor       TEXT NOT NULL,
+    tipo        TEXT NOT NULL CHECK (tipo IN ('reporte', 'aviso')),
+    titulo      TEXT NOT NULL,
+    descripcion TEXT NOT NULL,
+    tarea_id    INTEGER REFERENCES tareas(id) ON DELETE SET NULL,
+    pedido_id   INTEGER REFERENCES pedidos(id) ON DELETE SET NULL,
+    estado      TEXT NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto', 'visto')),
+    fecha       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- Mensajería entre recepción y los ayudantes (la de los mecánicos está en «mensajes»)
+CREATE TABLE mensajes_auxiliar (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    remitente  TEXT NOT NULL,
+    direccion  TEXT NOT NULL CHECK (direccion IN ('a_auxiliar', 'a_recepcion')),
+    asunto     TEXT NOT NULL,
+    texto      TEXT NOT NULL,
+    tarea_id   INTEGER REFERENCES tareas(id) ON DELETE SET NULL,
+    leido      INTEGER NOT NULL DEFAULT 0 CHECK (leido IN (0, 1)),
+    fecha      TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 -- Producto que llegó dañado: se le avisa al proveedor con un reporte en PDF
 CREATE TABLE danos_pedido (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -486,6 +535,14 @@ SELECT 'repuesto_usado', r.nombre || ' × ' || d.cantidad || ' en el proyecto #'
        d.cantidad, d.repuesto_id, d.orden_id, o.fecha_ingreso || ' 08:00:00'
 FROM detalle_orden d JOIN repuestos r ON r.id = d.repuesto_id JOIN ordenes_servicio o ON o.id = d.orden_id;
 
+-- Tipo de auto: mecánico (de cambios), automático, eléctrico o híbrido
+UPDATE vehiculos SET transmision = 'automatica' WHERE placa IN ('HKL-4821', 'HDE-7890', 'HAB-1234', 'HFG-6789');
+UPDATE vehiculos SET transmision = 'hibrida' WHERE placa = 'HBC-9012';
+
+-- Un aviso de un ayudante y un mensaje de recepción para él (la cuenta «auxiliar» se crea al arrancar)
+INSERT INTO avisos_auxiliar (autor, tipo, titulo, descripcion, fecha) VALUES
+('Auxiliar de Operaciones', 'aviso', 'Montacargas sin batería', 'El montacargas de la bodega no arranca; las cajas grandes se movieron a mano.', '2026-11-27 16:20:00');
+
 -- Fecha en que quedaron listos los trabajos de ejemplo que ya terminaron
 UPDATE ordenes_servicio SET fecha_listo = '2026-10-02' WHERE id = 1;
 UPDATE ordenes_servicio SET fecha_listo = '2026-10-04' WHERE id = 2;
@@ -519,4 +576,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 10;
+PRAGMA user_version = 11;

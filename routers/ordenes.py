@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 
 from database import obtener_conexion
 from modelos import (
@@ -13,6 +13,8 @@ from modelos import (
     TotalOrden,
 )
 from repositorios import RepositorioDetalle, RepositorioOrden
+from repositorios import factura_del_proyecto
+from routers.reportes import respuesta_pdf
 from seguridad import solo_personal
 
 router = APIRouter(
@@ -92,3 +94,10 @@ def ver_equipo(orden_id: int):
     """Líder y acompañantes, con la tarea y el resultado que el líder dio a cada uno."""
     with obtener_conexion() as con:
         return RepositorioOrden(con).equipo_detallado(orden_id)
+
+
+@router.get("/{orden_id}/factura", response_class=Response)
+def factura(orden_id: int):
+    """Factura del proyecto en PDF: diagnóstico, equipo, repuestos, mano de obra, pagos y saldo."""
+    with obtener_conexion() as con:
+        return respuesta_pdf(factura_del_proyecto(con, orden_id), f"factura-FAC-{orden_id:06d}.pdf")

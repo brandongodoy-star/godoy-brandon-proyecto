@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, status
 from database import obtener_conexion
 from modelos import AjusteCreditos, MecanicoEntrada, MecanicoRespuesta, MensajeRespuesta, MovimientoCredito
 from repositorios import RepositorioMecanico
-from seguridad import solo_personal
+from seguridad import solo_administrador, solo_personal
 
 router = APIRouter(
     prefix="/mecanicos", tags=["Mecánicos"], dependencies=[Depends(solo_personal)]
@@ -47,7 +47,8 @@ def ajustar_creditos(mecanico_id: int, datos: AjusteCreditos):
         return RepositorioMecanico(con).ajustar_creditos(mecanico_id, datos.puntos, datos.motivo, datos.orden_id)
 
 
-@router.delete("/{mecanico_id}", response_model=MensajeRespuesta)
+# Eliminar mecánicos es solo de la administración; recepción los registra y los edita
+@router.delete("/{mecanico_id}", response_model=MensajeRespuesta, dependencies=[Depends(solo_administrador)])
 def eliminar_mecanico(mecanico_id: int):
     # Si el mecánico ya tiene órdenes no se puede borrar; en ese caso se marca como inactivo
     with obtener_conexion() as con:

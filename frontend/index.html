@@ -12,7 +12,7 @@
     rel="stylesheet"
   />
   <!-- El número de versión obliga al navegador a bajar los archivos nuevos: súbalo al cambiarlos -->
-  <link rel="stylesheet" href="/estilos.css?v=18" />
+  <link rel="stylesheet" href="/estilos.css?v=19" />
 
   <!-- Aplica el tema guardado antes de pintar, para que la página no parpadee. -->
   <script>
@@ -85,7 +85,11 @@
 
       <nav id="menu" class="menu" aria-label="Secciones"></nav>
 
-      <div class="lateral-pie">
+    </aside>
+
+    <main class="contenido">
+      <!-- Arriba: quién está conectado, el modo claro u oscuro y salir -->
+      <div class="barra-superior">
         <div class="usuario">
           <span id="avatar-usuario" class="avatar"></span>
           <div>
@@ -93,16 +97,11 @@
             <span id="rol-usuario" class="texto-tenue"></span>
           </div>
         </div>
-        <div class="lateral-acciones">
-          <button type="button" class="boton boton-fantasma boton-tema" data-cambiar-tema></button>
-          <button type="button" id="boton-salir" class="boton boton-fantasma">
-            <span data-icono="salir"></span><span class="texto-boton">Salir</span>
-          </button>
-        </div>
+        <button type="button" class="boton boton-secundario boton-chico boton-tema" data-cambiar-tema></button>
+        <button type="button" id="boton-salir" class="boton boton-secundario boton-chico">
+          <span data-icono="salir"></span><span class="texto-boton">Salir</span>
+        </button>
       </div>
-    </aside>
-
-    <main class="contenido">
       <header class="encabezado">
         <div class="encabezado-titulo">
           <span id="icono-vista" class="icono-vista" aria-hidden="true"></span>
@@ -128,6 +127,6 @@
   <dialog id="ayuda" class="dialogo panel-ayuda" aria-label="Centro de ayuda"></dialog>
   <div id="avisos" class="avisos" popover="manual" aria-live="polite"></div>
 
-  <script src="/app.js?v=18"></script>
+  <script src="/app.js?v=19"></script>
 </body>
 </html>

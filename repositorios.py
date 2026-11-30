@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi import HTTPException
 
 from configuracion import correo_del_taller
-from pdf import comprobante_pdf, dano_pdf, pedido_pdf, reporte_pdf
+from pdf import cierre_pdf, comprobante_pdf, dano_pdf, factura_pdf, pedido_pdf, reporte_pdf
 
 from creditos import (
     NOMBRE_CALIFICACION,
@@ -123,7 +123,7 @@ class RepositorioCliente(RepositorioBase):
 
 class RepositorioVehiculo(RepositorioBase):
     tabla = "vehiculos"
-    columnas = ("placa", "marca", "modelo", "anio", "cliente_id", "categoria")
+    columnas = ("placa", "marca", "modelo", "anio", "cliente_id", "categoria", "transmision")
     no_encontrado = "Vehículo no encontrado"
 
     def crear(self, datos: dict) -> dict:
@@ -670,7 +670,7 @@ class RepositorioTrabajos:
         SELECT 1 FROM equipo_orden e WHERE e.orden_id = o.id AND e.mecanico_id = :m))"""
     CONSULTA = f"""
         SELECT o.id, o.estado, o.fecha_ingreso, o.diagnostico, o.calificacion, o.indicaciones, o.fecha_limite,
-               v.placa, v.marca, v.modelo, v.anio, v.categoria, c.nombre AS cliente,
+               v.placa, v.marca, v.modelo, v.anio, v.categoria, v.transmision, c.nombre AS cliente,
                l.nombre AS lider, o.mecanico_id = :m AS soy_lider
         FROM ordenes_servicio o
         JOIN vehiculos v ON v.id = o.vehiculo_id
@@ -1076,6 +1076,7 @@ class RepositorioPago(RepositorioBase):
 
     def registrar(self, orden_id: int, datos: dict, usuario: str) -> dict:
         """Registra un pago o un anticipo: el anticipo antes de que el trabajo esté listo y el pago, después."""
+        RepositorioCaja(self.con).exigir_abierta()
         cobro = self.cobro(orden_id)
         if cobro["saldo"] <= 0:
             raise HTTPException(status_code=400, detail="Este proyecto ya está pagado")
@@ -1296,6 +1297,7 @@ class RepositorioVenta(RepositorioBase):
     )
 
     def vender(self, datos: dict, usuario: str) -> dict:
+        RepositorioCaja(self.con).exigir_abierta()
         repuesto = RepositorioRepuesto(self.con).obtener_por_id(datos["repuesto_id"])
         if repuesto["existencia"] < datos["cantidad"]:
             raise HTTPException(
@@ -1447,7 +1449,12 @@ class RepositorioTarea(RepositorioBase):
 
     def auxiliares(self) -> list[dict]:
         filas = self.con.execute(
-            "SELECT id, username, nombre FROM usuarios WHERE rol = 'auxiliar' ORDER BY COALESCE(nombre, username)"
+            """
+            SELECT u.id, u.username, u.nombre,
+                   (SELECT t.id FROM tareas t WHERE t.asignado_a = u.id AND t.estado = 'aceptada' ORDER BY t.id LIMIT 1) AS tarea_en_curso,
+                   (SELECT t.titulo FROM tareas t WHERE t.asignado_a = u.id AND t.estado = 'aceptada' ORDER BY t.id LIMIT 1) AS titulo_en_curso
+            FROM usuarios u WHERE u.rol = 'auxiliar' ORDER BY COALESCE(u.nombre, u.username)
+            """
         ).fetchall()
         return [dict(fila) for fila in filas]
 
@@ -1755,3 +1762,166 @@ class RepositorioPedido(RepositorioBase):
             "para": p["proveedor_correo"], "copia": copia, "asunto": asunto, "cuerpo": cuerpo,
             "enlace": f"mailto:{quote(p['proveedor_correo'] or '')}?{parametros}",
         }
+
+
+NOMBRE_ESTADO = {"recibido": "Recibido", "en reparacion": "En reparación", "listo": "Listo", "entregado": "Entregado"}
+NOMBRE_TRANSMISION = {"mecanica": "Mecánico (de cambios)", "automatica": "Automático", "electrica": "Eléctrico", "hibrida": "Híbrido"}
+
+
+def factura_del_proyecto(con: sqlite3.Connection, orden_id: int) -> bytes:
+    """Factura del proyecto en PDF: todo lo que se hizo y se gastó, y lo que se ha pagado."""
+    ordenes = RepositorioOrden(con)
+    orden = ordenes.obtener_por_id(orden_id)
+    vehiculo = RepositorioVehiculo(con).obtener_por_id(orden["vehiculo_id"])
+    cliente = RepositorioCliente(con).obtener_por_id(vehiculo["cliente_id"])
+    cobro = RepositorioPago(con).cobro(orden_id)
+    retraso = ""
+    if cobro["meses_retraso"]:
+        retraso = f"{cobro['meses_retraso']} {'mes' if cobro['meses_retraso'] == 1 else 'meses'} de retraso en el pago"
+    return factura_pdf({
+        **orden,
+        "numero": f"FAC-{orden_id:06d}",
+        "estado": NOMBRE_ESTADO[orden["estado"]],
+        "calificacion": NOMBRE_CALIFICACION.get(orden["calificacion"]) if orden["calificacion"] else None,
+        "cliente": cliente["nombre"], "telefono": cliente["telefono"],
+        "placa": vehiculo["placa"], "marca": vehiculo["marca"], "modelo": vehiculo["modelo"], "anio": vehiculo["anio"],
+        "escala": NOMBRE_CATEGORIA[vehiculo["categoria"]], "transmision": NOMBRE_TRANSMISION[vehiculo["transmision"]],
+        "equipo": ordenes.equipo_detallado(orden_id),
+        "novedades": RepositorioNotificacion(con).de_orden(orden_id),
+        "repuestos": RepositorioDetalle(con).obtener_de_orden(orden_id),
+        "total": cobro["total"], "pagado": cobro["pagado"], "saldo": cobro["saldo"],
+        "pagos": cobro["pagos"], "retraso": retraso,
+    })
+
+
+class RepositorioCaja(RepositorioBase):
+    """Cierre de caja: al final del día se cuadra lo cobrado con el efectivo contado."""
+
+    tabla = "cierres_caja"
+    no_encontrado = "Cierre de caja no encontrado"
+    COLUMNAS = ("id", "fecha", "cobros", "total", "efectivo", "tarjeta", "transferencia", "efectivo_contado",
+                "diferencia", "notas", "cerrado_por", "cerrado_en")
+
+    def del_dia(self, fecha: str) -> dict | None:
+        fila = self.con.execute(f"SELECT {', '.join(self.COLUMNAS)} FROM cierres_caja WHERE fecha = ?", (fecha,)).fetchone()
+        return dict(fila) if fila else None
+
+    def exigir_abierta(self) -> None:
+        if self.del_dia(date.today().isoformat()):
+            raise HTTPException(
+                status_code=400, detail="La caja de hoy ya se cerró: la administración puede reabrirla para registrar más cobros"
+            )
+
+    def resumen(self, fecha: str) -> dict:
+        detalle = [c for c in RepositorioPago(self.con).comprobantes() if c["fecha"].startswith(fecha)]
+        detalle.sort(key=lambda c: c["fecha"])
+        por_metodo = {m: round(sum(c["monto"] for c in detalle if c["metodo"] == m), 2) for m in ("efectivo", "tarjeta", "transferencia")}
+        cierre = self.del_dia(fecha)
+        return {
+            "fecha": fecha, "cerrada": cierre is not None, "cierre": cierre, "cobros": len(detalle),
+            "total": round(sum(c["monto"] for c in detalle), 2), **por_metodo, "detalle": detalle,
+        }
+
+    def cerrar(self, fecha: str, efectivo_contado: float, notas: str | None, usuario: str) -> dict:
+        if fecha > date.today().isoformat():
+            raise HTTPException(status_code=400, detail="No se puede cerrar un día que todavía no llega")
+        if self.del_dia(fecha):
+            raise HTTPException(status_code=409, detail="La caja de ese día ya se cerró")
+        r = self.resumen(fecha)
+        diferencia = round(efectivo_contado - r["efectivo"], 2)
+        cursor = self.con.execute(
+            """
+            INSERT INTO cierres_caja (fecha, cobros, total, efectivo, tarjeta, transferencia, efectivo_contado, diferencia, notas, cerrado_por)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (fecha, r["cobros"], r["total"], r["efectivo"], r["tarjeta"], r["transferencia"], round(efectivo_contado, 2),
+             diferencia, notas, usuario),
+        )
+        cierre = self.del_dia(fecha)
+        self.con.execute("UPDATE cierres_caja SET pdf = ? WHERE id = ?", (cierre_pdf({**cierre, "detalle": r["detalle"]}), cursor.lastrowid))
+        return cierre
+
+    def listar(self) -> list[dict]:
+        filas = self.con.execute(f"SELECT {', '.join(self.COLUMNAS)} FROM cierres_caja ORDER BY fecha DESC").fetchall()
+        return [dict(f) for f in filas]
+
+    def pdf(self, cierre_id: int) -> bytes:
+        return self.obtener_por_id(cierre_id)["pdf"]
+
+    def reabrir(self, cierre_id: int) -> None:
+        self.eliminar(cierre_id)
+
+
+class RepositorioAvisoAuxiliar(RepositorioBase):
+    """Reportes y avisos que los ayudantes mandan a la administración."""
+
+    tabla = "avisos_auxiliar"
+    columnas = ("usuario_id", "autor", "tipo", "titulo", "descripcion", "tarea_id", "pedido_id")
+    no_encontrado = "Aviso no encontrado"
+
+    def enviar(self, usuario: dict, datos: dict) -> dict:
+        if datos.get("tarea_id") is not None:
+            RepositorioTarea(self.con)._visible(datos["tarea_id"], usuario["id"])
+        if datos.get("pedido_id") is not None:
+            RepositorioPedido(self.con).obtener_por_id(datos["pedido_id"])
+        return self.crear({**datos, "usuario_id": usuario["id"], "autor": usuario["nombre"] or usuario["username"]})
+
+    def listar(self, usuario_id: int | None = None) -> list[dict]:
+        donde, valores = (" WHERE usuario_id = ?", [usuario_id]) if usuario_id else ("", [])
+        filas = self.con.execute(f"SELECT * FROM avisos_auxiliar{donde} ORDER BY id DESC", valores).fetchall()
+        return [dict(f) for f in filas]
+
+    def marcar_visto(self, aviso_id: int) -> dict:
+        self.obtener_por_id(aviso_id)
+        self.con.execute("UPDATE avisos_auxiliar SET estado = 'visto' WHERE id = ?", (aviso_id,))
+        return self.obtener_por_id(aviso_id)
+
+
+class RepositorioMensajeAuxiliar(RepositorioBase):
+    """Mensajería entre recepción y los ayudantes, igual que la de los mecánicos."""
+
+    tabla = "mensajes_auxiliar"
+    columnas = ("usuario_id", "remitente", "direccion", "asunto", "texto", "tarea_id")
+    no_encontrado = "Mensaje no encontrado"
+    CONSULTA = "SELECT x.*, COALESCE(u.nombre, u.username) AS auxiliar FROM mensajes_auxiliar x JOIN usuarios u ON u.id = x.usuario_id"
+
+    def enviar(self, usuario_ids: list[int], datos: dict, remitente: str) -> list[dict]:
+        enviados = []
+        for usuario_id in dict.fromkeys(usuario_ids):
+            if not self.con.execute("SELECT 1 FROM usuarios WHERE id = ? AND rol = 'auxiliar'", (usuario_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Ayudante no encontrado")
+            mensaje = self.crear({**datos, "usuario_id": usuario_id, "remitente": remitente, "direccion": "a_auxiliar"})
+            enviados.append(self.obtener_completo(mensaje["id"]))
+        return enviados
+
+    def escribir_a_recepcion(self, usuario: dict, datos: dict) -> dict:
+        if datos.get("tarea_id") is not None:
+            RepositorioTarea(self.con)._visible(datos["tarea_id"], usuario["id"])
+        mensaje = self.crear({**datos, "usuario_id": usuario["id"], "remitente": usuario["nombre"] or usuario["username"],
+                              "direccion": "a_recepcion"})
+        return self.obtener_completo(mensaje["id"])
+
+    def listar(self, usuario_id: int | None = None) -> list[dict]:
+        donde, valores = (" WHERE x.usuario_id = ?", [usuario_id]) if usuario_id else ("", [])
+        return [dict(f) for f in self.con.execute(self.CONSULTA + donde + " ORDER BY x.id DESC", valores).fetchall()]
+
+    def obtener_completo(self, mensaje_id: int) -> dict:
+        self.obtener_por_id(mensaje_id)
+        return dict(self.con.execute(self.CONSULTA + " WHERE x.id = ?", (mensaje_id,)).fetchone())
+
+    def marcar_leido(self, mensaje_id: int, usuario_id: int) -> None:
+        mensaje = self.obtener_por_id(mensaje_id)
+        if mensaje["usuario_id"] != usuario_id or mensaje["direccion"] != "a_auxiliar":
+            raise HTTPException(status_code=404, detail=self.no_encontrado)
+        self.con.execute("UPDATE mensajes_auxiliar SET leido = 1 WHERE id = ?", (mensaje_id,))
+
+    def marcar_todos(self, usuario_id: int) -> int:
+        return self.con.execute(
+            "UPDATE mensajes_auxiliar SET leido = 1 WHERE usuario_id = ? AND direccion = 'a_auxiliar' AND leido = 0", (usuario_id,)
+        ).rowcount
+
+    def marcar_leido_por_recepcion(self, mensaje_id: int) -> None:
+        mensaje = self.obtener_por_id(mensaje_id)
+        if mensaje["direccion"] != "a_recepcion":
+            raise HTTPException(status_code=400, detail="Ese mensaje lo envió recepción")
+        self.con.execute("UPDATE mensajes_auxiliar SET leido = 1 WHERE id = ?", (mensaje_id,))

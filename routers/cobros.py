@@ -13,7 +13,8 @@ from modelos import (
     VentaRespuesta,
 )
 from repositorios import RepositorioPago, RepositorioVenta
-from routers.reportes import respuesta_pdf
+from excel import hoja_xlsx
+from routers.reportes import respuesta_excel, respuesta_pdf
 from seguridad import solo_administrador, solo_personal
 
 # Cobros: pagos y anticipos de los proyectos de taller, y venta de repuestos sueltos
@@ -92,3 +93,15 @@ def vender_repuesto(datos: VentaEntrada, usuario: dict = Depends(solo_personal))
     """Venta de un producto individual: se cobra y se descuenta del almacén."""
     with obtener_conexion() as con:
         return RepositorioVenta(con).vender(datos.model_dump(), usuario["username"])
+
+
+@router.get("/comprobantes/excel", response_class=Response, dependencies=[Depends(solo_administrador)])
+def comprobantes_en_excel():
+    """Todos los cobros en una hoja de Excel, con la nota del sistema (solo administración)."""
+    with obtener_conexion() as con:
+        cobros = RepositorioPago(con).comprobantes()
+    nombres = {"pago": "Pago", "anticipo": "Anticipo", "venta": "Venta"}
+    filas = [[c["numero"], c["fecha"], nombres[c["tipo"]], c["concepto"], c["pagador"], c["identidad"], c["metodo"], c["monto"],
+              c["registrado_por"], c["nota"]] for c in cobros]
+    columnas = ["Comprobante", "Fecha", "Tipo", "Concepto", "Pagó", "Identidad", "Forma de pago", "Monto (L)", "Registró", "Nota del sistema"]
+    return respuesta_excel(hoja_xlsx("Cobros", columnas, filas), "cobros.xlsx")

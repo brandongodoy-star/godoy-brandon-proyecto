@@ -9,6 +9,7 @@ EstadoOrden = Literal["recibido", "en reparacion", "listo", "entregado"]
 Categoria = Literal["estandar", "premium", "lujo"]
 Calificacion = Literal["excelente", "bien", "con problemas", "rehacer"]
 Rol = Literal["administrador", "recepcion", "mecanico", "auxiliar"]
+Transmision = Literal["mecanica", "automatica", "electrica", "hibrida"]
 TipoReporte = Literal["equipo", "repuestos", "seguridad", "otro"]
 
 
@@ -41,6 +42,8 @@ class VehiculoEntrada(Entrada):
     anio: int = Field(ge=1950)
     cliente_id: int = Field(gt=0)
     categoria: Categoria = "estandar"
+    # Clase de auto: mecánico (de cambios), automático, eléctrico o híbrido
+    transmision: Transmision = "mecanica"
 
     @field_validator("placa")
     @classmethod
@@ -206,6 +209,7 @@ class Trabajo(BaseModel):
     modelo: str
     anio: int
     categoria: Categoria
+    transmision: Transmision = "mecanica"
     cliente: str
     indicaciones: str | None = None
     fecha_limite: date | None = None
@@ -710,6 +714,9 @@ class AuxiliarRespuesta(BaseModel):
     id: int
     username: str
     nombre: str | None = None
+    # Si ya tiene un traslado en curso aparece como «No disponible»
+    tarea_en_curso: int | None = None
+    titulo_en_curso: str | None = None
 
 
 class EntregaRespuesta(BaseModel):
@@ -851,3 +858,87 @@ class CorreoRespuesta(BaseModel):
     asunto: str
     cuerpo: str
     enlace: str
+
+
+# ---------- Cierre de caja ----------
+class CierreEntrada(Entrada):
+    fecha: date | None = None  # sin fecha se cierra el día de hoy
+    efectivo_contado: float = Field(ge=0)
+    notas: str | None = Field(default=None, max_length=300)
+
+
+class CierreRespuesta(BaseModel):
+    id: int
+    fecha: str
+    cobros: int
+    total: float
+    efectivo: float
+    tarjeta: float
+    transferencia: float
+    efectivo_contado: float
+    diferencia: float
+    notas: str | None = None
+    cerrado_por: str | None = None
+    cerrado_en: str
+
+
+class ResumenCaja(BaseModel):
+    """Lo cobrado en un día, por forma de pago, y si la caja ya se cerró."""
+
+    fecha: str
+    cerrada: bool
+    cierre: CierreRespuesta | None = None
+    cobros: int
+    total: float
+    efectivo: float
+    tarjeta: float
+    transferencia: float
+    detalle: list[ComprobanteRespuesta]
+
+
+# ---------- Ayudantes: reportes, avisos y mensajes ----------
+class AvisoAuxiliarEntrada(Entrada):
+    tipo: Literal["reporte", "aviso"]
+    titulo: str = Field(min_length=3, max_length=100)
+    descripcion: str = Field(min_length=5, max_length=1000)
+    tarea_id: int | None = Field(default=None, gt=0)
+    pedido_id: int | None = Field(default=None, gt=0)
+
+
+class AvisoAuxiliarRespuesta(BaseModel):
+    id: int
+    usuario_id: int | None = None
+    autor: str
+    tipo: Literal["reporte", "aviso"]
+    titulo: str
+    descripcion: str
+    tarea_id: int | None = None
+    pedido_id: int | None = None
+    estado: Literal["abierto", "visto"]
+    fecha: str
+
+
+class MensajeAAuxiliares(Entrada):
+    usuario_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=20)
+    asunto: str = Field(min_length=3, max_length=100)
+    texto: str = Field(min_length=3, max_length=1000)
+    tarea_id: int | None = Field(default=None, gt=0)
+
+
+class MensajeDeAuxiliar(Entrada):
+    asunto: str = Field(min_length=3, max_length=100)
+    texto: str = Field(min_length=3, max_length=1000)
+    tarea_id: int | None = Field(default=None, gt=0)
+
+
+class MensajeAuxiliarRespuesta(BaseModel):
+    id: int
+    usuario_id: int
+    auxiliar: str
+    remitente: str
+    direccion: Literal["a_auxiliar", "a_recepcion"]
+    asunto: str
+    texto: str
+    tarea_id: int | None = None
+    leido: bool
+    fecha: str

@@ -367,3 +367,107 @@ def dano_pdf(d: dict) -> bytes:
     doc.y -= 10
     _seccion(doc, "Registro", [("Reportado por", d.get("reportado_por") or "—"), ("Fecha", d["fecha"])])
     return doc.bytes()
+
+
+def listado_pdf(titulo: str, subtitulo: str, columnas: list[tuple[str, float]], filas: list[list[str]]) -> bytes:
+    """Listado en tabla (por ejemplo, todos los reportes) para archivar o imprimir."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"Taller Mecánico · {titulo} generado el {generado}")
+    _encabezado(doc, "Taller Mecánico", subtitulo, f"{len(filas)} registros")
+    doc.texto(MARGEN, doc.y, titulo, 17, negrita=True)
+    doc.y -= 26
+    doc.tabla(columnas, filas, tamano=8.5)
+    return doc.bytes()
+
+
+
+def factura_pdf(f: dict) -> bytes:
+    """Factura del proyecto: todo lo que se hizo y se gastó (diagnóstico, equipo, repuestos,
+    mano de obra) y lo que se ha pagado."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"Taller Mecánico · Factura {f['numero']} generada el {generado}")
+    _encabezado(doc, "Taller Mecánico", "Factura y detalle del proyecto", f["numero"])
+
+    doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
+    doc.texto(MARGEN + 16, doc.y - 14, "TOTAL DEL PROYECTO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 16, doc.y - 36, _dinero(f["total"]), 20, negrita=True, color=NARANJA)
+    doc.texto(MARGEN + 210, doc.y - 14, "PAGADO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 210, doc.y - 34, _dinero(f["pagado"]), 14, negrita=True)
+    doc.texto(MARGEN + 350, doc.y - 14, "SALDO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 350, doc.y - 34, _dinero(f["saldo"]), 14, negrita=True, color=NARANJA if f["saldo"] > 0 else NEGRO)
+    doc.y -= 74
+
+    _seccion(doc, "Cliente y vehículo", [
+        ("Cliente", f"{f['cliente']} · {f['telefono']}"),
+        ("Vehículo", f"{f['placa']} · {f['marca']} {f['modelo']} {f['anio']}"),
+        ("Clase de auto", f"{f['escala']} · {f['transmision']}"),
+    ])
+    _seccion(doc, "El trabajo", [
+        ("Proyecto", f"#{f['id']} · {f['estado']}"),
+        ("Ingresó", f["fecha_ingreso"]),
+        ("Fecha límite", f.get("fecha_limite") or "El cliente no especificó"),
+        ("Quedó listo", f.get("fecha_listo") or "Todavía no"),
+        ("Diagnóstico", f.get("diagnostico") or "Sin diagnóstico"),
+        ("Indicaciones del cliente", f.get("indicaciones") or "—"),
+        ("Calificación", f.get("calificacion") or "Sin calificar"),
+    ])
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Equipo que lo reparó", 12, negrita=True)
+    doc.y -= 22
+    doc.tabla([("Mecánico", 170), ("Papel", 80), ("Tarea", 250)],
+              [[m["nombre"], "Líder" if m["es_lider"] else "Acompañante", m.get("tarea") or "—"] for m in f["equipo"]])
+    if f["novedades"]:
+        doc.espacio(40)
+        doc.texto(MARGEN, doc.y, "Lo que se hizo y los problemas que surgieron", 12, negrita=True)
+        doc.y -= 22
+        doc.tabla([("Fecha", 110), ("Quién", 120), ("Nota", 270)], [[n["fecha"], n.get("mecanico") or "—", n["mensaje"]] for n in f["novedades"]])
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Repuestos y mano de obra", 12, negrita=True)
+    doc.y -= 22
+    filas = [[r["repuesto"], str(r["cantidad"]), _dinero(r["precio"]), _dinero(r["subtotal"])] for r in f["repuestos"]]
+    filas.append(["Mano de obra", "—", "—", _dinero(f["mano_obra"])])
+    doc.tabla([("Concepto", 230), ("Cantidad", 70), ("Precio", 100), ("Subtotal", 100)], filas)
+    doc.texto(ANCHO - MARGEN - 170, doc.y, f"Total: {_dinero(f['total'])}", 11.5, negrita=True)
+    doc.y -= 26
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Pagos", 12, negrita=True)
+    doc.y -= 22
+    if f["pagos"]:
+        doc.tabla([("Fecha", 110), ("Comprobante", 90), ("Tipo", 70), ("Pagó", 130), ("Monto", 100)],
+                  [[p["fecha"], f"P-{p['id']:06d}", "Anticipo" if p["tipo"] == "anticipo" else "Pago",
+                    f"{p.get('pagador_nombres') or ''} {p.get('pagador_apellidos') or ''}".strip() or "—", _dinero(p["monto"])] for p in f["pagos"]])
+    else:
+        doc.parrafo("Todavía no hay pagos.", 10.5)
+    if f.get("retraso"):
+        doc.y -= 6
+        doc.texto(MARGEN, doc.y, f"Atención: {f['retraso']}", 11, negrita=True, color=NARANJA)
+        doc.y -= 20
+    return doc.bytes()
+
+
+def cierre_pdf(c: dict) -> bytes:
+    """Cierre de caja del día: lo cobrado por forma de pago y el efectivo contado."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"Taller Mecánico · Cierre de caja {c['fecha']} generado el {generado}")
+    _encabezado(doc, "Taller Mecánico", "Cierre de caja del día", c["fecha"])
+    _seccion(doc, "Resumen del día", [
+        ("Cobros del día", str(c["cobros"])),
+        ("Total cobrado", _dinero(c["total"])),
+        ("Efectivo", _dinero(c["efectivo"])),
+        ("Tarjeta", _dinero(c["tarjeta"])),
+        ("Transferencia", _dinero(c["transferencia"])),
+    ])
+    estado = "Cuadra" if abs(c["diferencia"]) < 0.005 else ("Sobra" if c["diferencia"] > 0 else "Falta")
+    _seccion(doc, "Efectivo en caja", [
+        ("Esperado", _dinero(c["efectivo"])),
+        ("Contado", _dinero(c["efectivo_contado"])),
+        ("Diferencia", f"{_dinero(c['diferencia'])} · {estado}"),
+    ])
+    if c.get("detalle"):
+        doc.espacio(40)
+        doc.texto(MARGEN, doc.y, "Cobros", 12, negrita=True)
+        doc.y -= 22
+        doc.tabla([("Hora", 60), ("Comprobante", 85), ("Concepto", 190), ("Forma", 80), ("Monto", 85)],
+                  [[d["fecha"][11:16], d["numero"], d["concepto"], d["metodo"], _dinero(d["monto"])] for d in c["detalle"]])
+    _seccion(doc, "Registro", [("Cerró", c.get("cerrado_por") or "—"), ("Cerrado el", c.get("cerrado_en") or "—"), ("Notas", c.get("notas") or "—")])
+    return doc.bytes()

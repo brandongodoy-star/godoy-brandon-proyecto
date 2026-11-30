@@ -990,6 +990,83 @@ tbody tr.fila-retrasada td:first-child { box-shadow: inset 3px 0 0 var(--peligro
 .fila-producto .quitar-producto { position: absolute; top: 8px; right: 8px; }
 .fila-producto .campo[hidden] { display: none; }
 
+/* Barra superior: usuario, modo claro y salir */
+.barra-superior { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
+.barra-superior .usuario { display: flex; align-items: center; gap: 10px; margin-right: 4px; padding: 4px 14px 4px 4px; border-radius: 99px;
+  background: var(--superficie); border: 1px solid var(--borde); }
+.barra-superior .usuario strong { color: var(--texto); font-size: 13.5px; display: block; }
+.barra-superior .usuario .texto-tenue { font-size: 12px; }
+.barra-superior .avatar { background: var(--acento-suave); color: var(--acento-texto); }
+
+/* Menú en submenús */
+.grupo-menu { display: grid; gap: 2px; }
+.grupo-menu + .grupo-menu { margin-top: 6px; }
+.titulo-grupo-menu { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border: 0; background: none; cursor: pointer;
+  color: rgba(255, 255, 255, 0.45); font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.titulo-grupo-menu:hover { color: rgba(255, 255, 255, 0.8); }
+.titulo-grupo-menu > span:first-child { flex: 1; text-align: left; }
+.titulo-grupo-menu .icono { width: 14px; height: 14px; transition: transform 0.2s; }
+.grupo-menu.abierto .titulo-grupo-menu .icono { transform: rotate(90deg); }
+.enlaces-grupo { display: none; gap: 2px; }
+.grupo-menu.abierto .enlaces-grupo { display: grid; }
+.punto-pendiente { width: 7px; height: 7px; border-radius: 50%; background: var(--acento); }
+.lateral { overflow-y: auto; }
+
+/* Mecánicos como colección de tarjetas */
+.coleccion-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; padding: 16px 20px 20px; }
+.carta { display: grid; gap: 12px; align-content: start; padding: 16px; box-shadow: none; transition: transform 0.2s cubic-bezier(.2, .8, .2, 1), box-shadow 0.2s, border-color 0.2s; }
+.carta:hover { transform: translateY(-3px); box-shadow: var(--sombra-alta); border-color: color-mix(in srgb, var(--acento) 35%, var(--borde)); }
+.tarjeta-mecanico { display: grid; gap: 10px; }
+.tarjeta-mecanico.inactivo { opacity: 0.6; }
+.cara-mecanico { display: flex; align-items: center; gap: 12px; }
+.avatar-grande { width: 46px; height: 46px; font-size: 16px; background: var(--acento-suave); color: var(--acento-texto); }
+.fila-insignias { display: flex; flex-wrap: wrap; gap: 6px; }
+.progreso-creditos { display: grid; gap: 4px; font-size: 12px; color: var(--texto-tenue); }
+.barra-creditos { height: 6px; border-radius: 99px; background: var(--superficie-2); overflow: hidden; }
+.barra-creditos span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--acento), #ffb347); }
+.carta .acciones-tarjeta { display: flex; justify-content: flex-end; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--borde); }
+.insignia-transmision { color: var(--texto-suave); background: var(--superficie-2); border: 1px solid var(--borde); }
+
+/* Cobro: atajos del monto */
+.atajos-monto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.atajos-monto .texto-tenue { font-size: 12px; }
+
+/* Cierre de caja */
+.aviso-caja { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; margin-bottom: 16px; }
+.aviso-caja > .icono { width: 26px; height: 26px; color: var(--acento); flex: none; }
+.aviso-caja > div { flex: 1; min-width: 220px; display: grid; gap: 2px; }
+.aviso-caja span { font-size: 13px; color: var(--texto-suave); }
+.aviso-caja.cerrada { border-color: color-mix(in srgb, var(--listo) 45%, var(--borde)); background: var(--listo-suave); }
+.aviso-caja.cerrada > .icono { color: var(--listo); }
+
+/* Administración: hojas y listados */
+.botones-exportar { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px; }
+.exportar .panel-encabezado h2 { display: flex; align-items: center; gap: 8px; }
+.exportar .panel-encabezado h2 .icono { color: var(--listo); }
+
+/* Mensajes: mecánicos y ayudantes */
+.selector-mensajes { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 11px; background: var(--superficie-2); border: 1px solid var(--borde); }
+
+/* Área del mecánico: su trabajo de ahora */
+.trabajo-actual { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 20px 22px; margin-bottom: 20px;
+  background: linear-gradient(120deg, var(--superficie) 40%, var(--acento-suave) 160%); border-color: color-mix(in srgb, var(--acento) 35%, var(--borde)); }
+.trabajo-actual-texto { flex: 1; min-width: 240px; display: grid; gap: 8px; }
+.trabajo-actual h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 21px; }
+.trabajo-actual p { margin: 0; color: var(--texto-suave); }
+.siguiente-paso { display: flex; align-items: center; gap: 8px; color: var(--acento-texto); font-size: 14px; }
+.siguiente-paso .icono { width: 16px; height: 16px; }
+.boton-grande { min-height: 48px; padding: 0 22px; font-size: 15px; }
+.vacio-actual > .icono { width: 26px; height: 26px; color: var(--listo); }
+.vacio-actual > div { display: grid; gap: 2px; }
+.vacio-actual span { color: var(--texto-suave); font-size: 13.5px; }
+
+@media (max-width: 860px) {
+  .titulo-grupo-menu { display: none; }
+  .grupo-menu, .enlaces-grupo, .grupo-menu.abierto .enlaces-grupo { display: contents; }
+  .barra-superior { flex-wrap: wrap; justify-content: space-between; }
+  .barra-superior .texto-boton { display: none; }
+}
+
 /* Quien prefiere menos movimiento no ve animaciones */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
