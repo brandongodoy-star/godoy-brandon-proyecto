@@ -12,7 +12,7 @@
     rel="stylesheet"
   />
   <!-- El número de versión obliga al navegador a bajar los archivos nuevos: súbalo al cambiarlos -->
-  <link rel="stylesheet" href="/estilos.css?v=19" />
+  <link rel="stylesheet" href="/estilos.css?v=30" />
 
   <!-- Aplica el tema guardado antes de pintar, para que la página no parpadee. -->
   <script>
@@ -88,21 +88,8 @@
     </aside>
 
     <main class="contenido">
-      <!-- Arriba: quién está conectado, el modo claro u oscuro y salir -->
-      <div class="barra-superior">
-        <div class="usuario">
-          <span id="avatar-usuario" class="avatar"></span>
-          <div>
-            <strong id="nombre-usuario"></strong>
-            <span id="rol-usuario" class="texto-tenue"></span>
-          </div>
-        </div>
-        <button type="button" class="boton boton-secundario boton-chico boton-tema" data-cambiar-tema></button>
-        <button type="button" id="boton-salir" class="boton boton-secundario boton-chico">
-          <span data-icono="salir"></span><span class="texto-boton">Salir</span>
-        </button>
-      </div>
-      <header class="encabezado">
+      <!-- Barra de arriba, a la misma altura que el logo: la sección, sus botones y el usuario -->
+      <header class="encabezado barra-superior">
         <div class="encabezado-titulo">
           <span id="icono-vista" class="icono-vista" aria-hidden="true"></span>
           <div class="encabezado-textos">
@@ -116,10 +103,40 @@
           <button type="button" id="boton-ayuda" class="boton-ayuda" aria-label="Ayuda de esta sección" title="Ayuda (?)">
             <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>
           </button>
+          <span class="separador-barra" aria-hidden="true"></span>
+          <div class="usuario">
+            <span id="avatar-usuario" class="avatar"></span>
+            <div>
+              <strong id="nombre-usuario"></strong>
+              <span id="rol-usuario" class="texto-tenue"></span>
+            </div>
+          </div>
+          <button type="button" class="boton boton-icono boton-tema" data-cambiar-tema></button>
+          <button type="button" id="boton-salir" class="boton boton-icono" aria-label="Salir" title="Salir">
+            <span data-icono="salir"></span>
+          </button>
         </div>
       </header>
       <div id="vista" class="vista" aria-live="polite"></div>
     </main>
+
+    <!-- Asistente virtual: responde con los datos del taller según el rol -->
+    <button type="button" id="boton-asistente" class="boton-asistente" aria-controls="asistente" aria-expanded="false"
+            aria-label="Abrir el asistente virtual" title="Asistente virtual">
+      <span data-icono="asistente"></span><span class="texto-asistente">Asistente</span>
+    </button>
+    <section id="asistente" class="asistente" aria-label="Asistente virtual" hidden>
+      <header class="asistente-cabeza">
+        <span class="asistente-avatar"><span data-icono="asistente"></span></span>
+        <div><strong>Asistente del taller</strong><span><span class="punto-en-linea"></span>Responde con los datos del sistema</span></div>
+        <button type="button" class="boton boton-icono" id="cerrar-asistente" aria-label="Cerrar el asistente"><span data-icono="cerrar"></span></button>
+      </header>
+      <div class="asistente-mensajes" id="asistente-mensajes" aria-live="polite"></div>
+      <form class="asistente-formulario" id="asistente-formulario" autocomplete="off">
+        <input id="asistente-pregunta" type="text" maxlength="300" placeholder="Escriba su pregunta o una placa…" aria-label="Pregunta para el asistente" />
+        <button type="submit" class="boton boton-primario boton-icono" aria-label="Enviar pregunta"><span data-icono="enviar"></span></button>
+      </form>
+    </section>
   </div>
 
   <dialog id="dialogo" class="dialogo"></dialog>
@@ -127,6 +144,6 @@
   <dialog id="ayuda" class="dialogo panel-ayuda" aria-label="Centro de ayuda"></dialog>
   <div id="avisos" class="avisos" popover="manual" aria-live="polite"></div>
 
-  <script src="/app.js?v=19"></script>
+  <script src="/app.js?v=30"></script>
 </body>
 </html>

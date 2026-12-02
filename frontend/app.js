@@ -33,6 +33,10 @@ function guardar(clave, valor, almacen = sessionStorage) {
 
 // ===================== Íconos =====================
 const ICONOS = {
+  asistente: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01"/>',
+  contraer: '<path d="m7 15 5-5 5 5M7 20l5-5 5 5"/>',
+  expandir: '<path d="m7 4 5 5 5-5M7 9l5 5 5-5"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
   registradora: '<rect x="3" y="11" width="18" height="9" rx="1.5"/><path d="M6 11V6h8v5M9 8.5h2M7 15h2M11 15h2M15 15h2"/><path d="M16 11V8h3v3"/>',
   factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   excel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>',
@@ -519,16 +523,24 @@ const MODULOS = {
     accionExtra: { icono: "reloj", etiqueta: "Historial del vehículo", hacer: (v) => abrirHistorialVehiculo(v) },
     columnas: [
       { titulo: "Placa", valor: (v) => `<span class="placa">${esc(v.placa)}</span>` },
-      { titulo: "Vehículo", valor: (v) => `<div class="celda-doble"><strong>${esc(v.marca)} ${esc(v.modelo)}</strong><span>Año ${v.anio}</span></div>` },
+      { titulo: "Vehículo", valor: (v) => `<div class="celda-doble"><strong>${esc(v.marca)} ${esc(v.modelo)}</strong><span>Año ${v.anio} · ${CATEGORIAS[v.categoria].nombre} · ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre}</span></div>` },
       { titulo: "Categoría", valor: (v) => insigniaCategoria(v.categoria) },
       { titulo: "Clase de auto", valor: (v) => insigniaTransmision(v.transmision) },
       { titulo: "Dueño", valor: (v) => esc(porId(estado.datos.clientes, v.cliente_id)?.nombre ?? "—") },
       { titulo: "Órdenes", clase: "numero", valor: (v) => cantidad(estado.datos.ordenes, "vehiculo_id", v.id) },
     ],
-    grupos: {
-      de: (v) => v.categoria, claves: ORDEN_ESCALAS, nombre: (e) => NOMBRE_ESCALA(e), insignia: insigniaCategoria,
-      todas: "Todas las escalas", etiqueta: "Escala de trabajo", singular: "vehículo", plural: "vehículos",
-    },
+    // Se clasifican por escala de trabajo o por tipo de auto (mecánico, automático, eléctrico, híbrido)
+    clasificaciones: [["escala", "Escala de trabajo"], ["tipo", "Tipo de auto"]],
+    grupos: () => ((estado.clasificacion?.vehiculos ?? "escala") === "tipo"
+      ? {
+        de: (v) => v.transmision ?? "mecanica", claves: Object.keys(TRANSMISIONES), nombre: (t) => TRANSMISIONES[t].nombre,
+        insignia: (t) => `<span class="insignia insignia-transmision">${icono("engranaje")}${TRANSMISIONES[t].nombre} · ${TRANSMISIONES[t].detalle}</span>`,
+        todas: "Todos los tipos", etiqueta: "Tipo de auto", singular: "vehículo", plural: "vehículos",
+      }
+      : {
+        de: (v) => v.categoria, claves: ORDEN_ESCALAS, nombre: (e) => NOMBRE_ESCALA(e), insignia: insigniaCategoria,
+        todas: "Todas las escalas", etiqueta: "Escala de trabajo", singular: "vehículo", plural: "vehículos",
+      }),
     texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${CATEGORIAS[v.categoria].nombre} ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
     nombre: (v) => `${v.placa} (${v.marca} ${v.modelo})`,
     campos: () => [
@@ -703,10 +715,12 @@ function pintarModulo(clave) {
   const termino = estado.busqueda.toLowerCase();
   // Algunas tablas se organizan por grupos: clientes y vehículos por escala de trabajo,
   // talleres por ubicación (en el edificio o afuera)
-  const g = modulo.grupos;
+  const g = typeof modulo.grupos === "function" ? modulo.grupos() : modulo.grupos;
   const escalas = g ? g.claves : [];
   estado.filtroEscala ??= {};
-  const filtroEscala = g ? estado.filtroEscala[clave] ?? "todas" : "todas";
+  // Si la tabla se puede clasificar de varias formas, cada forma recuerda su propio filtro
+  const claveFiltro = modulo.clasificaciones ? `${clave}:${estado.clasificacion?.[clave] ?? modulo.clasificaciones[0][0]}` : clave;
+  const filtroEscala = g ? estado.filtroEscala[claveFiltro] ?? "todas" : "todas";
   let filas = estado.datos[clave].filter((item) => modulo.texto(item).toLowerCase().includes(termino));
   if (g) {
     if (filtroEscala !== "todas") filas = filas.filter((item) => g.de(item) === filtroEscala);
@@ -740,7 +754,12 @@ function pintarModulo(clave) {
           <span>${deGrupo.length} ${deGrupo.length === 1 ? g.singular : g.plural}</span></td></tr>${deGrupo.map(filaHTML).join("")}`;
       }).join("")
     : filas.map(filaHTML).join("");
+  const selectorClasificacion = modulo.clasificaciones ? `
+        <div class="clasificar-por"><span>Clasificar por</span>
+          ${modulo.clasificaciones.map(([valor, texto]) => `<button type="button" class="pestana-filtro ${valor === (estado.clasificacion?.[clave] ?? modulo.clasificaciones[0][0]) ? "activa" : ""}" data-clasificar="${valor}">${texto}</button>`).join("")}
+        </div>` : "";
   const pestanasEscala = g ? `
+        ${selectorClasificacion}
         <div class="pestanas-filtro" role="tablist" aria-label="${esc(g.etiqueta)}">
           ${["todas", ...escalas].map((e) => {
             const n = e === "todas" ? estado.datos[clave].length : estado.datos[clave].filter((item) => g.de(item) === e).length;
@@ -771,7 +790,10 @@ function pintarModulo(clave) {
 
   conectarBusqueda();
   $("#vista").querySelectorAll("[data-escala]").forEach((boton) =>
-    boton.addEventListener("click", () => { estado.filtroEscala[clave] = boton.dataset.escala; pintarModulo(clave); })
+    boton.addEventListener("click", () => { estado.filtroEscala[claveFiltro] = boton.dataset.escala; pintarModulo(clave); })
+  );
+  $("#vista").querySelectorAll("[data-clasificar]").forEach((boton) =>
+    boton.addEventListener("click", () => { (estado.clasificacion ??= {})[clave] = boton.dataset.clasificar; pintarModulo(clave); })
   );
   $("#vista").querySelectorAll("[data-editar]").forEach((boton) =>
     boton.addEventListener("click", () => formularioModulo(clave, porId(estado.datos[clave], Number(boton.dataset.editar))))
@@ -2332,6 +2354,9 @@ function pintarResumen() {
   const bajos = repuestos.filter((r) => r.existencia <= POCA_EXISTENCIA).sort((a, b) => a.existencia - b.existencia);
   const enCurso = [...activas].sort((a, b) => ESTADOS.findIndex((e) => e.clave === b.estado) - ESTADOS.findIndex((e) => e.clave === a.estado) || b.id - a.id);
   const total = ordenes.length || 1;
+  const equipo = mecanicos.filter((m) => m.activo).sort((a, b) => b.creditos - a.creditos);
+  // Las dos listas de abajo comparten fila: se muestran tantos trabajos como mecánicos (entre 5 y 8)
+  const limiteCurso = Math.min(8, Math.max(5, equipo.length));
 
   const filaOrden = (o) => {
     const vehiculo = porId(estado.datos.vehiculos, o.vehiculo_id);
@@ -2350,7 +2375,6 @@ function pintarResumen() {
     </div>
 
     <div class="rejilla-resumen">
-      <div class="columna">
         <section class="panel">
           <div class="panel-encabezado"><h2>Órdenes por estado</h2><a href="#/ordenes" class="conteo">Ver tablero →</a></div>
           <div class="panel-cuerpo">
@@ -2365,29 +2389,26 @@ function pintarResumen() {
         </section>
 
         <section class="panel">
-          <div class="panel-encabezado"><h2>Trabajo en curso</h2><span class="conteo">${enCurso.length}</span></div>
-          ${enCurso.length ? `<ul class="lista">${enCurso.slice(0, 8).map(filaOrden).join("")}</ul>` : `<p class="vacio-chico">No hay vehículos en el taller.</p>`}
-        </section>
-      </div>
-
-      <div class="columna">
-        <section class="panel">
-          <div class="panel-encabezado"><h2>Inventario bajo</h2><a href="#/repuestos" class="conteo">Repuestos →</a></div>
-          ${bajos.length ? `<ul class="lista">${bajos.map((r) => `
+          <div class="panel-encabezado"><h2>Inventario bajo</h2><a href="#/repuestos" class="conteo">${bajos.length > 3 ? `Ver los ${bajos.length} →` : "Repuestos →"}</a></div>
+          ${bajos.length ? `<ul class="lista">${bajos.slice(0, 3).map((r) => `
             <li><div class="fila-lista"><span class="principal"><strong>${esc(r.nombre)}</strong><span>${dinero(r.precio)} c/u</span></span>${insigniaExistencia(r.existencia)}</div></li>`).join("")}</ul>`
-            : `<p class="vacio-chico">Todos los repuestos tienen buena existencia.</p>`}
+            : `<p class="vacio-chico centrado">${icono("check")} Todos los repuestos tienen buena existencia.</p>`}
+        </section>
+
+        <section class="panel">
+          <div class="panel-encabezado"><h2>Trabajo en curso</h2><a href="#/ordenes" class="conteo">${enCurso.length > limiteCurso ? `Ver los ${enCurso.length} →` : `${enCurso.length} en el taller`}</a></div>
+          ${enCurso.length ? `<ul class="lista">${enCurso.slice(0, limiteCurso).map(filaOrden).join("")}</ul>` : `<p class="vacio-chico centrado">No hay vehículos en el taller.</p>`}
         </section>
 
         <section class="panel">
           <div class="panel-encabezado"><h2>Mecánicos</h2><a href="#/mecanicos" class="conteo">Ver todos →</a></div>
-          <ul class="lista">${mecanicos.filter((m) => m.activo).sort((a, b) => b.creditos - a.creditos).map((m) => {
+          <ul class="lista">${equipo.map((m) => {
             const carga = cantidad(activas, "mecanico_id", m.id);
             return `<li><div class="fila-lista"><span class="avatar">${esc(iniciales(m.nombre))}</span>
               <span class="principal"><strong>${esc(m.nombre)}</strong><span>${m.creditos} créditos · ${carga} en curso</span></span>
               ${insigniaNivel(m.creditos)}</div></li>`;
           }).join("") || `<li class="vacio-chico">No hay mecánicos activos.</li>`}</ul>
         </section>
-      </div>
     </div>`;
 
   conectarTarjetasOrden();
@@ -2489,11 +2510,11 @@ function seccionEquipo(t) {
   const miembros = t.equipo.filter((m) => !m.es_lider);
   let nota = "";
   if (dirige) {
-    nota = `<p class="nota-lider">${icono("estrella")}<span>Usted es el <strong>líder de este trabajo</strong>: asigne una tarea a cada miembro, califique su trabajo y repórtelos si hace falta. Estos permisos terminan cuando marque el trabajo como listo.</span></p>`;
+    nota = `<p class="nota-lider">${icono("estrella")}<span>Usted es el <strong>líder de este trabajo</strong></span></p>`;
   } else if (t.soy_lider) {
-    nota = `<p class="nota-neutra">${icono("check")}<span>Usted lideró este trabajo. Sus permisos de líder terminaron al finalizarlo.</span></p>`;
+    nota = `<p class="nota-neutra">${icono("check")}<span>Usted lideró este trabajo</span></p>`;
   } else if (ESTADOS_EDITABLES.includes(t.estado)) {
-    nota = `<p class="nota-neutra">${icono("perfil")}<span>El líder de este trabajo es <strong>${esc(t.lider)}</strong>. Solo él puede empezarlo o marcarlo como listo.</span></p>`;
+    nota = `<p class="nota-neutra">${icono("perfil")}<span>Líder: <strong>${esc(t.lider)}</strong></span></p>`;
   }
 
   const filas = t.equipo.map((m) => {
@@ -2554,7 +2575,7 @@ async function abrirTrabajo(id) {
 
   let final = "";
   if (trabajo.estado === "listo") {
-    final = `<p class="nota-info">${icono("check")} Recepción ya fue avisada. El vehículo espera que lo entreguen al cliente.</p>`;
+    final = `<p class="nota-info">${icono("check")} Listo · esperando entrega al cliente</p>`;
   } else if (trabajo.estado === "entregado") {
     final = `<div class="resultado-trabajo">
       <div><small>Calificación de recepción</small>${trabajo.calificacion ? insigniaCalificacion(trabajo.calificacion) : "—"}</div>
@@ -3071,7 +3092,9 @@ const AYUDA_MECANICO = {
       "Si es el líder: empiece la reparación, asigne tareas, califique a su equipo y márquelo como listo.",
       "Cualquier miembro puede pedir material del almacén y avisar a recepción de los problemas que surjan.",
     ],
-    notas: ["Para marcarlo como listo, el líder debe haber calificado a todo el equipo.", "Al terminar el trabajo, el líder pierde sus permisos sobre él."],
+    notas: ["Para marcarlo como listo, el líder debe haber calificado a todo el equipo.", "Al terminar el trabajo, el líder pierde sus permisos sobre él.",
+      "Si no es el líder, solo él puede empezar el trabajo o marcarlo como listo.",
+      "Al marcarlo como listo, recepción recibe el aviso y el vehículo queda esperando que lo entreguen al cliente."],
   },
   bandeja: {
     para: "Su conversación con recepción: mensajes nuevos arriba e historial completo abajo.",
@@ -3174,7 +3197,8 @@ Object.assign(AYUDA_PERSONAL, {
     para: "Panel de la administración: el archivo de reportes y de comprobantes de cobro en PDF, el historial de entregas y los traslados realizados.",
     pasos: ["En «Reportes (PDF)» abra o descargue la copia en PDF de cualquier reporte.",
       "En «Comprobantes de cobro (PDF)» está cada pago, anticipo y venta con su comprobante y la nota que guardó el sistema.", "En «Historial de entregas» revise el material enviado y si el mecánico lo recibió.", "En «Tareas de traslado realizadas» vea lo que hicieron los auxiliares."],
-    notas: ["Cada reporte guarda su copia en PDF en el momento en que se envía.", "Las cuentas se crean en «Cuentas», incluidas las de auxiliar de operaciones y traslado."],
+    notas: ["«Hojas y listados» descarga los reportes y los cobros en Excel, o el listado de reportes en PDF, para archivar o imprimir.",
+      "Cada reporte guarda su copia en PDF en el momento en que se envía.", "Las cuentas se crean en «Cuentas», incluidas las de auxiliar de operaciones y traslado."],
   },
 });
 AYUDA_PERSONAL.bandeja.pasos[0] = "Peticiones: «Aceptar y enviar» descuenta el material del almacén, le avisa al mecánico y crea la tarea para que un auxiliar se la lleve a su taller; o rechácela con un motivo.";
@@ -3218,7 +3242,7 @@ Object.assign(AYUDA_PERSONAL, {
       "Al terminar, cuente el efectivo y escríbalo: el sistema dice si cuadra, sobra o falta.",
       "Presione «Cerrar caja del día»: queda un PDF en el «Historial de cierres».",
     ],
-    notas: ["Con la caja de hoy cerrada ya no se registran más cobros hoy.", "Solo la administración puede reabrir una caja cerrada."],
+    notas: ["Con la caja de hoy cerrada ya no se registran más cobros hoy; al día siguiente se abre sola.", "Solo la administración puede reabrir una caja cerrada."],
   },
 });
 AYUDA_PERSONAL.cobros.pasos.push("El ícono de factura de cada proyecto abre su PDF con todo lo que se hizo y se gastó: diagnóstico, equipo, repuestos, mano de obra y pagos.");
@@ -3953,7 +3977,7 @@ function pintarAdministracion() {
         <span class="detalle">${porRol("recepcion")} recepción · ${porRol("mecanico")} mecánicos · ${porRol("auxiliar")} auxiliares</span></div>
     </div>
     <section class="panel exportar">
-      <div class="panel-encabezado"><h2>${icono("excel")} Hojas y listados</h2><span class="texto-tenue">Para archivar, imprimir o abrir en Excel</span></div>
+      <div class="panel-encabezado"><h2>${icono("excel")} Hojas y listados</h2></div>
       <div class="botones-exportar">
         <button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/reportes/excel" data-nombre="reportes.xlsx">${icono("excel")} Reportes en Excel</button>
         <button type="button" class="boton boton-secundario boton-chico" data-pdf="/reportes/listado.pdf">${icono("documento")} Reportes en PDF</button>
@@ -4050,11 +4074,11 @@ function pintarCaja() {
   const estadoDiferencia = (d) => (Math.abs(d) < 0.005 ? ["Cuadra", "insignia-ok"] : d > 0 ? [`Sobra ${dinero(d)}`, "insignia-premium"] : [`Falta ${dinero(-d)}`, "insignia-peligro"]);
   $("#vista").innerHTML = `
     ${hoyCerrada ? `<div class="panel aviso-caja cerrada">${icono("candado")}<div><strong>La caja de hoy ya está cerrada</strong>
-      <span>La cerró ${esc(caja.cierre.cerrado_por ?? "—")} el ${fechaHora(caja.cierre.cerrado_en)} · ${estadoDiferencia(caja.cierre.diferencia)[0]}. No se pueden registrar más cobros hoy${esAdmin() ? "" : " (la administración puede reabrirla)"}.</span></div>
+      <span>La cerró ${esc(caja.cierre.cerrado_por ?? "—")} el ${fechaHora(caja.cierre.cerrado_en)} · ${estadoDiferencia(caja.cierre.diferencia)[0]}</span></div>
       ${botonPdf(`/caja/cierres/${caja.cierre.id}/pdf`)}
       ${esAdmin() ? `<button type="button" class="boton boton-secundario boton-chico" data-reabrir="${caja.cierre.id}">${icono("reloj")} Reabrir</button>` : ""}</div>`
-      : `<div class="panel aviso-caja">${icono("registradora")}<div><strong>Caja abierta · ${fecha(caja.fecha)}</strong>
-      <span>Al terminar el día, cuente el efectivo y cierre la caja para que nada quede en el aire.</span></div></div>`}
+      : `<div class="panel aviso-caja">${icono("registradora")}<div><strong>Caja abierta · ${fecha(caja.fecha)}</strong></div>
+      <span class="insignia insignia-ok">Recibiendo cobros</span></div>`}
     <div class="estadisticas">
       <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Cobrado hoy</span><span class="valor">${dinero(caja.total)}</span><span class="detalle">${plural(caja.cobros, "cobro", "cobros")}</span></div>
       <div class="panel estadistica"><span class="etiqueta">${icono("registradora")} Efectivo esperado</span><span class="valor">${dinero(caja.efectivo)}</span><span class="detalle">lo que debe haber en caja</span></div>
@@ -4073,7 +4097,7 @@ function pintarCaja() {
       </section>
       <section class="panel">
         <div class="panel-encabezado"><h2>Cerrar la caja</h2></div>
-        ${hoyCerrada ? `<p class="vacio-chico">La caja de hoy ya se cerró. Mañana se abre sola.</p>` : `
+        ${hoyCerrada ? `<p class="vacio-chico">La caja de hoy ya está cerrada.</p>` : `
         <form id="formulario-cierre" class="panel-cuerpo" novalidate>
           <div class="rejilla-campos">
             <div class="campo completo"><label for="efectivo-contado">Efectivo contado en caja (L)</label>
@@ -4395,17 +4419,28 @@ function pintarMenu() {
     $("#menu").innerHTML = Object.keys(estado.vistas).map(enlace).join("");
     return;
   }
-  $("#menu").innerHTML = GRUPOS_MENU.map((g) => {
+  // Arriba del menú: un botón para retraer o desplegar todas las secciones de una vez
+  const todoCerrado = GRUPOS_MENU.every((g) => gruposCerrados.has(g.clave));
+  const barraMenu = `<div class="barra-menu"><span>Secciones</span>
+    <button type="button" class="todo-menu" id="todo-menu" title="${todoCerrado ? "Desplegar" : "Retraer"} todas las secciones">
+      ${icono(todoCerrado ? "expandir" : "contraer")}<span>${todoCerrado ? "Desplegar todo" : "Retraer todo"}</span></button></div>`;
+  $("#menu").innerHTML = barraMenu + GRUPOS_MENU.map((g) => {
     const vistas = g.vistas.filter((v) => estado.vistas[v]);
     if (!vistas.length) return "";
-    // El grupo de la sección abierta siempre se ve
-    const abierto = !gruposCerrados.has(g.clave) || vistas.includes(estado.vista);
+    const abierto = !gruposCerrados.has(g.clave);
+    const tieneActiva = vistas.includes(estado.vista);
     const pendientes = vistas.reduce((total, v) => total + (Number(estado.vistas[v].cuenta?.()) || 0), 0);
-    return `<div class="grupo-menu ${abierto ? "abierto" : ""}">
-      <button type="button" class="titulo-grupo-menu" data-grupo-menu="${g.clave}" aria-expanded="${abierto}">
-        <span>${g.titulo}</span>${!abierto && pendientes ? `<span class="punto-pendiente" title="${pendientes} pendientes"></span>` : ""}${icono("flecha")}</button>
-      <div class="enlaces-grupo">${vistas.map(enlace).join("")}</div></div>`;
+    return `<div class="grupo-menu ${abierto ? "abierto" : ""} ${tieneActiva ? "con-activa" : ""}">
+      <button type="button" class="titulo-grupo-menu" data-grupo-menu="${g.clave}" aria-expanded="${abierto}" title="${abierto ? "Retraer" : "Desplegar"} ${g.titulo}">
+        <span>${g.titulo}</span>${!abierto && pendientes ? `<span class="cuenta-grupo" title="${pendientes} pendientes">${pendientes}</span>` : ""}${icono("chevron")}</button>
+      <div class="enlaces-grupo"><div>${vistas.map(enlace).join("")}</div></div></div>`;
   }).join("");
+  $("#todo-menu").addEventListener("click", () => {
+    if (todoCerrado) gruposCerrados.clear();
+    else GRUPOS_MENU.forEach((g) => gruposCerrados.add(g.clave));
+    guardar("taller-menu-cerrado", JSON.stringify([...gruposCerrados]), localStorage);
+    pintarMenu();
+  });
   $("#menu").querySelectorAll("[data-grupo-menu]").forEach((b) => b.addEventListener("click", () => {
     const clave = b.dataset.grupoMenu;
     if (gruposCerrados.has(clave)) gruposCerrados.delete(clave);
@@ -4499,6 +4534,7 @@ async function mostrarApp() {
 }
 
 function cerrarSesion(mensaje = "") {
+  reiniciarAsistente();
   estado.token = null;
   estado.yo = null;
   estado.datos = {};
@@ -4541,6 +4577,7 @@ function pintarBotonesTema() {
   document.querySelectorAll("[data-cambiar-tema]").forEach((boton) => {
     boton.innerHTML = `${icono(oscuro ? "sol" : "luna")}<span class="texto-boton">${oscuro ? "Modo claro" : "Modo oscuro"}</span>`;
     boton.setAttribute("aria-label", oscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+    boton.title = oscuro ? "Modo claro" : "Modo oscuro";
   });
 }
 
@@ -4567,5 +4604,98 @@ async function iniciar() {
   }
   cerrarSesion();
 }
+
+// ===================== Asistente virtual =====================
+// Ventana de chat flotante. El servidor entiende la pregunta y responde con los datos que el rol puede ver.
+const panelAsistente = $("#asistente");
+const mensajesAsistente = $("#asistente-mensajes");
+const botonAsistente = $("#boton-asistente");
+let asistenteIniciado = false;
+
+function abrirAsistente() {
+  panelAsistente.hidden = false;
+  botonAsistente.setAttribute("aria-expanded", "true");
+  botonAsistente.classList.add("abierto");
+  if (!asistenteIniciado) {
+    asistenteIniciado = true;
+    preguntarAsistente("hola", { mostrarPregunta: false });
+  }
+  $("#asistente-pregunta").focus();
+}
+
+function cerrarAsistente() {
+  panelAsistente.hidden = true;
+  botonAsistente.setAttribute("aria-expanded", "false");
+  botonAsistente.classList.remove("abierto");
+}
+
+/** Al cerrar sesión se borra la conversación: la próxima cuenta empieza de cero. */
+function reiniciarAsistente() {
+  cerrarAsistente();
+  mensajesAsistente.innerHTML = "";
+  asistenteIniciado = false;
+}
+
+function burbujaAsistente(lado, html) {
+  const burbuja = document.createElement("div");
+  burbuja.className = `burbuja burbuja-${lado}`;
+  burbuja.innerHTML = html;
+  mensajesAsistente.append(burbuja);
+  mensajesAsistente.scrollTop = mensajesAsistente.scrollHeight;
+  return burbuja;
+}
+
+function htmlRespuesta(r) {
+  const acciones = r.acciones.filter((a) => estado.vistas[a.vista]);
+  return `<p>${esc(r.texto)}</p>
+    ${r.lineas.length ? (r.lineas.every((l) => /^\d+\. /.test(l))
+      ? `<ol>${r.lineas.map((l) => `<li>${esc(l.replace(/^\d+\. /, ""))}</li>`).join("")}</ol>`
+      : `<ul>${r.lineas.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`) : ""}
+    ${acciones.length ? `<div class="asistente-acciones">${acciones.map((a) =>
+      `<button type="button" class="boton boton-secundario boton-chico" data-ir-vista="${esc(a.vista)}">${esc(a.texto || `Ir a ${estado.vistas[a.vista].titulo}`)} ${icono("flecha")}</button>`).join("")}</div>` : ""}
+    ${r.sugerencias.length ? `<div class="asistente-sugerencias">${r.sugerencias.map((s) =>
+      `<button type="button" class="chip-sugerencia" data-sugerencia="${esc(s)}">${esc(s)}</button>`).join("")}</div>` : ""}`;
+}
+
+async function preguntarAsistente(pregunta, { mostrarPregunta = true } = {}) {
+  if (mostrarPregunta) burbujaAsistente("usuario", `<p>${esc(pregunta)}</p>`);
+  const escribiendo = burbujaAsistente("asistente", `<span class="escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></span>`);
+  try {
+    const [r] = await Promise.all([
+      api("/asistente", { metodo: "POST", datos: { pregunta } }),
+      new Promise((listo) => setTimeout(listo, 350)),  // una pausa corta para que se note que «piensa»
+    ]);
+    escribiendo.innerHTML = htmlRespuesta(r);
+  } catch (error) {
+    if (error instanceof ErrorSilencioso) return;
+    escribiendo.innerHTML = `<p>${esc(error.message)}</p>`;
+    escribiendo.classList.add("burbuja-error");
+  }
+  // Si la respuesta es larga, se muestra desde su inicio y no desde el final
+  mensajesAsistente.scrollTop = Math.min(mensajesAsistente.scrollHeight, Math.max(0, escribiendo.offsetTop - 16));
+}
+
+botonAsistente.addEventListener("click", () => (panelAsistente.hidden ? abrirAsistente() : cerrarAsistente()));
+$("#cerrar-asistente").addEventListener("click", () => { cerrarAsistente(); botonAsistente.focus(); });
+$("#asistente-formulario").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const campo = $("#asistente-pregunta");
+  const pregunta = campo.value.trim();
+  if (!pregunta) return;
+  campo.value = "";
+  preguntarAsistente(pregunta);
+});
+mensajesAsistente.addEventListener("click", (evento) => {
+  const sugerencia = evento.target.closest("[data-sugerencia]");
+  if (sugerencia) return preguntarAsistente(sugerencia.dataset.sugerencia);
+  const ir = evento.target.closest("[data-ir-vista]");
+  if (ir) {
+    location.hash = `#/${ir.dataset.irVista}`;
+    if (matchMedia("(max-width: 560px)").matches) cerrarAsistente();
+  }
+});
+panelAsistente.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape") { cerrarAsistente(); botonAsistente.focus(); }
+});
 
 iniciar();

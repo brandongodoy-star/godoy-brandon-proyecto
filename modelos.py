@@ -942,3 +942,20 @@ class MensajeAuxiliarRespuesta(BaseModel):
     tarea_id: int | None = None
     leido: bool
     fecha: str
+
+
+# ---------- Asistente virtual ----------
+class PreguntaAsistente(BaseModel):
+    pregunta: str = Field(max_length=300)
+
+
+class AccionAsistente(BaseModel):
+    texto: str
+    vista: str
+
+
+class RespuestaAsistente(BaseModel):
+    texto: str
+    lineas: list[str] = []
+    acciones: list[AccionAsistente] = []
+    sugerencias: list[str] = []

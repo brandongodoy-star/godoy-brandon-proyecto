@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from database import inicializar_bd
 from routers import (
+    asistente,
     auth,
     ayudantes,
     caja,
@@ -47,6 +48,7 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(asistente.router)
 app.include_router(usuarios.router)
 app.include_router(mecanico.router)
 app.include_router(notificaciones.router)
