@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=98#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=99#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -3548,11 +3548,12 @@ Object.assign(AYUDA_PERSONAL, {
     para: "Los proveedores (las productoras) y los pedidos de producto nuevo: qué se pidió, qué viene en camino y qué llegó.",
     pasos: [
       "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad. El código, la tanda, el costo y el total salen solos de los datos del proveedor y no se cambian. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
-      "El pedido se paga al encargarlo: elija la forma de pago y presione «Pagar y hacer pedido». Después le pregunta si quiere imprimir el comprobante (sí o no); siempre queda guardado en el pedido.",
+      "El pedido se paga al encargarlo, directo con el dinero de la empresa: presione «Pagar y hacer pedido». Después le pregunta si quiere imprimir el comprobante (sí o no); siempre queda guardado en el pedido.",
       "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
       "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión. Si el pedido lleva productos nuevos, ahí se copian de su factura su tanda y su costo.",
       "Si la factura de los productos nuevos llega aparte, use «Factura del proveedor».",
-      "Si el pedido lleva productos nuevos, se paga cuando llegue su factura: entonces aparece «Pagar».",
+      "Si el pedido lleva productos nuevos, se paga solo al registrar su factura, también con el dinero de la empresa.",
+      "Un pedido ya pagado no se cancela.",
       "Cuando llegue, la administración presiona «Recibido»: el producto entra al almacén y puede «Avisar que llegó» al proveedor.",
       "Si algo llegó dañado, la administración usa «Reportar daño»: se descuenta del almacén y queda un reporte en PDF para enviarlo.",
     ],
@@ -4056,7 +4057,7 @@ function tarjetaPedido(p) {
   if (p.estado === "pedido") {
     acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="pedido">${icono("correo")} Enviar por correo</button>`);
     acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-en-camino="${p.id}">${icono("camion")} Marcar en camino</button>`);
-    acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-cancelar-pedido="${p.id}">${icono("cerrar")} Cancelar</button>`);
+    if (!p.pagado) acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-cancelar-pedido="${p.id}">${icono("cerrar")} Cancelar</button>`);
   } else if (p.estado === "en_camino") {
     acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-en-camino="${p.id}">${icono("editar")} Datos del camión</button>`);
     acciones.push(esAdmin()
@@ -4080,7 +4081,7 @@ function tarjetaPedido(p) {
         <li>${icono("alerta")}<span><strong>${esc(n.numero)}</strong> · ${esc(n.producto)} × ${n.cantidad} · «${esc(n.descripcion)}»</span>
           ${botonPdf(`/danos/${n.id}/pdf`)}
           <button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="dano" data-dano="${n.id}">${icono("correo")} Enviar reporte</button></li>`).join("")}</ul>` : ""}
-      ${p.pagado ? `<div class="pago-pedido">${icono("check")}<span><strong>Pagado</strong> · ${esc(METODOS_PAGO[p.metodo_pago] ?? "")} · ${fechaHora(p.fecha_pago)}</span></div>` : ""}
+      ${p.pagado ? `<div class="pago-pedido">${icono("check")}<span><strong>Pagado</strong> · Dinero de la empresa · ${fechaHora(p.fecha_pago)}</span></div>` : ""}
       ${p.notas ? `<span class="texto-tenue">${esc(p.notas)}</span>` : ""}
       <div class="acciones-tarjeta">${acciones.join("")}</div>`);
 }
@@ -4172,9 +4173,7 @@ function formularioPedido(proveedorId) {
         <div id="productos-pedido">${filaProductoPedido()}</div>
         <button type="button" class="boton boton-secundario boton-chico" id="agregar-producto">${icono("mas")} Agregar producto</button>
         <div class="total-pagar total-pedido-nuevo"><span>Total a pagar</span><div><small id="pedido-por-confirmar"></small><strong id="pedido-total">${dinero(0)}</strong></div></div>
-        <div id="pago-pedido-nuevo" class="rejilla-campos">${campoHTML({
-          nombre: "metodo_pago", etiqueta: "Forma de pago", tipo: "radios", requerido: true, completo: true, enLinea: true,
-          opciones: Object.entries(METODOS_PAGO).map(([valor, texto]) => ({ valor, texto })) }, "transferencia")}</div>
+        <div id="pago-pedido-nuevo" class="pago-empresa">${icono("dinero")}<span>Se paga con el</span><strong>dinero de la empresa</strong></div>
         <p class="mensaje-error" id="error-pedido" aria-live="polite"></p>
       </div>
       <div class="dialogo-pie">
@@ -4206,10 +4205,9 @@ function formularioPedido(proveedorId) {
       }
       $("#pedido-total", raiz).textContent = dinero(total);
       $("#pedido-por-confirmar", raiz).textContent = sinCosto ? `+ ${plural(sinCosto, "producto", "productos")} con la factura` : "";
-      // Se paga al encargarlo; con productos nuevos, el pago espera la factura del proveedor
+      // Se paga al encargarlo con el dinero de la empresa; con productos nuevos, el pago espera la factura
       sePaga = total > 0 && !sinCosto;
       cajaPago.hidden = !sePaga;
-      cajaPago.querySelectorAll("input").forEach((radio) => (radio.disabled = !sePaga));
       const boton = $("#boton-pedido", raiz);
       boton.innerHTML = `${icono(sePaga ? "dinero" : "documento")} ${sePaga ? `Pagar ${dinero(total)} y hacer pedido` : "Hacer pedido"}`;
     };
@@ -4257,10 +4255,8 @@ function formularioPedido(proveedorId) {
       const boton = formulario.querySelector("[type=submit]");
       boton.disabled = true;
       try {
-        const metodo = sePaga ? raiz.querySelector('input[name="metodo_pago"]:checked')?.value ?? null : null;
         const pedido = await api("/pedidos", { metodo: "POST", datos: {
           proveedor_id: Number($("#pedido-proveedor", raiz).value), notas: $("#pedido-notas", raiz).value.trim() || null, productos,
-          metodo_pago: metodo,
         } });
         dialogo.close();
         aviso(`Pedido ${pedido.codigo} ${pedido.pagado ? "pagado y " : ""}guardado. Envíelo al proveedor con «Enviar por correo»`);
@@ -4320,10 +4316,13 @@ function dialogoFactura(p, conCamion) {
       try {
         datos.productos = leerFactura();
         if (!conCamion && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto nuevo");
-        await api(`/pedidos/${p.id}/${conCamion ? "en-camino" : "factura"}`, { metodo: "POST", datos });
+        const resultado = await api(`/pedidos/${p.id}/${conCamion ? "en-camino" : "factura"}`, { metodo: "POST", datos });
         dialogo.close();
-        aviso(conCamion ? `${p.codigo} va en camino al taller` : `Factura de ${p.codigo} guardada: ya se puede pagar`);
+        const recienPagado = resultado.pagado && !p.pagado;
+        aviso(conCamion ? `${p.codigo} va en camino al taller${recienPagado ? " y quedó pagado" : ""}`
+          : `Factura de ${p.codigo} guardada${recienPagado ? " y pagada" : ""}`);
         await refrescar();
+        if (recienPagado) preguntarImprimirComprobante(resultado);
       } catch (e) {
         if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
       } finally {
@@ -4335,18 +4334,14 @@ function dialogoFactura(p, conCamion) {
 
 const formularioEnCamino = (p) => dialogoFactura(p, true);
 
-function formularioPagoPedido(p) {
-  abrirFormulario({
-    titulo: `Pagar ${p.codigo}`,
-    subtitulo: `${p.proveedor} · ${dinero(p.total)}`,
-    campos: [{
-      nombre: "metodo", etiqueta: "Forma de pago", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true, porDefecto: "transferencia",
-      opciones: Object.entries(METODOS_PAGO).map(([valor, texto]) => ({ valor, texto })),
-    }],
-    textoBoton: `Pagar ${dinero(p.total)}`,
-    enviar: (datos) => api(`/pedidos/${p.id}/pago`, { metodo: "POST", datos }),
-    alTerminar: (pagado) => preguntarImprimirComprobante(pagado),
-  });
+async function formularioPagoPedido(p) {
+  const seguro = await confirmar({ titulo: `¿Pagar ${p.codigo}?`, texto: `${p.proveedor} · ${dinero(p.total)} con el dinero de la empresa`,
+    boton: `Pagar ${dinero(p.total)}`, clase: "boton-primario" });
+  if (!seguro) return;
+  const pagado = await intentar(() => api(`/pedidos/${p.id}/pago`, { metodo: "POST" }));
+  if (!pagado) return;
+  await refrescar();
+  preguntarImprimirComprobante(pagado);
 }
 
 /** Después de pagar un pedido: ¿se imprime el comprobante? Sí o no (queda guardado en el pedido de todos modos). */
@@ -5523,6 +5518,54 @@ function alegrarRobot() {
   finAlegria = setTimeout(() => robots.forEach((robot) => robot.classList.remove("feliz")), 1500);
 }
 botonAsistente.addEventListener("pointerenter", alegrarRobot);
+
+// Al pasarle el cursor, además de saltar, dice algo: un mensaje bonito y uno útil, por turnos (20 en total)
+const MENSAJES_TUERQUITA = [
+  ["bonito", "¡Qué bueno verle por aquí! Hoy va a salir todo bien."],
+  ["dato", "Escríbame una placa y le digo en qué va ese auto."],
+  ["bonito", "Cada auto que sale reparado es una familia más tranquila."],
+  ["dato", "En cualquier lista, el buscador filtra mientras usted escribe."],
+  ["bonito", "Paso a paso, tuerca a tuerca: así se hacen los grandes trabajos."],
+  ["dato", "Lo guardado va por año y por mes: toque un mes para abrirlo."],
+  ["bonito", "¡Gracias por cuidar tanto el taller! Se nota el cariño."],
+  ["dato", "El botón «i» de arriba explica cómo usar la sección donde está."],
+  ["bonito", "Usted le pone el corazón y yo le pongo los datos."],
+  ["dato", "Toque una línea resumida para ver todos sus detalles."],
+  ["bonito", "El trabajo en equipo hace que hasta el motor más terco arranque."],
+  ["dato", "Los PDF se ven, se descargan o se imprimen sin salir del sistema."],
+  ["bonito", "Si algo se complica, aquí estoy: para eso tengo las luces encendidas."],
+  ["dato", "Con el sol o la luna de arriba cambia entre modo claro y oscuro."],
+  ["bonito", "Hoy es un gran día para dejar todo reluciente."],
+  ["dato", "Pregúnteme «¿cómo…?» y le explico paso a paso cómo hacerlo."],
+  ["bonito", "Tómese un respiro cuando lo necesite: el taller también agradece a quien descansa."],
+  ["dato", "Los números del menú le avisan lo que tiene pendiente."],
+  ["bonito", "Saludos de su robot favorito. Bueno, del único robot del taller."],
+  ["dato", "«Retraer todo» recoge las secciones del menú si le estorban."],
+];
+const globoTuerquita = Object.assign(document.createElement("div"), { id: "globo-tuerquita", className: "globo-tuerquita", hidden: true });
+globoTuerquita.setAttribute("role", "status");
+document.body.append(globoTuerquita);
+let finGlobo;
+function decirAlgo() {
+  if (botonAsistente.getAttribute("aria-expanded") === "true") return; // con el chat abierto no hace falta
+  const turno = (Number(leerGuardado("taller-globo", localStorage)) || 0) % MENSAJES_TUERQUITA.length;
+  guardar("taller-globo", String((turno + 1) % MENSAJES_TUERQUITA.length), localStorage);
+  const [tipo, texto] = MENSAJES_TUERQUITA[turno];
+  globoTuerquita.className = `globo-tuerquita globo-${tipo}`;
+  globoTuerquita.innerHTML = `${icono(tipo === "dato" ? "info" : "estrella")}<span>${esc(texto)}</span>`;
+  globoTuerquita.hidden = false;
+  clearTimeout(finGlobo);
+  finGlobo = setTimeout(callarGlobo, 6000);
+}
+function callarGlobo() {
+  clearTimeout(finGlobo);
+  globoTuerquita.hidden = true;
+}
+botonAsistente.addEventListener("pointerenter", decirAlgo);
+botonAsistente.addEventListener("focus", decirAlgo);
+botonAsistente.addEventListener("pointerleave", () => { clearTimeout(finGlobo); finGlobo = setTimeout(callarGlobo, 1200); });
+botonAsistente.addEventListener("blur", callarGlobo);
+botonAsistente.addEventListener("click", callarGlobo);
 
 const SALUDOS = [
   (n) => `¡Hola, ${n}! Soy Tuerquita. ¿En qué le ayudo hoy?`,

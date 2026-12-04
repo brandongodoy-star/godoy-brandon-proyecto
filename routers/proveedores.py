@@ -10,7 +10,6 @@ from modelos import (
     EstadoPedido,
     FacturaPedidoEntrada,
     MensajeRespuesta,
-    PagoPedidoEntrada,
     PedidoEntrada,
     PedidoRespuesta,
     ProveedorEntrada,
@@ -73,24 +72,25 @@ def ver_pedido(pedido_id: int):
 
 
 @router.post("/pedidos/{pedido_id}/en-camino", response_model=PedidoRespuesta)
-def pedido_en_camino(pedido_id: int, datos: EnCaminoEntrada):
+def pedido_en_camino(pedido_id: int, datos: EnCaminoEntrada, usuario: dict = Depends(solo_personal)):
     """El proveedor lo despachó: el camión que lo trae, el conductor y cuándo llega."""
     with obtener_conexion() as con:
-        return RepositorioPedido(con).en_camino(pedido_id, datos.model_dump())
+        return RepositorioPedido(con).en_camino(pedido_id, datos.model_dump(), usuario["username"])
 
 
 @router.post("/pedidos/{pedido_id}/factura", response_model=PedidoRespuesta)
-def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada):
-    """La tanda (lote) y el costo de cada producto, como vienen en la factura del proveedor. Una sola vez."""
+def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada, usuario: dict = Depends(solo_personal)):
+    """La tanda (lote) y el costo de cada producto, como vienen en la factura del proveedor. Una sola vez.
+    Con la factura completa, el pedido se paga con el dinero de la empresa."""
     with obtener_conexion() as con:
-        return RepositorioPedido(con).registrar_factura(pedido_id, datos.model_dump())
+        return RepositorioPedido(con).registrar_factura(pedido_id, datos.model_dump(), usuario["username"])
 
 
 @router.post("/pedidos/{pedido_id}/pago", response_model=PedidoRespuesta)
-def pagar_pedido(pedido_id: int, datos: PagoPedidoEntrada, usuario: dict = Depends(solo_personal)):
-    """Se le paga al proveedor el total de su factura; queda el comprobante para la firma de quien pidió."""
+def pagar_pedido(pedido_id: int, usuario: dict = Depends(solo_personal)):
+    """Se le paga al proveedor con el dinero de la empresa; queda el comprobante para la firma de quien pidió."""
     with obtener_conexion() as con:
-        return RepositorioPedido(con).pagar(pedido_id, datos.metodo, usuario["username"])
+        return RepositorioPedido(con).pagar(pedido_id, usuario["username"])
 
 
 @router.get("/pedidos/{pedido_id}/comprobante-pago", response_class=Response)

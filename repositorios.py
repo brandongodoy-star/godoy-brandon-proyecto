@@ -10,6 +10,7 @@ from pdf import (
     cierre_pdf,
     cobros_pdf,
     comprobante_pdf,
+    PAGO_EMPRESA,
     dano_pdf,
     factura_pdf,
     pago_pedido_pdf,
@@ -1671,9 +1672,6 @@ class RepositorioPedido(RepositorioBase):
             else:
                 producto = {**producto, "codigo": None, "tanda": None, "costo_unitario": None}
             productos.append(producto)
-        completo = all(p["tanda"] and p["costo_unitario"] for p in productos)
-        if datos.get("metodo_pago") and not completo:
-            raise HTTPException(status_code=400, detail="Un pedido con productos nuevos se paga cuando llegue la factura del proveedor")
         pedido = self.crear({"proveedor_id": proveedor["id"], "notas": datos.get("notas"), "creado_por": usuario})
         for producto in productos:
             cursor = self.con.execute(
@@ -1687,14 +1685,10 @@ class RepositorioPedido(RepositorioBase):
             if producto["codigo"] is None:
                 self.con.execute("UPDATE detalle_pedido SET codigo = printf('NVO-%05d', id) WHERE id = ?", (cursor.lastrowid,))
         self._cerrar_factura_si_completa(pedido["id"])
-        if datos.get("metodo_pago"):
-            # Se paga al encargarlo: queda el comprobante y el PDF del pedido ya dice «pagado»
-            self.pagar(pedido["id"], datos["metodo_pago"], usuario)
-        else:
-            self.guardar_pdf(pedido["id"])
+        self._pagar_si_tiene_total(pedido["id"], usuario)
         return self.obtener_completo(pedido["id"])
 
-    def en_camino(self, pedido_id: int, datos: dict) -> dict:
+    def en_camino(self, pedido_id: int, datos: dict, usuario: str) -> dict:
         """El proveedor lo despachó: se anota el camión (se puede corregir mientras viene en camino) y,
         si ya vino, su factura. El número de factura ya no cambia cuando la factura está registrada."""
         pedido = self.obtener_por_id(pedido_id)
@@ -1715,7 +1709,7 @@ class RepositorioPedido(RepositorioBase):
              datos.get("empresa_transporte"), fecha_estimada, datos.get("factura_proveedor"), pedido_id),
         )
         if datos.get("productos"):
-            return self.registrar_factura(pedido_id, {"factura_proveedor": datos.get("factura_proveedor"), "productos": datos["productos"]})
+            return self.registrar_factura(pedido_id, {"factura_proveedor": datos.get("factura_proveedor"), "productos": datos["productos"]}, usuario)
         self.guardar_pdf(pedido_id)
         return self.obtener_completo(pedido_id)
 
@@ -1730,7 +1724,15 @@ class RepositorioPedido(RepositorioBase):
             (pedido_id,),
         )
 
-    def registrar_factura(self, pedido_id: int, datos: dict) -> dict:
+    def _pagar_si_tiene_total(self, pedido_id: int, usuario: str) -> None:
+        """Las compras se pagan directo con el dinero de la empresa en cuanto se conoce el total."""
+        pedido = self.obtener_por_id(pedido_id)
+        if pedido["factura_en"] and not pedido["fecha_pago"]:
+            self.pagar(pedido_id, usuario)
+        else:
+            self.guardar_pdf(pedido_id)
+
+    def registrar_factura(self, pedido_id: int, datos: dict, usuario: str) -> dict:
         """La factura del proveedor trae la tanda y el costo de los productos nuevos (los demás ya los tienen). Una sola vez."""
         pedido = self.obtener_completo(pedido_id)
         if pedido["factura_en"]:
@@ -1751,19 +1753,19 @@ class RepositorioPedido(RepositorioBase):
             """,
             (datos.get("factura_proveedor"), pedido_id),
         )
-        self.guardar_pdf(pedido_id)
+        self._pagar_si_tiene_total(pedido_id, usuario)
         return self.obtener_completo(pedido_id)
 
-    def pagar(self, pedido_id: int, metodo: str, usuario: str) -> dict:
-        """Se le paga al proveedor lo de su factura y queda el comprobante para firmar."""
+    def pagar(self, pedido_id: int, usuario: str) -> dict:
+        """Se le paga al proveedor con el dinero de la empresa y queda el comprobante para firmar."""
         pedido = self.obtener_por_id(pedido_id)
         if not pedido["factura_en"]:
             raise HTTPException(status_code=400, detail="Antes de pagar registre la factura del proveedor: la tanda y el costo de cada producto")
         if pedido["fecha_pago"]:
             raise HTTPException(status_code=400, detail="Este pedido ya está pagado")
         self.con.execute(
-            "UPDATE pedidos SET pagado_por = ?, fecha_pago = datetime('now', 'localtime'), metodo_pago = ? WHERE id = ?",
-            (usuario, metodo, pedido_id),
+            "UPDATE pedidos SET pagado_por = ?, fecha_pago = datetime('now', 'localtime'), metodo_pago = NULL WHERE id = ?",
+            (usuario, pedido_id),
         )
         completo = self.obtener_completo(pedido_id)
         self.con.execute(
@@ -1790,7 +1792,7 @@ class RepositorioPedido(RepositorioBase):
         filas = [
             [p["fecha"], p["codigo"], p["proveedor"], p["factura_proveedor"], d["producto"], d["codigo"], d["tanda"],
              d["cantidad"], d["costo_unitario"], d["total"], ESTADOS_PEDIDO[p["estado"]],
-             p["fecha_pago"] or "Pendiente", METODOS_PAGO.get(p["metodo_pago"], ""), p["creado_por_nombre"]]
+             p["fecha_pago"] or "Pendiente", PAGO_EMPRESA if p["fecha_pago"] else "", p["creado_por_nombre"]]
             for p in pedidos for d in p["productos"]
         ]
         total = round(sum(p["total"] for p in pedidos), 2)
@@ -1800,7 +1802,7 @@ class RepositorioPedido(RepositorioBase):
         return hoja_xlsx(
             f"Compras {mes}",
             ["Fecha", "Pedido", "Proveedor", "Factura", "Producto", "Código", "Tanda", "Cantidad", "Costo unitario (L)",
-             "Total (L)", "Estado", "Pagado el", "Forma de pago", "Pidió"],
+             "Total (L)", "Estado", "Pagado el", "Pagado con", "Pidió"],
             filas, pie=pie,
         )
 
@@ -1866,8 +1868,11 @@ class RepositorioPedido(RepositorioBase):
         return self.obtener_completo(pedido_id)
 
     def cancelar(self, pedido_id: int) -> None:
-        if self.obtener_por_id(pedido_id)["estado"] != "pedido":
+        pedido = self.obtener_por_id(pedido_id)
+        if pedido["estado"] != "pedido":
             raise HTTPException(status_code=400, detail="Solo se cancela un pedido que todavía no sale del proveedor")
+        if pedido["fecha_pago"]:
+            raise HTTPException(status_code=400, detail="Un pedido ya pagado no se cancela")
         self.con.execute("DELETE FROM pedidos WHERE id = ?", (pedido_id,))
 
     def guardar_pdf(self, pedido_id: int) -> None:
@@ -1929,7 +1934,6 @@ class RepositorioPedido(RepositorioBase):
 
 FACTURA_CERRADA = "La factura del proveedor ya está registrada: la tanda y el costo no se pueden cambiar"
 ESTADOS_PEDIDO = {"pedido": "Pedido", "en_camino": "En camino", "recibido": "Recibido"}
-METODOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}
 NOMBRE_ESTADO = {"recibido": "Recibido", "en reparacion": "En reparación", "listo": "Listo", "entregado": "Entregado"}
 NOMBRE_TRANSMISION = {"mecanica": "Mecánico (de cambios)", "automatica": "Automático", "electrica": "Eléctrico", "hibrida": "Híbrido"}
 

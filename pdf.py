@@ -339,7 +339,7 @@ def pedido_pdf(p: dict) -> bytes:
         ("Pedido por", p.get("creado_por_nombre") or p.get("creado_por") or "—"),
         ("Recibido por", p.get("recibido_por") or "—"),
         ("Fecha de recibido", p.get("fecha_recibido") or "—"),
-        ("Pago", f"{p['fecha_pago']} · {METODOS_PAGO.get(p.get('metodo_pago'), '—')} · {p.get('pagado_por_nombre') or p.get('pagado_por')}"
+        ("Pago", f"{p['fecha_pago']} · {PAGO_EMPRESA} · {p.get('pagado_por_nombre') or p.get('pagado_por')}"
          if p.get("fecha_pago") else "Pendiente"),
     ]
     if p.get("notas"):
@@ -348,7 +348,8 @@ def pedido_pdf(p: dict) -> bytes:
     return doc.bytes()
 
 
-METODOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}
+# Las compras a proveedores se pagan directo con el dinero de la empresa
+PAGO_EMPRESA = "Dinero de la empresa"
 NOMBRE_ROL = {"administrador": "Administración", "recepcion": "Recepción"}
 
 
@@ -383,7 +384,7 @@ def pago_pedido_pdf(p: dict) -> bytes:
         ("Proveedor", p["proveedor"]),
         ("Pedido", p["codigo"]),
         ("Factura del proveedor", p.get("factura_proveedor") or "—"),
-        ("Forma de pago", METODOS_PAGO.get(p.get("metodo_pago"), "—")),
+        ("Pagado con", PAGO_EMPRESA),
         ("Registró el pago", p.get("pagado_por_nombre") or p.get("pagado_por") or "—"),
     ])
     doc.espacio(40)

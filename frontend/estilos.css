@@ -2001,3 +2001,29 @@ body::before {
 .cuerpo-plegable { display: grid; gap: 8px; padding: 14px 16px 16px; }
 .cuerpo-plegable > .acciones-tarjeta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (max-width: 560px) { .fecha-plegable { margin-left: 0; width: 100%; order: 9; } .titulo-plegable { max-width: 100%; } }
+
+/* Compras: se pagan con el dinero de la empresa */
+.pago-empresa { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed var(--borde); border-radius: var(--radio); color: var(--texto-suave); font-size: 14px; }
+.pago-empresa .icono { width: 18px; height: 18px; color: var(--seccion); }
+.pago-empresa strong { color: var(--texto); }
+.pago-empresa[hidden] { display: none; }
+
+/* Globo de Tuerquita: aparece al pasarle el cursor, con un mensaje bonito o un dato útil */
+.globo-tuerquita {
+  position: fixed; right: 26px; bottom: 98px; z-index: 41; display: flex; align-items: flex-start; gap: 10px;
+  max-width: min(280px, calc(100vw - 40px)); padding: 12px 14px; border-radius: 16px 16px 4px 16px;
+  background: var(--superficie); color: var(--texto); font-size: 14px; line-height: 1.45;
+  border: 1.5px solid #22d3ee; box-shadow: 0 0 0 3px color-mix(in srgb, #22d3ee 14%, transparent), var(--sombra-alta);
+  animation: entrar-globo 0.32s var(--curva); pointer-events: none;
+}
+.globo-tuerquita.globo-bonito { border-color: #f472b6; box-shadow: 0 0 0 3px color-mix(in srgb, #f472b6 14%, transparent), var(--sombra-alta); }
+.globo-tuerquita::after {
+  content: ""; position: absolute; right: 22px; bottom: -8px; width: 14px; height: 14px; background: inherit;
+  border-right: inherit; border-bottom: inherit; transform: rotate(45deg); border-bottom-right-radius: 3px;
+}
+.globo-tuerquita .icono { flex: none; width: 18px; height: 18px; margin-top: 1px; color: #22d3ee; }
+.globo-tuerquita.globo-bonito .icono { color: #f472b6; }
+.globo-tuerquita[hidden] { display: none; }
+@keyframes entrar-globo { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .globo-tuerquita { animation: none; } }
+@media (max-width: 560px) { .globo-tuerquita { right: 14px; bottom: 84px; } }

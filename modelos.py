@@ -832,8 +832,6 @@ class PedidoEntrada(Entrada):
     proveedor_id: int = Field(gt=0)
     notas: str | None = Field(default=None, max_length=300)
     productos: list[ProductoPedidoEntrada] = Field(min_length=1, max_length=30)
-    # Con la forma de pago, el pedido se paga al encargarlo (si todos sus productos ya tienen tanda y costo)
-    metodo_pago: MetodoPago | None = None
 
 
 class FacturaProductoEntrada(Entrada):
@@ -849,10 +847,6 @@ class FacturaPedidoEntrada(Entrada):
 
     factura_proveedor: str | None = Field(default=None, max_length=40)
     productos: list[FacturaProductoEntrada] = Field(min_length=1, max_length=30)
-
-
-class PagoPedidoEntrada(Entrada):
-    metodo: MetodoPago
 
 
 class EnCaminoEntrada(Entrada):
