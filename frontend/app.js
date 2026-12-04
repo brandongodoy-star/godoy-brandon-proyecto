@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=96#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=97#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -1595,6 +1595,12 @@ function porAnioYMes(clave, lista, { fechaDe = (x) => x.fecha, contenido, nombre
   }).join("")}</div>`;
 }
 const periodosAbiertos = new Map();
+/** Un registro en una línea corta que se abre al tocarla; recuerda si quedó abierto. */
+function plegable(clave, clase, cabeza, cuerpo) {
+  return `<details class="panel plegable ${clase}" data-periodo="${esc(clave)}" ${periodosAbiertos.get(clave) ? "open" : ""}>
+    <summary class="cabeza-plegable">${icono("flecha")}${cabeza}</summary>
+    <div class="cuerpo-plegable">${cuerpo}</div></details>`;
+}
 document.addEventListener("click", (evento) => {
   const titulo = evento.target.closest("summary");
   const periodo = titulo?.parentElement;
@@ -3833,16 +3839,14 @@ function tarjetaTarea(t, acciones = "", { verAuxiliar = true } = {}) {
     t.aceptada_en ? `aceptada ${fechaHora(t.aceptada_en)}` : "",
     t.realizada_en ? `realizada ${fechaHora(t.realizada_en)}` : "",
   ].filter(Boolean).join(" · ");
-  return `
-    <article class="panel tarjeta-tarea estado-${t.estado}">
-      <div class="arriba">${insigniaTipoTarea(t.tipo)}${insigniaEstadoTarea(t.estado)}</div>
-      <strong class="titulo-tarea">${esc(t.titulo)}</strong>
+  return plegable(`tarea|${t.id}`, `tarjeta-tarea estado-${t.estado}`,
+    `${insigniaTipoTarea(t.tipo)}<span class="titulo-plegable">${esc(t.titulo)}</span>${insigniaEstadoTarea(t.estado)}
+     <span class="texto-tenue fecha-plegable">${fechaHora(t.realizada_en ?? t.aceptada_en ?? t.fecha)}</span>`, `
       ${t.detalle ? `<p>${esc(t.detalle)}</p>` : ""}
       <ul class="datos-tarea">${datos}</ul>
       ${t.nota ? `<p class="nota-tarea">${icono("check")}<span>«${esc(t.nota)}»</span></p>` : ""}
       <span class="texto-tenue tiempos-tarea">${tiempos}</span>
-      ${acciones ? `<div class="acciones-tarjeta">${acciones}</div>` : ""}
-    </article>`;
+      ${acciones ? `<div class="acciones-tarjeta">${acciones}</div>` : ""}`);
 }
 
 /** Muestra u oculta los campos de un formulario según la opción elegida en unos radios. */
@@ -3976,8 +3980,10 @@ function pintarTraslados() {
         ${ESTADOS_FILTRO_TRASLADO.map(([clave, texto]) => `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-estado-traslado="${clave}">${texto}
           <span class="cuenta-pestana">${clave === "todos" ? delGrupo.length : delGrupo.filter((t) => t.estado === clave).length}</span></button>`).join("")}
       </div></div>
-      ${porHacer.length ? `<div class="rejilla-tareas">${porHacer.map((t) => tarjetaTarea(t,
-          t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>` : ""}
+      ${porHacer.length ? porAnioYMes(`traslados-curso-${grupo}`, porHacer, {
+        nombres: ["traslado", "traslados"], pendiente: (t) => t.estado === "pendiente",
+        contenido: (items) => `<div class="rejilla-tareas">${items.map((t) => tarjetaTarea(t,
+          t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>` }) : ""}
       ${hechas.length ? tareasHechas(`traslados-${grupo}`, hechas) : ""}
       ${lista.length ? "" : `<div class="vacio">${icono(GRUPOS_TRASLADO[grupo].icono)}<strong>Nada por aquí</strong></div>`}`;
   }
@@ -4034,6 +4040,14 @@ function lineaPedido(p) {
   </ol>`;
 }
 
+/** Línea corta de un pedido: código, proveedor, estado, fecha y total (o cuántos productos). */
+const cabezaPedido = (p, conTotal) => `<strong class="mono">${esc(p.codigo)}</strong>
+  <span class="titulo-plegable">${esc(p.proveedor)}</span>${insigniaPedido(p.estado)}
+  ${conTotal && p.factura_en && !p.pagado ? `<span class="insignia insignia-peligro">Por pagar</span>` : ""}${conTotal && p.pagado ? `<span class="insignia insignia-ok">${icono("check")}Pagado</span>` : ""}
+  <span class="texto-tenue fecha-plegable">${fechaHora(p.fecha)}</span>
+  ${conTotal ? `<strong class="monto-plegable">${dinero(p.total)}${p.factura_en ? "" : " + factura"}</strong>`
+    : `<span class="texto-tenue">${plural(p.productos.length, "producto", "productos")}</span>`}`;
+
 function tarjetaPedido(p) {
   const acciones = [];
   if (!p.factura_en) acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-factura-pedido="${p.id}">${icono("documento")} Factura del proveedor</button>`);
@@ -4056,10 +4070,7 @@ function tarjetaPedido(p) {
     acciones.push(botonPdf(`/pedidos/${p.id}/comprobante-pago`, "Pago"));
     acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-imprimir="/pedidos/${p.id}/comprobante-pago">${icono("imprimir")} Imprimir comprobante</button>`);
   }
-  return `
-    <article class="panel tarjeta-pedido estado-${p.estado}">
-      <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
-      <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
+  return plegable(`pedido|${p.id}`, `tarjeta-pedido estado-${p.estado}`, cabezaPedido(p, true), `
       ${lineaPedido(p)}
       ${tablaFactura(p)}
       ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}
@@ -4070,8 +4081,7 @@ function tarjetaPedido(p) {
           <button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="dano" data-dano="${n.id}">${icono("correo")} Enviar reporte</button></li>`).join("")}</ul>` : ""}
       ${p.pagado ? `<div class="pago-pedido">${icono("check")}<span><strong>Pagado</strong> · ${esc(METODOS_PAGO[p.metodo_pago] ?? "")} · ${fechaHora(p.fecha_pago)}</span></div>` : ""}
       ${p.notas ? `<span class="texto-tenue">${esc(p.notas)}</span>` : ""}
-      <div class="acciones-tarjeta">${acciones.join("")}</div>
-    </article>`;
+      <div class="acciones-tarjeta">${acciones.join("")}</div>`);
 }
 
 /**
@@ -4388,7 +4398,10 @@ function pintarProveedores() {
   const historial = pedidos.filter((p) => !termino || `${p.codigo} ${p.proveedor} ${p.factura_proveedor ?? ""} ${p.camion_placa ?? ""} ${p.conductor ?? ""} ${p.productos.map((d) => `${d.producto} ${d.codigo} ${d.tanda ?? ""}`).join(" ")}`.toLowerCase().includes(termino));
   let contenido;
   if (pestana === "curso") {
-    contenido = enCurso.length ? `<div class="rejilla-tareas">${enCurso.map(tarjetaPedido).join("")}</div>`
+    contenido = enCurso.length ? porAnioYMes("pedidos-curso", enCurso, {
+        nombres: ["pedido", "pedidos"], pendiente: (p) => Boolean(p.factura_en) && !p.pagado,
+        total: (items) => dinero(items.reduce((suma, p) => suma + (p.total || 0), 0)),
+        contenido: (items) => `<div class="rejilla-tareas">${items.map(tarjetaPedido).join("")}</div>` })
       : `<div class="vacio">${icono("camion")}<strong>No hay pedidos en curso</strong></div>`;
   } else if (pestana === "historial") {
     contenido = `
@@ -4599,10 +4612,11 @@ function pintarBandejaAuxiliar() {
     ], "Bandeja")}
     <section class="panel">
       <div class="panel-encabezado"><h2>Trabajos por recibir <span class="conteo">${nuevas.length}</span></h2></div>
-      ${nuevas.length ? `<div class="rejilla-tareas rejilla-tareas-panel">${nuevas.map((t) => tarjetaTarea(t,
+      ${nuevas.length ? porAnioYMes("bandeja-auxiliar", nuevas, { nombres: ["trabajo", "trabajos"],
+        contenido: (items) => `<div class="rejilla-tareas">${items.map((t) => tarjetaTarea(t,
           `<span class="texto-tenue para-quien">${t.asignado_a ? "Asignada a usted" : "Para cualquier auxiliar"}</span>
            <button type="button" class="boton boton-primario boton-chico" data-aceptar-tarea="${t.id}">${icono("check")} Aceptar</button>`,
-          { verAuxiliar: false })).join("")}</div>`
+          { verAuxiliar: false })).join("")}</div>` })
         : `<div class="vacio">${icono("bandeja")}<strong>No hay trabajos nuevos</strong></div>`}
     </section>
     ${htmlMensajesDelAyudante()}`;
@@ -4627,9 +4641,10 @@ function pintarTrabajosAuxiliar() {
     ], "Trabajos")}
     <section class="panel">
       <div class="panel-encabezado"><h2>En curso <span class="conteo">${enCurso.length}</span></h2></div>
-      ${enCurso.length ? `<div class="rejilla-tareas rejilla-tareas-panel">${enCurso.map((t) => tarjetaTarea(t,
+      ${enCurso.length ? porAnioYMes("trabajos-curso", enCurso, { fechaDe: (t) => t.aceptada_en ?? t.fecha, nombres: ["trabajo", "trabajos"],
+        contenido: (items) => `<div class="rejilla-tareas">${items.map((t) => tarjetaTarea(t,
           `<button type="button" class="boton boton-primario boton-chico" data-realizar-tarea="${t.id}">${icono("check")} Marcar realizado</button>`,
-          { verAuxiliar: false })).join("")}</div>`
+          { verAuxiliar: false })).join("")}</div>` })
         : `<div class="vacio">${icono("camion")}<strong>Sin trabajos en curso</strong></div>`}
     </section>
     <section class="panel">
@@ -4872,15 +4887,11 @@ function pintarPedidosAuxiliar() {
   const { pedidos } = estado.datos;
   const enCamino = pedidos.filter((p) => p.estado === "en_camino");
   const recibidos = pedidos.filter((p) => p.estado === "recibido");
-  const tarjeta = (p, accion) => `
-    <article class="panel tarjeta-pedido estado-${p.estado}">
-      <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
-      <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
+  const tarjeta = (p, accion) => plegable(`pedido|${p.id}`, `tarjeta-pedido estado-${p.estado}`, cabezaPedido(p, false), `
       ${lineaPedido(p)}
       <ul class="productos-pedido">${p.productos.map((d) => `<li><strong>${esc(d.producto)} × ${d.cantidad}</strong><span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span></li>`).join("")}</ul>
       ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}<span>${esc(p.conductor ?? "")}</span></div></div>` : ""}
-      <div class="acciones-tarjeta">${accion}${botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante")}</div>
-    </article>`;
+      <div class="acciones-tarjeta">${accion}${botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante")}</div>`);
   $("#vista").innerHTML = `
     ${estaciones([
       { tono: "recibido", icono: "camion", texto: "En camino", n: enCamino.length },
@@ -4888,8 +4899,9 @@ function pintarPedidosAuxiliar() {
     ], "Pedidos")}
     <section class="panel">
       <div class="panel-encabezado"><h2>Viene en camino <span class="conteo">${enCamino.length}</span></h2></div>
-      ${enCamino.length ? `<div class="rejilla-tareas">${enCamino.map((p) => tarjeta(p,
-          `<button type="button" class="boton boton-primario boton-chico" data-confirmar-pedido="${p.id}">${icono("check")} Confirmar que llegó</button>`)).join("")}</div>`
+      ${enCamino.length ? porAnioYMes("pedidos-camino", enCamino, { nombres: ["pedido", "pedidos"],
+        contenido: (items) => `<div class="rejilla-tareas">${items.map((p) => tarjeta(p,
+          `<button type="button" class="boton boton-primario boton-chico" data-confirmar-pedido="${p.id}">${icono("check")} Confirmar que llegó</button>`)).join("")}</div>` })
         : `<div class="vacio">${icono("camion")}<strong>No viene nada en camino</strong></div>`}
     </section>
     <section class="panel">
