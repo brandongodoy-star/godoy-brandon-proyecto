@@ -232,7 +232,7 @@ class RepositorioMecanico(RepositorioBase):
 
 class RepositorioRepuesto(RepositorioBase):
     tabla = "repuestos"
-    columnas = ("nombre", "precio", "existencia")
+    columnas = ("nombre", "precio", "existencia", "costo", "tanda")
     no_encontrado = "Repuesto no encontrado"
 
     def hay_existencia(self, repuesto_id: int, cantidad: int) -> bool:
@@ -1659,28 +1659,31 @@ class RepositorioPedido(RepositorioBase):
         proveedor = RepositorioProveedor(self.con).obtener_por_id(datos["proveedor_id"])
         if not proveedor["activo"]:
             raise HTTPException(status_code=400, detail="Ese proveedor no está activo")
-        # El código sale del almacén; uno nuevo recibe el suyo (NVO-00001…) y lo conserva al llegar
+        # El código, la tanda y el costo salen de los datos del proveedor en el almacén y ya no se cambian.
+        # Un producto nuevo recibe su código (NVO-00001…); su tanda y su costo llegan en la factura.
         productos = []
         for producto in datos["productos"]:
             if producto["repuesto_id"] is not None:
                 repuesto = RepositorioRepuesto(self.con).obtener_por_id(producto["repuesto_id"])
                 producto = {**producto, "producto": repuesto["nombre"], "precio_venta": None,
-                            "codigo": repuesto["codigo"] or f"REP-{repuesto['id']:04d}"}
+                            "codigo": repuesto["codigo"] or f"REP-{repuesto['id']:04d}",
+                            "tanda": repuesto["tanda"], "costo_unitario": repuesto["costo"]}
             else:
-                producto = {**producto, "codigo": None}
+                producto = {**producto, "codigo": None, "tanda": None, "costo_unitario": None}
             productos.append(producto)
         pedido = self.crear({"proveedor_id": proveedor["id"], "notas": datos.get("notas"), "creado_por": usuario})
         for producto in productos:
             cursor = self.con.execute(
                 """
-                INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, cantidad, precio_venta)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, tanda, cantidad, costo_unitario, precio_venta)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (pedido["id"], producto["repuesto_id"], producto["producto"], producto["codigo"] or "",
-                 producto["cantidad"], producto["precio_venta"]),
+                (pedido["id"], producto["repuesto_id"], producto["producto"], producto["codigo"] or "", producto["tanda"],
+                 producto["cantidad"], producto["costo_unitario"], producto["precio_venta"]),
             )
             if producto["codigo"] is None:
                 self.con.execute("UPDATE detalle_pedido SET codigo = printf('NVO-%05d', id) WHERE id = ?", (cursor.lastrowid,))
+        self._cerrar_factura_si_completa(pedido["id"])
         self.guardar_pdf(pedido["id"])
         return self.obtener_completo(pedido["id"])
 
@@ -1709,15 +1712,26 @@ class RepositorioPedido(RepositorioBase):
         self.guardar_pdf(pedido_id)
         return self.obtener_completo(pedido_id)
 
+    def _cerrar_factura_si_completa(self, pedido_id: int) -> None:
+        """Con la tanda y el costo de todos los productos, el pedido ya tiene su total y no cambia."""
+        self.con.execute(
+            """
+            UPDATE pedidos SET factura_en = datetime('now', 'localtime')
+            WHERE id = ? AND factura_en IS NULL AND NOT EXISTS (
+                SELECT 1 FROM detalle_pedido d WHERE d.pedido_id = pedidos.id AND (d.tanda IS NULL OR d.costo_unitario IS NULL))
+            """,
+            (pedido_id,),
+        )
+
     def registrar_factura(self, pedido_id: int, datos: dict) -> dict:
-        """La factura del proveedor: la tanda (lote) y el costo de cada producto. Se registra una sola vez."""
+        """La factura del proveedor trae la tanda y el costo de los productos nuevos (los demás ya los tienen). Una sola vez."""
         pedido = self.obtener_completo(pedido_id)
         if pedido["factura_en"]:
             raise HTTPException(status_code=400, detail=FACTURA_CERRADA)
-        del_pedido = {d["id"] for d in pedido["productos"]}
+        faltan = {d["id"] for d in pedido["productos"] if d["tanda"] is None or d["costo_unitario"] is None}
         en_factura = [p["detalle_id"] for p in datos["productos"]]
-        if sorted(en_factura) != sorted(del_pedido):
-            raise HTTPException(status_code=400, detail="La factura tiene que traer la tanda y el costo de cada producto del pedido, una vez cada uno")
+        if sorted(en_factura) != sorted(faltan):
+            raise HTTPException(status_code=400, detail="La factura tiene que traer la tanda y el costo de cada producto nuevo del pedido, una vez cada uno")
         for producto in datos["productos"]:
             self.con.execute(
                 "UPDATE detalle_pedido SET tanda = ?, costo_unitario = ? WHERE id = ? AND pedido_id = ?",
@@ -1793,14 +1807,16 @@ class RepositorioPedido(RepositorioBase):
                 "SELECT 1 FROM repuestos WHERE id = ?", (producto["repuesto_id"],)
             ).fetchone():
                 self.con.execute(
-                    "UPDATE repuestos SET existencia = existencia + ? WHERE id = ?",
-                    (producto["cantidad"], producto["repuesto_id"]),
+                    "UPDATE repuestos SET existencia = existencia + ?, costo = COALESCE(?, costo), tanda = COALESCE(?, tanda) WHERE id = ?",
+                    (producto["cantidad"], producto["costo_unitario"], producto["tanda"], producto["repuesto_id"]),
                 )
             else:
                 nuevo_repuesto = RepositorioRepuesto(self.con).crear({
                     "nombre": producto["producto"],
                     "precio": producto["precio_venta"] or producto["costo_unitario"] or 1,
                     "existencia": producto["cantidad"],
+                    "costo": producto["costo_unitario"],
+                    "tanda": producto["tanda"],
                 })
                 self.con.execute(
                     "UPDATE detalle_pedido SET repuesto_id = ? WHERE id = ?", (nuevo_repuesto["id"], producto["id"])

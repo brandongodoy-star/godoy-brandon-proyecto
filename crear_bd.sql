@@ -79,7 +79,9 @@ CREATE TABLE repuestos (
     nombre     TEXT NOT NULL,
     precio     REAL NOT NULL CHECK (precio > 0),
     existencia INTEGER NOT NULL DEFAULT 0 CHECK (existencia >= 0),
-    codigo     TEXT  -- código del producto (el del proveedor o uno del taller, REP-0001…)
+    codigo     TEXT,  -- código del producto (el del proveedor o uno del taller, REP-0001…)
+    costo      REAL CHECK (costo IS NULL OR costo > 0),  -- lo que cobra el proveedor por unidad
+    tanda      TEXT   -- tanda (lote) que maneja el proveedor
 );
 CREATE UNIQUE INDEX idx_repuestos_codigo ON repuestos(codigo);
 -- Los productos nuevos del almacén reciben su código solos
@@ -479,17 +481,17 @@ INSERT INTO mecanicos (nombre, especialidad, activo, telefono, correo, fecha_con
 ('Josué Martínez','Suspensión',          1, '9877-8807', 'josue.martinez@taller.hn','2021-09-13', 140, 2),
 ('Ramón Pineda',  'Motor y diagnóstico', 1, '9888-9908', 'ramon.pineda@taller.hn',  '2014-06-30', 270, 1);
 
-INSERT INTO repuestos (nombre, precio, existencia, codigo) VALUES
-('Filtro de aceite',      120.00, 40,  'FIL-ACE-001'),
-('Aceite de motor 1L',    180.00, 100, 'ACE-1L-20W'),
-('Pastillas de freno',    650.00, 20,  'PAS-DEL-77'),
-('Bujía',                  95.00, 60,  'BUJ-IRI-04'),
-('Batería 12V',          2200.00, 8,   'BAT-12V-60'),
-('Filtro de aire',        250.00, 30,  'FIL-AIR-09'),
-('Banda de distribución', 900.00, 12,  'BAN-DIS-21'),
-('Amortiguador',         1500.00, 10,  'AMO-TRA-15'),
-('Bomba de agua',        1200.00, 6,   'BOM-AGU-11'),
-('Faja serpentina',       450.00, 15,  'FAJ-SER-06');
+INSERT INTO repuestos (nombre, precio, existencia, codigo, costo, tanda) VALUES
+('Filtro de aceite',      120.00, 40,  'FIL-ACE-001', 75.00,   'L-2026-10A'),
+('Aceite de motor 1L',    180.00, 100, 'ACE-1L-20W',  110.00,  'L-2026-09C'),
+('Pastillas de freno',    650.00, 20,  'PAS-DEL-77',  420.00,  'T-4410'),
+('Bujía',                  95.00, 60,  'BUJ-IRI-04',  55.00,   'T-4304'),
+('Batería 12V',          2200.00, 8,   'BAT-12V-60',  1450.00, 'T-4305'),
+('Filtro de aire',        250.00, 30,  'FIL-AIR-09',  150.00,  'T-4306'),
+('Banda de distribución', 900.00, 12,  'BAN-DIS-21',  560.00,  'T-4307'),
+('Amortiguador',         1500.00, 10,  'AMO-TRA-15',  980.00,  'T-4398'),
+('Bomba de agua',        1200.00, 6,   'BOM-AGU-11',  760.00,  'T-4309'),
+('Faja serpentina',       450.00, 15,  'FAJ-SER-06',  270.00,  'T-4310');
 
 INSERT INTO ordenes_servicio (vehiculo_id, mecanico_id, fecha_ingreso, diagnostico, estado, mano_obra, calificacion) VALUES
 (1,  1, '2026-10-01', 'Cambio de aceite y filtros',   'entregado',     300.00,  'excelente'),
@@ -621,4 +623,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;

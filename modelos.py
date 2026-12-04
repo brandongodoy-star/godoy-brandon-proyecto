@@ -96,6 +96,9 @@ class RepuestoEntrada(Entrada):
     nombre: str = Field(min_length=2, max_length=100)
     precio: float = Field(gt=0)
     existencia: int = Field(default=0, ge=0)
+    # Datos del proveedor: el costo por unidad y la tanda (lote) que maneja; salen solos en los pedidos
+    costo: float | None = Field(default=None, gt=0)
+    tanda: str | None = Field(default=None, min_length=1, max_length=40)
 
 
 class RepuestoRespuesta(RepuestoEntrada):

@@ -321,7 +321,7 @@ def pedido_pdf(p: dict) -> bytes:
     doc.espacio(40)
     doc.texto(MARGEN, doc.y, "Productos", 12, negrita=True)
     if not p.get("factura_en"):
-        doc.texto(MARGEN + 80, doc.y, "La tanda y el costo llegan en la factura del proveedor", 9, color=GRIS)
+        doc.texto(MARGEN + 80, doc.y, "La tanda y el costo de los productos nuevos llegan en la factura del proveedor", 9, color=GRIS)
     doc.y -= 22
     _tabla_productos(doc, p)
 
@@ -362,7 +362,7 @@ def _tabla_productos(doc: _Documento, p: dict) -> None:
     doc.rectangulo(ANCHO - MARGEN - 230, doc.y - 12, 230, 30, (0.99, 0.94, 0.90))
     doc.texto(ANCHO - MARGEN - 220, doc.y, "TOTAL A PAGAR", 8.5, negrita=True, color=GRIS)
     total = sum(d["costo_unitario"] * d["cantidad"] for d in p["productos"] if d.get("costo_unitario"))
-    doc.texto(ANCHO - MARGEN - 120, doc.y - 2, _dinero(total) if p.get("factura_en") else "Pendiente", 13, negrita=True, color=NARANJA)
+    doc.texto(ANCHO - MARGEN - 120, doc.y - 2, _dinero(total) if p.get("factura_en") else f"{_dinero(total)} + factura" if total else "Pendiente", 13 if p.get("factura_en") else 11, negrita=True, color=NARANJA)
     doc.y -= 40
 
 

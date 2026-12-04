@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=94#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=96#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -639,7 +639,8 @@ const MODULOS = {
     },
     accionExtra: { icono: "enviar", etiqueta: "Enviar a un proyecto", hacer: (r) => enviarMaterial(r) },
     columnas: [
-      { titulo: "Repuesto", valor: (r) => `<strong>${esc(r.nombre)}</strong>` },
+      { titulo: "Repuesto", valor: (r) => `<div class="celda-doble"><strong>${esc(r.nombre)}</strong><span class="mono">${esc(r.codigo ?? "")}</span></div>` },
+      { titulo: "Proveedor", valor: (r) => r.costo ? `<div class="celda-doble"><strong>${dinero(r.costo)}</strong><span class="mono">tanda ${esc(r.tanda ?? "—")}</span></div>` : `<span class="texto-tenue">—</span>` },
       { titulo: "Precio", clase: "numero", valor: (r) => dinero(r.precio) },
       { titulo: "Existencia", valor: (r) => `<div class="nivel-existencia" style="--tono:var(--${tonoExistencia(r.existencia)});--nivel:${Math.min(1, r.existencia / (POCA_EXISTENCIA * 4))}"><strong>${r.existencia || "Agotado"}</strong><i></i></div>` },
       { titulo: "Valor en bodega", clase: "numero", valor: (r) => dinero(r.precio * r.existencia) },
@@ -650,6 +651,8 @@ const MODULOS = {
       { nombre: "nombre", etiqueta: "Nombre", requerido: true, minlength: 2, maxlength: 100, completo: true },
       { nombre: "precio", etiqueta: "Precio (L)", tipo: "number", requerido: true, min: 1, paso: 1 },
       { nombre: "existencia", etiqueta: "Existencia", tipo: "number", requerido: true, min: 0, paso: 1, porDefecto: 0 },
+      { nombre: "costo", etiqueta: "Costo del proveedor (L)", tipo: "number", min: 0.01, paso: "any" },
+      { nombre: "tanda", etiqueta: "Tanda (lote)", maxlength: 40 },
     ],
   },
   talleres: {
@@ -3538,16 +3541,16 @@ Object.assign(AYUDA_PERSONAL, {
   proveedores: {
     para: "Los proveedores (las productoras) y los pedidos de producto nuevo: qué se pidió, qué viene en camino y qué llegó.",
     pasos: [
-      "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad; el código sale solo. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
+      "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad. El código, la tanda, el costo y el total salen solos de los datos del proveedor y no se cambian. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
       "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
-      "Cuando el proveedor lo despache, use «Marcar en camino»: anote el camión y copie de su factura la tanda (lote) y el costo de cada producto. Se ve el total de cada producto y el total a pagar.",
-      "Si la factura llega aparte, use «Factura del proveedor».",
+      "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión. Si el pedido lleva productos nuevos, ahí se copian de su factura su tanda y su costo.",
+      "Si la factura de los productos nuevos llega aparte, use «Factura del proveedor».",
       "Con la factura registrada aparece «Pagar»: elija la forma de pago y queda el comprobante para imprimir y firmar.",
       "Cuando llegue, la administración presiona «Recibido»: el producto entra al almacén y puede «Avisar que llegó» al proveedor.",
       "Si algo llegó dañado, la administración usa «Reportar daño»: se descuenta del almacén y queda un reporte en PDF para enviarlo.",
     ],
     notas: [
-      "La tanda y el costo los pone el proveedor: una vez guardada la factura ya no se cambian.",
+      "La tanda y el costo de cada producto se guardan en el almacén y se actualizan con cada pedido recibido.",
       "El comprobante de pago lleva la firma de quien hizo el pedido, con el nombre de su cuenta.",
       "Cada pedido guarda su PDF con los productos, códigos, tandas, totales y el camión que lo trajo.",
       "En «Historial de pedidos» cada mes tiene su total y su reporte en Excel de todo lo comprado.",
@@ -4076,29 +4079,33 @@ function tarjetaPedido(p) {
  * Con «editable» la tanda y el costo se escriben (una sola vez, desde la factura del proveedor).
  */
 function tablaFactura(p, editable = false) {
-  const filas = p.productos.map((d) => `<tr data-detalle="${d.id}" data-cantidad="${d.cantidad}">
+  const filas = p.productos.map((d) => {
+    const escribe = editable && !(d.tanda && d.costo_unitario);
+    return `<tr data-detalle="${d.id}" data-cantidad="${d.cantidad}" data-costo="${d.costo_unitario ?? ""}" ${escribe ? "data-escribe" : ""}>
     <td><div class="celda-doble"><strong>${esc(d.producto)}</strong><span class="mono">${esc(d.codigo)}</span></div>
       ${!d.repuesto_id ? `<span class="insignia insignia-lujo">Nuevo</span>` : ""}${d.danados ? `<span class="insignia insignia-peligro">${d.danados} dañados</span>` : ""}</td>
     <td class="numero">${d.cantidad}</td>
-    <td>${editable ? `<input data-f="tanda" maxlength="40" aria-label="Tanda de ${esc(d.producto)}" />` : `<span class="mono">${esc(d.tanda ?? "—")}</span>`}</td>
-    <td class="numero">${editable ? `<input data-f="costo_unitario" type="number" min="0.01" step="any" aria-label="Costo unitario de ${esc(d.producto)}" />` : d.costo_unitario ? dinero(d.costo_unitario) : "—"}</td>
+    <td>${escribe ? `<input data-f="tanda" maxlength="40" aria-label="Tanda de ${esc(d.producto)}" />` : `<span class="mono">${esc(d.tanda ?? "—")}</span>`}</td>
+    <td class="numero">${escribe ? `<input data-f="costo_unitario" type="number" min="0.01" step="any" aria-label="Costo unitario de ${esc(d.producto)}" />` : d.costo_unitario ? dinero(d.costo_unitario) : "—"}</td>
     <td class="numero"><strong data-f="total">${d.costo_unitario ? dinero(d.total) : "—"}</strong></td>
-  </tr>`).join("");
+  </tr>`;
+  }).join("");
   return `<div class="factura-pedido ${editable ? "editable" : ""}"><table>
     <thead><tr><th>Producto</th><th class="numero">Cant.</th><th>Tanda</th><th class="numero">Costo unit.</th><th class="numero">Total</th></tr></thead>
     <tbody>${filas}</tbody></table>
-    <div class="total-pagar"><span>Total a pagar</span><strong data-f="gran-total">${p.factura_en || editable ? dinero(p.total) : "Pendiente"}</strong></div></div>`;
+    <div class="total-pagar"><span>Total a pagar</span><strong data-f="gran-total">${p.factura_en || editable ? dinero(p.total) : `${dinero(p.total)} + factura`}</strong></div></div>`;
 }
 
 /** Conecta la tabla editable: total de cada producto y total a pagar mientras se escribe; devuelve cómo leerla. */
 function conectarFactura(raiz) {
   const tabla = $(".factura-pedido.editable", raiz);
   if (!tabla) return () => null;
-  const filas = [...tabla.querySelectorAll("tr[data-detalle]")];
+  const todas = [...tabla.querySelectorAll("tr[data-detalle]")];
+  const filas = todas.filter((fila) => fila.hasAttribute("data-escribe"));
   const recalcular = () => {
     let total = 0;
-    for (const fila of filas) {
-      const costo = Number(fila.querySelector('[data-f="costo_unitario"]').value) || 0;
+    for (const fila of todas) {
+      const costo = fila.hasAttribute("data-escribe") ? Number(fila.querySelector('[data-f="costo_unitario"]').value) || 0 : Number(fila.dataset.costo) || 0;
       const subtotal = costo * Number(fila.dataset.cantidad);
       total += subtotal;
       fila.querySelector('[data-f="total"]').textContent = costo ? dinero(subtotal) : "—";
@@ -4121,13 +4128,15 @@ function conectarFactura(raiz) {
 }
 
 function filaProductoPedido() {
-  const opciones = estado.datos.repuestos.map((r) => `<option value="${r.id}" data-codigo="${esc(r.codigo ?? "")}">${esc(r.nombre)} · ${esc(r.codigo ?? "")} · hay ${r.existencia}</option>`).join("");
+  const opciones = estado.datos.repuestos.map((r) => `<option value="${r.id}" data-codigo="${esc(r.codigo ?? "")}" data-tanda="${esc(r.tanda ?? "")}" data-costo="${r.costo ?? ""}">${esc(r.nombre)} · hay ${r.existencia}</option>`).join("");
+  const dato = (clave, etiqueta) => `<div><span>${etiqueta}</span><strong class="mono" data-p="${clave}">—</strong></div>`;
   return `<div class="fila-producto">
     <div class="campo"><label>Producto</label><select data-c="repuesto_id" required><option value="">Seleccione…</option><option value="nuevo">Producto nuevo…</option>${opciones}</select></div>
-    <div class="campo"><label>Código</label><input class="codigo-auto mono" readonly tabindex="-1" placeholder="—" /></div>
     <div class="campo"><label>Cantidad</label><input data-c="cantidad" type="number" min="1" max="10000" step="1" value="1" required /></div>
     <div class="campo solo-nuevo"><label>Nombre del producto</label><input data-c="producto" minlength="2" maxlength="100" /></div>
     <div class="campo solo-nuevo"><label>Precio de venta (L)</label><input data-c="precio_venta" type="number" min="1" step="any" /></div>
+    <div class="datos-proveedor" title="Datos del proveedor: no se cambian">${icono("candado")}
+      ${dato("codigo", "Código")}${dato("tanda", "Tanda")}${dato("costo", "Costo unit.")}${dato("total", "Total")}</div>
     <button type="button" class="boton boton-icono peligro quitar-producto" aria-label="Quitar producto" title="Quitar producto">${icono("borrar")}</button>
   </div>`;
 }
@@ -4151,6 +4160,7 @@ function formularioPedido(proveedorId) {
         <h3 class="seccion-titulo">Productos</h3>
         <div id="productos-pedido">${filaProductoPedido()}</div>
         <button type="button" class="boton boton-secundario boton-chico" id="agregar-producto">${icono("mas")} Agregar producto</button>
+        <div class="total-pagar total-pedido-nuevo"><span>Total a pagar</span><div><small id="pedido-por-confirmar"></small><strong id="pedido-total">${dinero(0)}</strong></div></div>
         <p class="mensaje-error" id="error-pedido" aria-live="polite"></p>
       </div>
       <div class="dialogo-pie">
@@ -4159,11 +4169,34 @@ function formularioPedido(proveedorId) {
       </div>
     </form>`, (raiz) => {
     const lista = $("#productos-pedido", raiz);
+    // Los datos del proveedor salen solos del almacén: código, tanda, costo y el total de cada producto
+    const recalcular = () => {
+      let total = 0;
+      let sinCosto = 0;
+      for (const fila of lista.children) {
+        const select = fila.querySelector('[data-c="repuesto_id"]');
+        const opcion = select.value && select.value !== "nuevo" ? select.selectedOptions[0].dataset : null;
+        const cantidad = Number(fila.querySelector('[data-c="cantidad"]').value) || 0;
+        const costo = Number(opcion?.costo) || 0;
+        total += costo * cantidad;
+        if (select.value && !(costo && opcion?.tanda)) sinCosto += 1;
+        const pon = (clave, texto) => { fila.querySelector(`[data-p="${clave}"]`).textContent = texto; };
+        const espera = select.value === "nuevo" ? "En la factura" : "—";
+        pon("codigo", select.value === "nuevo" ? "Se asigna solo" : opcion?.codigo || "—");
+        pon("tanda", opcion?.tanda || espera);
+        pon("costo", costo ? dinero(costo) : espera);
+        pon("total", costo ? dinero(costo * cantidad) : "—");
+        fila.querySelector(".datos-proveedor").classList.toggle("lleno", Boolean(costo));
+      }
+      $("#pedido-total", raiz).textContent = dinero(total);
+      $("#pedido-por-confirmar", raiz).textContent = sinCosto ? `+ ${plural(sinCosto, "producto", "productos")} con la factura` : "";
+    };
+    lista.addEventListener("input", recalcular);
+    lista.addEventListener("change", recalcular);
     const conectar = (fila) => {
       const select = fila.querySelector('[data-c="repuesto_id"]');
       const sincronizar = () => {
         const nuevo = select.value === "nuevo";
-        fila.querySelector(".codigo-auto").value = nuevo ? "Se asigna solo" : select.selectedOptions[0]?.dataset.codigo ?? "";
         fila.querySelectorAll(".solo-nuevo").forEach((caja) => {
           caja.hidden = !nuevo;
           const control = caja.querySelector("input");
@@ -4174,7 +4207,7 @@ function formularioPedido(proveedorId) {
       select.addEventListener("change", sincronizar);
       sincronizar();
       fila.querySelector(".quitar-producto").addEventListener("click", () => {
-        if (lista.children.length > 1) fila.remove();
+        if (lista.children.length > 1) { fila.remove(); recalcular(); }
         else aviso("El pedido necesita al menos un producto", "error");
       });
     };
@@ -4182,6 +4215,7 @@ function formularioPedido(proveedorId) {
     $("#agregar-producto", raiz).addEventListener("click", () => {
       lista.insertAdjacentHTML("beforeend", filaProductoPedido());
       conectar(lista.lastElementChild);
+      recalcular();
     });
     const formulario = $("#formulario-pedido", raiz);
     formulario.addEventListener("submit", async (evento) => {
@@ -4260,7 +4294,7 @@ function dialogoFactura(p, conCamion) {
       boton.disabled = true;
       try {
         datos.productos = leerFactura();
-        if (!conCamion && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto");
+        if (!conCamion && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto nuevo");
         await api(`/pedidos/${p.id}/${conCamion ? "en-camino" : "factura"}`, { metodo: "POST", datos });
         dialogo.close();
         aviso(conCamion ? `${p.codigo} va en camino al taller` : `Factura de ${p.codigo} guardada: ya se puede pagar`);
