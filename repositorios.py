@@ -1671,6 +1671,9 @@ class RepositorioPedido(RepositorioBase):
             else:
                 producto = {**producto, "codigo": None, "tanda": None, "costo_unitario": None}
             productos.append(producto)
+        completo = all(p["tanda"] and p["costo_unitario"] for p in productos)
+        if datos.get("metodo_pago") and not completo:
+            raise HTTPException(status_code=400, detail="Un pedido con productos nuevos se paga cuando llegue la factura del proveedor")
         pedido = self.crear({"proveedor_id": proveedor["id"], "notas": datos.get("notas"), "creado_por": usuario})
         for producto in productos:
             cursor = self.con.execute(
@@ -1684,7 +1687,11 @@ class RepositorioPedido(RepositorioBase):
             if producto["codigo"] is None:
                 self.con.execute("UPDATE detalle_pedido SET codigo = printf('NVO-%05d', id) WHERE id = ?", (cursor.lastrowid,))
         self._cerrar_factura_si_completa(pedido["id"])
-        self.guardar_pdf(pedido["id"])
+        if datos.get("metodo_pago"):
+            # Se paga al encargarlo: queda el comprobante y el PDF del pedido ya dice «pagado»
+            self.pagar(pedido["id"], datos["metodo_pago"], usuario)
+        else:
+            self.guardar_pdf(pedido["id"])
         return self.obtener_completo(pedido["id"])
 
     def en_camino(self, pedido_id: int, datos: dict) -> dict:

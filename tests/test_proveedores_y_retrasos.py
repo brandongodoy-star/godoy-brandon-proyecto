@@ -264,6 +264,22 @@ def test_pedido_del_almacen_sale_completo(cliente, recepcion, admin):
     assert pedido["factura_en"] is None and pedido["productos"][0]["tanda"] is None
 
 
+def test_pedido_se_paga_al_encargarlo(cliente, recepcion):
+    # Con la forma de pago, el pedido queda pagado al hacerlo y con su comprobante
+    pedido = crear(cliente, recepcion, "/pedidos", {"proveedor_id": 1, "metodo_pago": "tarjeta",
+                                                    "productos": [{"repuesto_id": 1, "cantidad": 2}]})
+    assert pedido["pagado"] and pedido["metodo_pago"] == "tarjeta" and pedido["total"] == 150
+    comprobante = cliente.get(f"/pedidos/{pedido['id']}/comprobante-pago", headers=recepcion)
+    assert comprobante.status_code == 200 and comprobante.content.startswith(b"%PDF")
+    assert cliente.post(f"/pedidos/{pedido['id']}/pago", json={"metodo": "efectivo"}, headers=recepcion).status_code == 400
+    # Con productos nuevos el pago espera la factura, y no se crea nada
+    antes = len(cliente.get("/pedidos", headers=recepcion).json())
+    respuesta = cliente.post("/pedidos", headers=recepcion, json={"proveedor_id": 1, "metodo_pago": "efectivo", "productos": [
+        {"repuesto_id": 1, "cantidad": 1}, {"producto": "Refrigerante", "cantidad": 2, "precio_venta": 300}]})
+    assert respuesta.status_code == 400 and "factura" in respuesta.json()["detail"]
+    assert len(cliente.get("/pedidos", headers=recepcion).json()) == antes
+
+
 def test_cada_producto_del_almacen_tiene_su_codigo(cliente, admin):
     repuestos = cliente.get("/repuestos", headers=admin).json()
     codigos = [r["codigo"] for r in repuestos]

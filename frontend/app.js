@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=97#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=98#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -3548,10 +3548,11 @@ Object.assign(AYUDA_PERSONAL, {
     para: "Los proveedores (las productoras) y los pedidos de producto nuevo: qué se pidió, qué viene en camino y qué llegó.",
     pasos: [
       "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad. El código, la tanda, el costo y el total salen solos de los datos del proveedor y no se cambian. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
+      "El pedido se paga al encargarlo: elija la forma de pago y presione «Pagar y hacer pedido». Después le pregunta si quiere imprimir el comprobante (sí o no); siempre queda guardado en el pedido.",
       "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
       "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión. Si el pedido lleva productos nuevos, ahí se copian de su factura su tanda y su costo.",
       "Si la factura de los productos nuevos llega aparte, use «Factura del proveedor».",
-      "Con la factura registrada aparece «Pagar»: elija la forma de pago y queda el comprobante para imprimir y firmar.",
+      "Si el pedido lleva productos nuevos, se paga cuando llegue su factura: entonces aparece «Pagar».",
       "Cuando llegue, la administración presiona «Recibido»: el producto entra al almacén y puede «Avisar que llegó» al proveedor.",
       "Si algo llegó dañado, la administración usa «Reportar daño»: se descuenta del almacén y queda un reporte en PDF para enviarlo.",
     ],
@@ -4171,14 +4172,19 @@ function formularioPedido(proveedorId) {
         <div id="productos-pedido">${filaProductoPedido()}</div>
         <button type="button" class="boton boton-secundario boton-chico" id="agregar-producto">${icono("mas")} Agregar producto</button>
         <div class="total-pagar total-pedido-nuevo"><span>Total a pagar</span><div><small id="pedido-por-confirmar"></small><strong id="pedido-total">${dinero(0)}</strong></div></div>
+        <div id="pago-pedido-nuevo" class="rejilla-campos">${campoHTML({
+          nombre: "metodo_pago", etiqueta: "Forma de pago", tipo: "radios", requerido: true, completo: true, enLinea: true,
+          opciones: Object.entries(METODOS_PAGO).map(([valor, texto]) => ({ valor, texto })) }, "transferencia")}</div>
         <p class="mensaje-error" id="error-pedido" aria-live="polite"></p>
       </div>
       <div class="dialogo-pie">
         <button type="button" class="boton boton-secundario" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton boton-primario">${icono("documento")} Hacer pedido</button>
+        <button type="submit" class="boton boton-primario" id="boton-pedido">${icono("documento")} Hacer pedido</button>
       </div>
     </form>`, (raiz) => {
     const lista = $("#productos-pedido", raiz);
+    const cajaPago = $("#pago-pedido-nuevo", raiz);
+    let sePaga = false;
     // Los datos del proveedor salen solos del almacén: código, tanda, costo y el total de cada producto
     const recalcular = () => {
       let total = 0;
@@ -4200,6 +4206,12 @@ function formularioPedido(proveedorId) {
       }
       $("#pedido-total", raiz).textContent = dinero(total);
       $("#pedido-por-confirmar", raiz).textContent = sinCosto ? `+ ${plural(sinCosto, "producto", "productos")} con la factura` : "";
+      // Se paga al encargarlo; con productos nuevos, el pago espera la factura del proveedor
+      sePaga = total > 0 && !sinCosto;
+      cajaPago.hidden = !sePaga;
+      cajaPago.querySelectorAll("input").forEach((radio) => (radio.disabled = !sePaga));
+      const boton = $("#boton-pedido", raiz);
+      boton.innerHTML = `${icono(sePaga ? "dinero" : "documento")} ${sePaga ? `Pagar ${dinero(total)} y hacer pedido` : "Hacer pedido"}`;
     };
     lista.addEventListener("input", recalcular);
     lista.addEventListener("change", recalcular);
@@ -4245,13 +4257,16 @@ function formularioPedido(proveedorId) {
       const boton = formulario.querySelector("[type=submit]");
       boton.disabled = true;
       try {
+        const metodo = sePaga ? raiz.querySelector('input[name="metodo_pago"]:checked')?.value ?? null : null;
         const pedido = await api("/pedidos", { metodo: "POST", datos: {
           proveedor_id: Number($("#pedido-proveedor", raiz).value), notas: $("#pedido-notas", raiz).value.trim() || null, productos,
+          metodo_pago: metodo,
         } });
         dialogo.close();
-        aviso(`Pedido ${pedido.codigo} guardado. Envíelo al proveedor con «Enviar por correo»`);
+        aviso(`Pedido ${pedido.codigo} ${pedido.pagado ? "pagado y " : ""}guardado. Envíelo al proveedor con «Enviar por correo»`);
         estado.pestanaProveedores = "curso";
         await refrescar();
+        if (pedido.pagado) preguntarImprimirComprobante(pedido);
       } catch (e) {
         if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
       } finally {
@@ -4330,17 +4345,23 @@ function formularioPagoPedido(p) {
     }],
     textoBoton: `Pagar ${dinero(p.total)}`,
     enviar: (datos) => api(`/pedidos/${p.id}/pago`, { metodo: "POST", datos }),
-    alTerminar: (pagado) => {
-      const ruta = `/pedidos/${pagado.id}/comprobante-pago`;
-      abrirDialogo(`
-        ${encabezadoDialogo(`${pagado.codigo} pagado`, `${esc(pagado.proveedor)} · ${dinero(pagado.total)}`)}
-        <div class="dialogo-cuerpo"><div class="firma-pedido">${icono("editar")}<div><strong>${esc(pagado.creado_por_nombre ?? pagado.creado_por ?? "")}</strong><span>Firma en el comprobante</span></div></div></div>
-        <div class="dialogo-pie">
-          <button type="button" class="boton boton-secundario" data-pdf-descargar="${ruta}" data-nombre="pago-${esc(pagado.codigo)}.pdf">${icono("descargar")} Descargar</button>
-          <button type="button" class="boton boton-primario" data-imprimir="${ruta}">${icono("imprimir")} Imprimir comprobante</button>
-        </div>`, (raiz) => $("[data-imprimir]", raiz).focus());
-    },
+    alTerminar: (pagado) => preguntarImprimirComprobante(pagado),
   });
+}
+
+/** Después de pagar un pedido: ¿se imprime el comprobante? Sí o no (queda guardado en el pedido de todos modos). */
+async function preguntarImprimirComprobante(pagado) {
+  const respuesta = await preguntar(`
+    <div class="dialogo-encabezado"><div><h2>${esc(pagado.codigo)} pagado</h2><p>${esc(pagado.proveedor)} · ${dinero(pagado.total)}</p></div></div>
+    <div class="dialogo-cuerpo">
+      <p><strong>¿Imprimir el comprobante de pago?</strong></p>
+      <div class="firma-pedido">${icono("editar")}<div><strong>${esc(pagado.creado_por_nombre ?? pagado.creado_por ?? "")}</strong><span>Firma en el comprobante</span></div></div>
+    </div>
+    <div class="dialogo-pie">
+      <button type="button" class="boton boton-secundario" data-respuesta="no">No</button>
+      <button type="button" class="boton boton-primario" data-respuesta="si">${icono("imprimir")} Sí, imprimir</button>
+    </div>`);
+  if (respuesta === "si") imprimirPdf(`/pedidos/${pagado.id}/comprobante-pago`);
 }
 
 function formularioDano(p) {
