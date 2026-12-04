@@ -14,7 +14,7 @@ def test_la_raiz_muestra_la_interfaz(cliente):
     r = cliente.get("/")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
-    assert "Taller Mecánico" in r.text
+    assert "Taller Godoy" in r.text
 
 
 @pytest.mark.parametrize("archivo", ["/", "/app.js", "/estilos.css"])

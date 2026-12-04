@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Taller Mecánico</title>
+  <title>Taller Godoy</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg?v=94" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,7 +13,7 @@
     rel="stylesheet"
   />
   <!-- El número de versión obliga al navegador a bajar los archivos nuevos: súbalo al cambiarlos -->
-  <link rel="stylesheet" href="/estilos.css?v=30" />
+  <link rel="stylesheet" href="/estilos.css?v=94" />
 
   <!-- Aplica el tema guardado antes de pintar, para que la página no parpadee. -->
   <script>
@@ -24,45 +25,94 @@
 </head>
 <body>
 
+  <!-- Se ve mientras cargan los datos de una sesión ya iniciada -->
+  <div id="carga" class="carga" role="status" hidden>
+    <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="16"/><path d="M50 22v56M22 50h56M30 30l40 40M70 30L30 70" stroke="var(--acento)" stroke-width="7"/><circle cx="50" cy="50" r="9" fill="currentColor"/></svg>
+    <p>Abriendo el taller…</p>
+  </div>
+
   <!-- ===================== VISTA: ACCESO ===================== -->
   <section id="vista-login" class="login" hidden>
     <div class="login-marca">
       <div class="logo">
-        <span class="logo-icono" data-icono="mecanicos"></span>
-        <span>Taller Mecánico</span>
+        <span class="logo-icono" data-icono="logo"></span>
+        <span class="con-llave"><svg class="llave" viewBox="0 0 290 76" aria-hidden="true"><path d="M24 12H192c16 0 26-11 48-11 24 0 42 10 46 27h-38v22h-12v14c-14 0-26-2-36-2H24a25 25 0 0 1 0-50zM241 55h42c2 12-10 21-26 21h-16z"/><path d="M214 34l12 4M214 41l12 4M214 48l12 4" stroke="var(--llave-detalle)" stroke-width="3" stroke-linecap="round"/></svg>Taller Godoy</span>
       </div>
-      <div class="login-marca-texto">
-        <h1>Cada vehículo, de la recepción a la entrega.</h1>
-        <p>
-          Registre clientes y vehículos, asigne mecánicos, controle el inventario de
-          repuestos y siga cada orden de servicio hasta entregarla.
-        </p>
-        <ul class="login-lista">
-          <li><span data-icono="check"></span> Órdenes por estado en un solo tablero</li>
-          <li><span data-icono="check"></span> Inventario que se descuenta solo</li>
-          <li><span data-icono="check"></span> Total de cada orden al instante</li>
-        </ul>
-      </div>
-      <p class="login-pie">FastAPI · SQLite · Proyecto de curso</p>
+      <h1>Cada vehículo, de la recepción a la entrega.</h1>
+      <!-- En bucle: el auto entra, sube, lo reparan (salen chispas), baja, arranca y se va. Con el usuario escrito sube más y con la contraseña prende las luces.
+           El brillo de neón son trazos anchos y transparentes debajo de cada línea: pesa menos que un filtro -->
+      <svg class="escena" viewBox="45 40 830 468" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <defs>
+          <linearGradient id="haz"><stop stop-color="#fff3bf" stop-opacity=".9"/><stop offset="1" stop-color="#fff3bf" stop-opacity="0"/></linearGradient>
+          <path id="linea-auto" d="M214 416v-44q0-24 24-30l62-10 52-50q10-10 28-10h112q16 0 28 10l54 50 78 14q38 8 40 40v28q0 10-10 10h-45a52 52 0 0 0-104 0H372a52 52 0 0 0-104 0h-46q-8 0-8-8zM424 290h-40q-10 0-18 8l-36 36h94zM440 290h48q10 0 18 7l40 37H440zM432 346v48M392 354h22M510 354h22"/>
+          <path id="linea-elevador" d="M442 472V62h24v410M400 472h108M466 250h16v34h-16"/>
+          <path id="linea-brazos" d="M376 442h156M393 442v-14M515 442v-14"/>
+          <linearGradient id="lampara" x2="0" y2="1"><stop stop-color="#ffb547" stop-opacity=".18"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/></linearGradient>
+          <pattern id="franja" width="36" height="18" patternUnits="userSpaceOnUse" y="480"><path d="M0 18L18 0h18L18 18z" fill="#ff7a1a" opacity=".55"/></pattern>
+        </defs>
+        <g class="fondo-taller">
+          <path d="M70 472V170h250v302M70 194h250M70 216h250M70 238h250M70 260h250M70 282h250M70 304h250M70 326h250M70 348h250" stroke="#6d5bd0" opacity=".55"/>
+          <g class="tablero"><rect x="610" y="118" width="226" height="124" rx="8" fill="#0b0a12"/><path d="M640 168v50M630 142v12a10 10 0 0 0 20 0v-12M680 166v52M664 144h32v22h-32zM726 140v40M719 180h14v38h-14zM768 218v-34l-10-16 8-26M768 184l12-16-6-26M808 142a13 13 0 1 0 1 0M808 168v50"/></g>
+          <g stroke="#a78bfa" fill="#0b0a12"><rect x="62" y="436" width="112" height="35" rx="15"/><rect x="70" y="400" width="112" height="35" rx="15"/><rect x="60" y="364" width="112" height="35" rx="15"/><path d="M84 454h68M92 418h68M82 382h68" opacity=".5"/></g>
+          <g stroke="#a78bfa"><rect x="762" y="366" width="96" height="90" rx="7" fill="#0b0a12"/><path d="M762 390h96M762 412h96M762 434h96M798 378h24M798 401h24M798 423h24M798 445h24M776 366v-16h30v16"/><circle cx="780" cy="464" r="7" fill="#0b0a12"/><circle cx="840" cy="464" r="7" fill="#0b0a12"/></g>
+          <path d="M540 40v50M512 112q4-22 28-22t28 22z" stroke="#ffb547"/><path class="luz-lampara" d="M514 113h52l84 359H430z" fill="url(#lampara)" stroke="none"/>
+        </g>
+        <g class="letrero" style="--neon: #ff5fa2"><rect class="tubo" x="112" y="96" width="166" height="50" rx="12"/><text x="195" y="130" text-anchor="middle">Abierto</text></g>
+        <g class="tubos" style="--neon: #ff7a1a"><use href="#linea-elevador"/><use href="#linea-elevador"/><use href="#linea-elevador"/></g>
+        <g class="elevador">
+          <g class="tubos" style="--neon: #ff7a1a"><use href="#linea-brazos"/><use href="#linea-brazos"/><use href="#linea-brazos"/></g>
+          <g class="auto">
+            <g fill="#8d86a8"><circle class="humo" cx="206" cy="418" r="10"/><circle class="humo" style="--espera:.18s" cx="206" cy="418" r="14"/><circle class="humo" style="--espera:.36s" cx="206" cy="418" r="9"/></g>
+            <path class="luz-auto" d="M688 366L1100 270V472H1000z" fill="url(#haz)"/>
+            <path d="M262 372h382v54H262z" fill="#0b0a12"/><path d="M214 416v-44q0-24 24-30l62-10 52-50q10-10 28-10h112q16 0 28 10l54 50 78 14q38 8 40 40v28q0 10-10 10h-45a52 52 0 0 0-104 0H372a52 52 0 0 0-104 0h-46q-8 0-8-8z" fill="#0b0a12"/>
+            <g class="tubos"><use href="#linea-auto"/><use href="#linea-auto"/><use href="#linea-auto"/></g>
+            <use href="/logo.svg?v=94#marca" transform="translate(456 360) scale(.525)" fill="#ff922b"/>
+            <path class="faro-auto" d="M660 354q26 4 30 24h-22q-10-6-8-24z"/><path d="M216 364h11v18h-11z" fill="#ff3b5c"/>
+            <g class="intermitente" fill="#ffd43b"><circle cx="684" cy="392" r="9"/><circle cx="222" cy="392" r="9"/></g>
+            <g class="tubo"><circle cx="320" cy="430" r="40" fill="#0b0a12"/></g>
+            <g class="rueda-auto"><circle cx="320" cy="430" r="40" fill="none"/><path d="M320 410v40M303 420l34 20M337 420l-34 20" stroke="var(--neon)" stroke-width="3" stroke-linecap="round"/></g>
+            <g class="tubo"><circle cx="585" cy="430" r="40" fill="#0b0a12"/></g>
+            <g class="rueda-auto"><circle cx="585" cy="430" r="40" fill="none"/><path d="M585 410v40M568 420l34 20M602 420l-34 20" stroke="var(--neon)" stroke-width="3" stroke-linecap="round"/></g>
+          </g>
+        </g>
+        <g class="chispas" transform="translate(536 292)"><path class="chispa" style="--x:-46px;--y:18px;--espera:0s" d="M0 0l-7.7 3.0"/><path class="chispa" style="--x:-30px;--y:46px;--espera:0.12s" d="M0 0l-5.0 7.7"/><path class="chispa" style="--x:8px;--y:52px;--espera:0.24s" d="M0 0l1.3 8.7"/><path class="chispa" style="--x:38px;--y:34px;--espera:0.06s" d="M0 0l6.3 5.7"/><path class="chispa" style="--x:52px;--y:6px;--espera:0.3s" d="M0 0l8.7 1.0"/><path class="chispa" style="--x:-54px;--y:-8px;--espera:0.36s" d="M0 0l-9.0 -1.3"/><path class="chispa" style="--x:24px;--y:-16px;--espera:0.18s" d="M0 0l4.0 -2.7"/></g>
+        <path class="piso" d="M-3000 473h7000"/><path d="M-3000 480h7000v18h-7000z" fill="url(#franja)"/>
+      </svg>
     </div>
 
     <div class="login-panel">
-      <button type="button" class="boton boton-fantasma boton-tema" data-cambiar-tema></button>
+      <!-- Adorno: engranes de neón que giran despacio detrás del formulario -->
+      <div class="adornos-login" aria-hidden="true">
+        <svg class="engrane engrane-grande" viewBox="0 0 100 100" aria-hidden="true"><path d="M88.6 44.8L96.9 46.4L96.9 53.6L88.6 55.2L87.1 62.1L93.8 67.1L90.7 73.6L82.5 71.5L78.2 77.0L82.0 84.4L76.4 88.9L70.0 83.5L63.7 86.5L63.9 94.9L56.9 96.5L53.5 88.8L46.5 88.8L43.1 96.5L36.1 94.9L36.3 86.5L30.0 83.5L23.6 88.9L18.0 84.4L21.8 77.0L17.5 71.5L9.3 73.6L6.2 67.1L12.9 62.1L11.4 55.2L3.1 53.6L3.1 46.4L11.4 44.8L12.9 37.9L6.2 32.9L9.3 26.4L17.5 28.5L21.8 23.0L18.0 15.6L23.6 11.1L30.0 16.5L36.3 13.5L36.1 5.1L43.1 3.5L46.5 11.2L53.5 11.2L56.9 3.5L63.9 5.1L63.7 13.5L70.0 16.5L76.4 11.1L82.0 15.6L78.2 23.0L82.5 28.5L90.7 26.4L93.8 32.9L87.1 37.9z"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="11"/><path d="M50 23v16M50 61v16M23 50h16M61 50h16"/></svg>
+        <svg class="engrane engrane-chico" viewBox="0 0 100 100" aria-hidden="true"><path d="M87.9 40.9L96.6 43.7L96.6 56.3L87.9 59.1L83.3 70.4L87.4 78.5L78.5 87.4L70.4 83.3L59.1 87.9L56.3 96.6L43.7 96.6L40.9 87.9L29.6 83.3L21.5 87.4L12.6 78.5L16.7 70.4L12.1 59.1L3.4 56.3L3.4 43.7L12.1 40.9L16.7 29.6L12.6 21.5L21.5 12.6L29.6 16.7L40.9 12.1L43.7 3.4L56.3 3.4L59.1 12.1L70.4 16.7L78.5 12.6L87.4 21.5L83.3 29.6z"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="11"/><path d="M50 23v16M50 61v16M23 50h16M61 50h16"/></svg>
+        <svg class="engrane engrane-abajo" viewBox="0 0 100 100" aria-hidden="true"><path d="M88.4 43.3L96.8 45.4L96.8 54.6L88.4 56.7L85.9 65.2L91.8 71.5L86.9 79.1L78.7 76.4L72.0 82.2L73.6 90.7L65.3 94.4L59.9 87.7L51.1 89.0L47.9 97.0L38.8 95.7L37.9 87.1L29.9 83.4L22.8 88.3L15.9 82.4L19.8 74.7L15.0 67.2L6.4 67.6L3.8 58.8L11.3 54.4L11.3 45.6L3.8 41.2L6.4 32.4L15.0 32.8L19.8 25.3L15.9 17.6L22.8 11.7L29.9 16.6L37.9 12.9L38.8 4.3L47.9 3.0L51.1 11.0L59.9 12.3L65.3 5.6L73.6 9.3L72.0 17.8L78.7 23.6L86.9 20.9L91.8 28.5L85.9 34.8z"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="11"/><path d="M50 23v16M50 61v16M23 50h16M61 50h16"/></svg>
+      </div>
+      <div class="barra-login">
+        <p class="reloj-login"><span class="punto-vivo" aria-hidden="true"></span><span data-icono="calendario"></span><span id="reloj-login"></span></p>
+        <button type="button" class="boton boton-fantasma boton-tema" data-cambiar-tema></button>
+      </div>
       <div class="tarjeta-login">
+      <div id="paso-acceso" class="paso-login">
         <h2>Iniciar sesión</h2>
-        <p class="texto-tenue">Ingrese con la cuenta que le entregó la administración del taller.</p>
 
         <form id="formulario-acceso" class="formulario-acceso">
           <div class="campo">
             <label for="campo-usuario">Usuario</label>
-            <input id="campo-usuario" name="usuario" type="text" autocomplete="username"
-                   required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"
-                   title="Solo letras, números y guion bajo" />
+            <div class="con-icono">
+              <span class="icono-campo" data-icono="perfil"></span>
+              <input id="campo-usuario" name="usuario" type="text" autocomplete="username"
+                     required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"
+                     title="Solo letras, números y guion bajo" />
+            </div>
           </div>
           <div class="campo">
             <label for="campo-clave">Contraseña</label>
-            <input id="campo-clave" name="clave" type="password" autocomplete="current-password"
-                   required minlength="6" maxlength="72" />
+            <div class="campo-clave con-icono">
+              <span class="icono-campo" data-icono="candado"></span>
+              <input id="campo-clave" name="clave" type="password" autocomplete="current-password"
+                     required minlength="6" maxlength="72" />
+              <button type="button" id="ver-clave" aria-controls="campo-clave" aria-label="Mostrar la contraseña">Mostrar</button>
+            </div>
           </div>
           <button type="submit" id="boton-acceso" class="boton boton-primario boton-bloque">
             Iniciar sesión
@@ -70,17 +120,76 @@
         </form>
 
         <p id="mensaje-acceso" class="mensaje-error" aria-live="polite"></p>
-        <p class="ayuda-acceso">¿No tiene cuenta? Pídala a la administración: aquí no se pueden crear cuentas.</p>
+        <button type="button" id="olvide-clave" class="enlace-acceso olvide-clave"><span data-icono="candado"></span>¿Olvidó su contraseña?</button>
+        <p class="ayuda-acceso">¿No tiene cuenta? Pídala a la administración.</p>
       </div>
+
+      <div id="paso-recuperar" class="paso-login" hidden>
+        <button type="button" class="enlace-acceso volver-acceso" data-volver-acceso><span data-icono="flecha"></span>Volver a iniciar sesión</button>
+        <h2>Recuperar contraseña</h2>
+
+        <form id="formulario-codigo" class="formulario-acceso" novalidate>
+          <div class="campo">
+            <label for="recuperar-usuario">Usuario</label>
+            <div class="con-icono">
+              <span class="icono-campo" data-icono="perfil"></span>
+              <input id="recuperar-usuario" name="username" type="text" autocomplete="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" title="Solo letras, números y guion bajo" />
+            </div>
+          </div>
+          <button type="submit" class="boton boton-primario boton-bloque">
+            Enviar código al correo
+          </button>
+        </form>
+
+        <form id="formulario-restablecer" class="formulario-acceso" novalidate hidden>
+          <p class="aviso-codigo"><span data-icono="correo"></span><span>Si la cuenta tiene un correo registrado, le llegó un código de 6 dígitos. Vence en 15 minutos.</span></p>
+          <div class="campo">
+            <div class="fila-etiqueta"><label for="codigo-recuperar">Código del correo</label><button type="button" id="reenviar-codigo" class="enlace-acceso">Reenviar código</button></div>
+            <div class="con-icono">
+              <span class="icono-campo" data-icono="escudo"></span>
+              <input id="codigo-recuperar" name="codigo" type="text" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="6" pattern="[0-9]{{6}}" title="Los 6 números del correo" class="entrada-codigo" />
+            </div>
+          </div>
+          <div class="campo">
+            <label for="clave-nueva">Contraseña nueva</label>
+            <div class="con-icono">
+              <span class="icono-campo" data-icono="candado"></span>
+              <input id="clave-nueva" name="password_nueva" type="password" autocomplete="new-password" required minlength="6" maxlength="72" />
+            </div>
+          </div>
+          <div class="campo">
+            <label for="clave-repetida">Repita la contraseña</label>
+            <div class="con-icono">
+              <span class="icono-campo" data-icono="candado"></span>
+              <input id="clave-repetida" name="repetida" type="password" autocomplete="new-password" required minlength="6" maxlength="72" />
+            </div>
+          </div>
+          <button type="submit" class="boton boton-primario boton-bloque">
+            Cambiar contraseña
+          </button>
+        </form>
+        <p id="mensaje-recuperar" class="mensaje-error" aria-live="polite"></p>
+      </div>
+      </div>
+      <!-- El recorrido de cada auto; cada etapa se enciende al mismo tiempo que pasa en la escena -->
+      <ol class="ruta-taller" aria-hidden="true">
+        <li><span data-icono="ordenes"></span>Recepción</li>
+        <li><span data-icono="engranaje"></span>Reparación</li>
+        <li><span data-icono="check"></span>Entrega</li>
+      </ol>
     </div>
+    <!-- Al empezar la reparación, los colores de la escena viajan por abajo hasta «Reparación» -->
+    <span class="luz-viaje" style="--color: #22d3ee" aria-hidden="true"></span>
+    <span class="luz-viaje" style="--color: #ff7a1a; --espera: 0.09s" aria-hidden="true"></span>
+    <span class="luz-viaje" style="--color: #ff5fa2; --espera: 0.18s" aria-hidden="true"></span>
   </section>
 
   <!-- ===================== VISTA: APLICACIÓN ===================== -->
   <div id="vista-app" class="app" hidden>
     <aside class="lateral">
       <div class="logo">
-        <span class="logo-icono" data-icono="mecanicos"></span>
-        <span>Taller Mecánico</span>
+        <span class="logo-icono" data-icono="logo"></span>
+        <span>Taller Godoy</span>
       </div>
 
       <nav id="menu" class="menu" aria-label="Secciones"></nav>
@@ -98,23 +207,27 @@
           </div>
         </div>
         <div class="encabezado-lado">
-          <span id="fecha-vista" class="fecha-vista"></span>
           <div id="acciones-vista" class="acciones"></div>
-          <button type="button" id="boton-ayuda" class="boton-ayuda" aria-label="Ayuda de esta sección" title="Ayuda (?)">
-            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>
-          </button>
-          <span class="separador-barra" aria-hidden="true"></span>
+          <!-- Fecha, ayuda y tema juntos en una sola cápsula -->
+          <div class="dock-barra">
+            <span id="fecha-vista" class="fecha-vista"></span>
+            <span class="separador-barra" aria-hidden="true"></span>
+            <button type="button" id="boton-ayuda" class="boton-ayuda" aria-label="Ayuda de esta sección" title="Ayuda (?)">
+              <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>
+            </button>
+            <button type="button" class="boton boton-icono boton-tema" data-cambiar-tema></button>
+          </div>
+          <!-- Quién usa el sistema, con su botón de salir -->
           <div class="usuario">
             <span id="avatar-usuario" class="avatar"></span>
             <div>
               <strong id="nombre-usuario"></strong>
               <span id="rol-usuario" class="texto-tenue"></span>
             </div>
+            <button type="button" id="boton-salir" class="boton boton-icono" aria-label="Salir" title="Salir">
+              <span data-icono="salir"></span>
+            </button>
           </div>
-          <button type="button" class="boton boton-icono boton-tema" data-cambiar-tema></button>
-          <button type="button" id="boton-salir" class="boton boton-icono" aria-label="Salir" title="Salir">
-            <span data-icono="salir"></span>
-          </button>
         </div>
       </header>
       <div id="vista" class="vista" aria-live="polite"></div>
@@ -122,13 +235,13 @@
 
     <!-- Asistente virtual: responde con los datos del taller según el rol -->
     <button type="button" id="boton-asistente" class="boton-asistente" aria-controls="asistente" aria-expanded="false"
-            aria-label="Abrir el asistente virtual" title="Asistente virtual">
-      <span data-icono="asistente"></span><span class="texto-asistente">Asistente</span>
+            aria-label="Abrir a Tuerquita, el asistente virtual" title="Tuerquita, su asistente">
+      <span class="cara-asistente" data-robot></span>
     </button>
     <section id="asistente" class="asistente" aria-label="Asistente virtual" hidden>
       <header class="asistente-cabeza">
-        <span class="asistente-avatar"><span data-icono="asistente"></span></span>
-        <div><strong>Asistente del taller</strong><span><span class="punto-en-linea"></span>Responde con los datos del sistema</span></div>
+        <span class="asistente-avatar" data-robot></span>
+        <div><strong>Tuerquita</strong><span><span class="punto-en-linea"></span>Asistente del taller</span></div>
         <button type="button" class="boton boton-icono" id="cerrar-asistente" aria-label="Cerrar el asistente"><span data-icono="cerrar"></span></button>
       </header>
       <div class="asistente-mensajes" id="asistente-mensajes" aria-live="polite"></div>
@@ -144,6 +257,6 @@
   <dialog id="ayuda" class="dialogo panel-ayuda" aria-label="Centro de ayuda"></dialog>
   <div id="avisos" class="avisos" popover="manual" aria-live="polite"></div>
 
-  <script src="/app.js?v=30"></script>
+  <script src="/app.js?v=94"></script>
 </body>
 </html>

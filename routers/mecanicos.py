@@ -1,7 +1,14 @@
 from fastapi import APIRouter, Depends, status
 
 from database import obtener_conexion
-from modelos import AjusteCreditos, MecanicoEntrada, MecanicoRespuesta, MensajeRespuesta, MovimientoCredito
+from modelos import (
+    AjusteCreditos,
+    MecanicoEntrada,
+    MecanicoRespuesta,
+    MensajeRespuesta,
+    MovimientoCredito,
+    PuntuacionRespuesta,
+)
 from repositorios import RepositorioMecanico
 from seguridad import solo_administrador, solo_personal
 
@@ -14,6 +21,14 @@ router = APIRouter(
 def listar_mecanicos(solo_activos: bool = False):
     with obtener_conexion() as con:
         return RepositorioMecanico(con).obtener_todos(activo=1 if solo_activos else None)
+
+
+# Va antes de «/{mecanico_id}» para que «puntuaciones» no se tome como un número de mecánico
+@router.get("/puntuaciones", response_model=list[PuntuacionRespuesta])
+def historial_de_puntuaciones():
+    """Calificaciones, ajustes y reportes de todos los mecánicos, con su proyecto."""
+    with obtener_conexion() as con:
+        return RepositorioMecanico(con).puntuaciones()
 
 
 @router.get("/{mecanico_id}", response_model=MecanicoRespuesta)

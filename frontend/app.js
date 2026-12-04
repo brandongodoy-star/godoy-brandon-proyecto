@@ -13,6 +13,7 @@ const fecha = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("es-HN", { day: "numeric", month: "short", year: "numeric" });
 const fechaHora = (texto) =>
   new Date(String(texto).replace(" ", "T")).toLocaleString("es-HN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const hora = (momento = new Date()) => momento.toLocaleTimeString("es-HN", { hour: "numeric", minute: "2-digit" });
 const hoy = () => new Date().toLocaleDateString("en-CA"); // AAAA-MM-DD en la hora local
 const iniciales = (nombre) =>
   String(nombre ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
@@ -33,12 +34,12 @@ function guardar(clave, valor, almacen = sessionStorage) {
 
 // ===================== Íconos =====================
 const ICONOS = {
-  asistente: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01"/>',
   contraer: '<path d="m7 15 5-5 5 5M7 20l5-5 5 5"/>',
   expandir: '<path d="m7 4 5 5 5-5M7 9l5 5 5-5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   registradora: '<rect x="3" y="11" width="18" height="9" rx="1.5"/><path d="M6 11V6h8v5M9 8.5h2M7 15h2M11 15h2M15 15h2"/><path d="M16 11V8h3v3"/>',
   factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   excel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>',
   engranaje: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   fabrica: '<path d="M3 21V10l5 3v-3l5 3V6l8 4v11z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
@@ -56,6 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
+  logo: '<use href="/logo.svg?v=94#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -251,9 +253,9 @@ async function cargarDatos() {
     : {
         clientes: "/clientes", vehiculos: "/vehiculos", mecanicos: "/mecanicos", repuestos: "/repuestos", ordenes: "/ordenes",
         notificaciones: "/notificaciones", peticiones: "/peticiones", reportesTaller: "/reportes", cobros: "/cobros", mensajes: "/mensajes",
-        ventas: "/ventas", movimientos: "/movimientos", anticipos: "/anticipos",
+        ventas: "/ventas", movimientos: "/movimientos", anticipos: "/anticipos", puntuaciones: "/mecanicos/puntuaciones",
         talleres: "/talleres", tareas: "/tareas", entregas: "/peticiones/entregas", auxiliares: "/tareas/auxiliares",
-        historialCobros: "/cobros/historial", proveedores: "/proveedores", pedidos: "/pedidos",
+        historialCobros: "/cobros/historial", archivoCobros: "/cobros/archivo", proveedores: "/proveedores", pedidos: "/pedidos",
         caja: "/caja/resumen", cierres: "/caja/cierres", avisosAuxiliares: "/avisos-auxiliares", mensajesAuxiliares: "/mensajes-auxiliares",
       };
   if (estado.yo.rol === "administrador") Object.assign(rutas, { usuarios: "/usuarios", comprobantes: "/comprobantes" });
@@ -305,13 +307,13 @@ function preguntar(html) {
   });
 }
 
-async function confirmar({ titulo, texto, boton = "Eliminar" }) {
+async function confirmar({ titulo, texto, boton = "Eliminar", clase = "boton-peligro-lleno" }) {
   const respuesta = await preguntar(`
     <div class="dialogo-encabezado"><div><h2>${esc(titulo)}</h2></div></div>
     <div class="dialogo-cuerpo"><p>${esc(texto)}</p></div>
     <div class="dialogo-pie">
       <button type="button" class="boton boton-secundario" data-respuesta="no">Cancelar</button>
-      <button type="button" class="boton boton-peligro-lleno" data-respuesta="si">${esc(boton)}</button>
+      <button type="button" class="boton ${clase}" data-respuesta="si">${esc(boton)}</button>
     </div>`);
   return respuesta === "si";
 }
@@ -422,7 +424,7 @@ function formularioValido(formulario, error) {
 }
 
 /** Abre un formulario en el diálogo; al guardar llama a enviar(datos) y recarga la vista. */
-function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton = "Guardar", enviar }) {
+function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton = "Guardar", enviar, alTerminar }) {
   abrirDialogo(`
     <form id="formulario-dialogo" novalidate>
       ${encabezadoDialogo(esc(titulo), esc(subtitulo ?? ""))}
@@ -454,9 +456,10 @@ function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton =
       const boton = formulario.querySelector("[type=submit]");
       boton.disabled = true;
       try {
-        await enviar(leerFormulario(formulario, campos));
+        const resultado = await enviar(leerFormulario(formulario, campos));
         dialogo.close();
         await refrescar();
+        alTerminar?.(resultado);
       } catch (e) {
         if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
       } finally {
@@ -470,12 +473,6 @@ function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton =
 const cantidad = (lista, campo, id) => lista.filter((item) => item[campo] === id).length;
 const ordenesActivas = () => estado.datos.ordenes.filter((o) => o.estado !== "entregado");
 
-function insigniaExistencia(existencia) {
-  if (existencia === 0) return `<span class="insignia insignia-peligro">Agotado</span>`;
-  if (existencia <= POCA_EXISTENCIA) return `<span class="insignia insignia-baja">${existencia} · Poca</span>`;
-  return `<span class="insignia insignia-ok">${existencia}</span>`;
-}
-
 const opcionesCategoria = Object.entries(CATEGORIAS).map(([valor, c]) => ({ valor, texto: c.nombre }));
 
 const UBICACIONES = {
@@ -488,6 +485,11 @@ function escalaCliente(cliente) {
   const escalas = estado.datos.vehiculos.filter((v) => v.cliente_id === cliente.id).map((v) => v.categoria);
   return escalas.length ? ORDEN_ESCALAS.filter((e) => escalas.includes(e)).at(-1) : "sin";
 }
+
+const NOMBRE_EXISTENCIA = { agotado: "Agotados", poca: "Poca existencia", buena: "Buena existencia" };
+const NOMBRE_DISPONIBLE = { libre: "Disponibles", ocupado: "En un proyecto", inactivo: "Inactivos" };
+const NOMBRE_ROL = { administrador: "Administración", recepcion: "Recepción", mecanico: "Mecánicos", auxiliar: "Auxiliares" };
+const tonoExistencia = (n) => (n === 0 ? "peligro" : n <= POCA_EXISTENCIA ? "reparacion" : "listo");
 
 const MODULOS = {
   clientes: {
@@ -544,7 +546,7 @@ const MODULOS = {
     texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${CATEGORIAS[v.categoria].nombre} ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
     nombre: (v) => `${v.placa} (${v.marca} ${v.modelo})`,
     campos: () => [
-      { nombre: "placa", etiqueta: "Placa", requerido: true, minlength: 3, maxlength: 10, ayuda: "Se guarda en mayúsculas" },
+      { nombre: "placa", etiqueta: "Placa", requerido: true, minlength: 3, maxlength: 10 },
       { nombre: "anio", etiqueta: "Año", tipo: "number", requerido: true, min: 1950, max: new Date().getFullYear() + 1 },
       { nombre: "marca", etiqueta: "Marca", requerido: true, minlength: 2, maxlength: 50 },
       { nombre: "modelo", etiqueta: "Modelo", requerido: true, maxlength: 50 },
@@ -565,6 +567,14 @@ const MODULOS = {
   },
   mecanicos: {
     ruta: "/mecanicos", singular: "mecánico", eliminaSoloAdmin: true,
+    grupos: () => {
+      const ocupados = mecanicosOcupados();
+      return {
+        de: (m) => (!m.activo ? "inactivo" : ocupados.has(m.id) ? "ocupado" : "libre"), claves: ["libre", "ocupado", "inactivo"],
+        nombre: (e) => NOMBRE_DISPONIBLE[e], insignia: (e) => NOMBRE_DISPONIBLE[e],
+        todas: "Todos", etiqueta: "Disponibilidad", singular: "mecánico", plural: "mecánicos",
+      };
+    },
     // Se muestran como una colección de tarjetas, no como tabla
     tarjeta: (m) => {
       const nivel = nivelDe(m.creditos);
@@ -615,19 +625,23 @@ const MODULOS = {
         opciones: estado.datos.talleres.filter((t) => t.activo).map((t) => ({
           valor: t.id, texto: t.ubicacion === "externo" ? `${t.nombre} (afuera)` : t.nombre,
         })),
-        ayuda: "Ahí le llevan las piezas que pide",
       },
       { nombre: "activo", etiqueta: "Activo (puede recibir órdenes)", tipo: "checkbox", porDefecto: true, completo: true },
     ],
-    notaFormulario: "Los créditos no se editan: cambian solo con la calificación de cada trabajo entregado.",
   },
   repuestos: {
     ruta: "/repuestos", singular: "repuesto",
+    grupos: {
+      de: (r) => (r.existencia === 0 ? "agotado" : r.existencia <= POCA_EXISTENCIA ? "poca" : "buena"), claves: ["agotado", "poca", "buena"],
+      nombre: (e) => NOMBRE_EXISTENCIA[e], detalleTodas: (lista) => `${dinero(lista.reduce((s, r) => s + r.precio * r.existencia, 0))} en bodega`,
+      insignia: (e) => `<span class="insignia ${{ agotado: "insignia-peligro", poca: "insignia-baja", buena: "insignia-ok" }[e]}">${NOMBRE_EXISTENCIA[e]}</span>`,
+      todas: "Todos", etiqueta: "Existencia", singular: "repuesto", plural: "repuestos",
+    },
     accionExtra: { icono: "enviar", etiqueta: "Enviar a un proyecto", hacer: (r) => enviarMaterial(r) },
     columnas: [
       { titulo: "Repuesto", valor: (r) => `<strong>${esc(r.nombre)}</strong>` },
       { titulo: "Precio", clase: "numero", valor: (r) => dinero(r.precio) },
-      { titulo: "Existencia", valor: (r) => insigniaExistencia(r.existencia) },
+      { titulo: "Existencia", valor: (r) => `<div class="nivel-existencia" style="--tono:var(--${tonoExistencia(r.existencia)});--nivel:${Math.min(1, r.existencia / (POCA_EXISTENCIA * 4))}"><strong>${r.existencia || "Agotado"}</strong><i></i></div>` },
       { titulo: "Valor en bodega", clase: "numero", valor: (r) => dinero(r.precio * r.existencia) },
     ],
     texto: (r) => r.nombre,
@@ -667,8 +681,7 @@ const MODULOS = {
           { valor: "externo", texto: "Taller de afuera", detalle: "Fuera del edificio: rectificadora, pintura, etc." },
         ],
       },
-      { nombre: "direccion", etiqueta: "Dirección", requerido: true, minlength: 5, maxlength: 200, completo: true, grupo: "externo",
-        ayuda: "A dónde llevan los auxiliares las piezas y los vehículos" },
+      { nombre: "direccion", etiqueta: "Dirección", requerido: true, minlength: 5, maxlength: 200, completo: true, grupo: "externo" },
       { nombre: "telefono", etiqueta: "Teléfono", tipo: "tel", maxlength: 20 },
       { nombre: "encargado", etiqueta: "Encargado", maxlength: 100 },
       { nombre: "horario", etiqueta: "Horario", maxlength: 120, completo: true, ayuda: "Ejemplo: lunes a viernes, 8:00 a. m. a 5:00 p. m." },
@@ -678,13 +691,26 @@ const MODULOS = {
   },
   usuarios: {
     ruta: "/usuarios", singular: "cuenta", femenino: true, sinEditar: true,
+    grupos: {
+      de: (u) => u.rol, claves: ["administrador", "recepcion", "mecanico", "auxiliar"], nombre: (r) => NOMBRE_ROL[r],
+      insignia: (r) => `<span>${NOMBRE_ROL[r]}</span>`, todas: "Todas", etiqueta: "Rol", singular: "cuenta", plural: "cuentas",
+    },
     columnas: [
       { titulo: "Usuario", valor: (u) => `<strong class="mono">${esc(u.username)}</strong>` },
       { titulo: "Nombre", valor: (u) => esc(u.nombre || "—") },
       { titulo: "Rol", valor: (u) => `<span class="insignia ${{ mecanico: "insignia-baja", administrador: "insignia-lujo", auxiliar: "insignia-ok" }[u.rol] ?? "insignia-premium"}">${esc(ROLES[u.rol])}</span>` },
       { titulo: "Mecánico vinculado", valor: (u) => esc(u.mecanico || "—") },
+      { titulo: "Correo", valor: (u) => u.correo ? esc(u.correo)
+        : u.correo_ficha ? `<div class="celda-doble"><span>${esc(u.correo_ficha)}</span><span>De su ficha</span></div>` : `<span class="texto-tenue">Sin correo</span>` },
     ],
-    texto: (u) => `${u.username} ${u.nombre ?? ""} ${ROLES[u.rol]} ${u.mecanico ?? ""}`,
+    accionExtra: { icono: "correo", etiqueta: "Correo para recuperar la contraseña", hacer: (u) => abrirFormulario({
+      titulo: "Correo de la cuenta", subtitulo: u.username, valores: { correo: u.correo },
+      campos: [{ nombre: "correo", etiqueta: "Correo", tipo: "email", maxlength: 100, completo: true, autocompletar: "off",
+        ayuda: u.correo_ficha ? `Si queda vacío se usa el de su ficha: ${u.correo_ficha}` : "Ahí llega el código para recuperar la contraseña" }],
+      enviar: (datos) => api(`/usuarios/${u.id}/correo`, { metodo: "PUT", datos: { correo: datos.correo || null } }),
+      alTerminar: () => aviso("Correo guardado"),
+    }) },
+    texto: (u) => `${u.username} ${u.nombre ?? ""} ${ROLES[u.rol]} ${u.mecanico ?? ""} ${u.correo ?? u.correo_ficha ?? ""}`,
     nombre: (u) => u.username,
     campos: () => {
       const conCuenta = new Set(estado.datos.usuarios.map((u) => u.mecanico_id));
@@ -696,6 +722,7 @@ const MODULOS = {
           opciones: Object.entries(ROLES).map(([valor, texto]) => ({ valor, texto })),
         },
         { nombre: "nombre", etiqueta: "Nombre para mostrar", maxlength: 100 },
+        { nombre: "correo", etiqueta: "Correo", tipo: "email", maxlength: 100, autocompletar: "off", ayuda: "Ahí llega el código para recuperar la contraseña" },
         {
           nombre: "mecanico_id", etiqueta: "Ficha de mecánico", tipo: "select", completo: true, textoVacio: "Ninguna",
           opciones: estado.datos.mecanicos.filter((m) => !conCuenta.has(m.id)).map((m) => ({ valor: m.id, texto: `${m.nombre} · ${m.nivel}` })),
@@ -709,6 +736,29 @@ const MODULOS = {
 const nuevoTexto = (modulo) => `${modulo.femenino ? "Nueva" : "Nuevo"} ${modulo.singular}`;
 
 const NOMBRE_ESCALA = (clave) => (clave === "sin" ? "Sin vehículos" : CATEGORIAS[clave].nombre);
+
+/**
+ * Estaciones: la fila de neón con que abre cada sección. Cada una muestra una cantidad y, si se puede tocar,
+ * también filtra (datos: atributo data-… que ya escucha la sección) o lleva a otra sección (href).
+ */
+function estaciones(lista, etiqueta) {
+  return `<nav class="panel estaciones" aria-label="${esc(etiqueta)}" style="--cuantas:${lista.length}">${lista.map((e) => {
+    const cuerpo = `${icono(e.icono)}<strong class="cifra">${e.n}</strong><span class="nombre-estacion">${e.texto}${e.detalle ? `<small>${e.detalle}</small>` : ""}</span>`;
+    const atributos = `class="estacion ${e.activa ? "activa" : ""} ${e.n === 0 ? "vacia" : ""}" style="--tono:var(--${e.tono})"`;
+    if (e.datos) return `<button type="button" ${atributos} ${e.datos} ${"activa" in e ? `aria-pressed="${e.activa}"` : ""}>${cuerpo}</button>`;
+    return e.href ? `<a href="${e.href}" ${atributos}>${cuerpo}</a>` : `<div ${atributos}>${cuerpo}</div>`;
+  }).join("")}</nav>`;
+}
+
+// Color e ícono de cada grupo en las estaciones de los registros
+const ESTILO_GRUPO = {
+  todas: ["acento-texto", null], estandar: ["entregado", "vehiculos"], premium: ["recibido", "estrella"], lujo: ["oro", "estrella"], sin: ["peligro", "clientes"],
+  mecanica: ["reparacion", "engranaje"], automatica: ["recibido", "vehiculos"], electrica: ["listo", "vehiculos"], hibrida: ["turquesa", "vehiculos"],
+  edificio: ["listo", "taller"], externo: ["recibido", "camion"],
+  agotado: ["peligro", "alerta"], poca: ["reparacion", "caja"], buena: ["listo", "check"],
+  libre: ["listo", "check"], ocupado: ["reparacion", "ordenes"], inactivo: ["entregado", "perfil"],
+  administrador: ["oro", "escudo"], recepcion: ["recibido", "perfil"], mecanico: ["reparacion", "mecanicos"], auxiliar: ["listo", "camion"],
+};
 
 function pintarModulo(clave) {
   const modulo = MODULOS[clave];
@@ -758,22 +808,21 @@ function pintarModulo(clave) {
         <div class="clasificar-por"><span>Clasificar por</span>
           ${modulo.clasificaciones.map(([valor, texto]) => `<button type="button" class="pestana-filtro ${valor === (estado.clasificacion?.[clave] ?? modulo.clasificaciones[0][0]) ? "activa" : ""}" data-clasificar="${valor}">${texto}</button>`).join("")}
         </div>` : "";
-  const pestanasEscala = g ? `
-        ${selectorClasificacion}
-        <div class="pestanas-filtro" role="tablist" aria-label="${esc(g.etiqueta)}">
-          ${["todas", ...escalas].map((e) => {
-            const n = e === "todas" ? estado.datos[clave].length : estado.datos[clave].filter((item) => g.de(item) === e).length;
-            return `<button type="button" class="pestana-filtro ${e === filtroEscala ? "activa" : ""}" data-escala="${e}">${e === "todas" ? g.todas : g.nombre(e)} <span class="cuenta-pestana">${n}</span></button>`;
-          }).join("")}
-        </div>` : "";
+  const registros = estado.datos[clave];
+  const tablero = g ? estaciones(["todas", ...escalas].map((e) => ({
+    tono: ESTILO_GRUPO[e][0], icono: ESTILO_GRUPO[e][1] ?? estado.vistas[clave].icono, texto: e === "todas" ? g.todas : g.nombre(e),
+    n: e === "todas" ? registros.length : registros.filter((item) => g.de(item) === e).length,
+    detalle: e === "todas" ? g.detalleTodas?.(registros) : "", datos: `data-escala="${e}"`, activa: e === filtroEscala,
+  })), g.etiqueta) : "";
 
   $("#vista").innerHTML = `
+    ${tablero}
     <section class="panel">
       <div class="barra-herramientas">
         <label class="buscador">${icono("buscar")}
           <input id="busqueda" type="search" placeholder="Buscar ${esc(modulo.singular)}…" value="${esc(estado.busqueda)}" aria-label="Buscar" />
         </label>
-        ${pestanasEscala}
+        ${selectorClasificacion}
         <span class="conteo">${filas.length} de ${estado.datos[clave].length}</span>
       </div>
       ${filas.length && modulo.tarjeta ? `
@@ -810,7 +859,7 @@ function formularioModulo(clave, registro) {
   const modulo = MODULOS[clave];
   abrirFormulario({
     titulo: registro ? `Editar ${modulo.singular}` : nuevoTexto(modulo),
-    subtitulo: registro ? modulo.nombre(registro) : modulo.notaFormulario ?? "",
+    subtitulo: registro ? modulo.nombre(registro) : "",
     campos: modulo.campos(),
     valores: registro ?? {},
     textoBoton: registro ? "Guardar cambios" : `Crear ${modulo.singular}`,
@@ -898,7 +947,9 @@ function pintarOrdenes() {
         return `
         <section class="columna-tablero">
           <header><h2><span class="punto" style="background:${e.color}"></span>${e.nombre}</h2><span class="cuenta">${columna.length}</span></header>
-          ${columna.map(tarjetaOrden).join("") || `<p class="vacio-chico">Sin órdenes</p>`}
+          ${!columna.length ? `<p class="vacio-chico">Sin órdenes</p>`
+            : e.clave === "entregado" ? porAnioYMes("ordenes", columna, { fechaDe: (o) => o.fecha_ingreso, resumen: (items) => items.length, buscando: Boolean(termino), contenido: (items) => items.map(tarjetaOrden).join("") })
+            : columna.map(tarjetaOrden).join("")}
         </section>`;
       }).join("")}
     </div>`;
@@ -952,7 +1003,6 @@ function camposOrden(orden) {
         valor: e, texto: CATEGORIAS[e].nombre,
         detalle: `${cantidad(estado.datos.vehiculos, "categoria", e)} vehículos · líder ${NIVELES.find((n) => n.categoria === e).nombre} o más`,
       })),
-      ayuda: "Se elige sola con el vehículo. Si toca una escala, la lista de vehículos muestra solo los de esa escala.",
     },
     {
       nombre: "vehiculo_id", etiqueta: "Vehículo", tipo: "select", requerido: true, completo: true,
@@ -964,22 +1014,20 @@ function camposOrden(orden) {
     {
       nombre: "mecanico_id", etiqueta: "Líder", tipo: "radios", requerido: true, completo: true, buscable: true,
       textoBuscar: "Buscar al líder…", opciones: porFama.map(opcion),
-      ayuda: "Ordenados de más a menos fama. Debe tener nivel para el auto: Técnico para Premium, Maestro para Lujo",
+      ayuda: "Técnico para Premium, Maestro para Lujo",
     },
     {
       nombre: "equipo", etiqueta: "Acompañantes", tipo: "checks", completo: true, buscable: true,
       textoBuscar: "Buscar acompañantes…", opciones: porFama.map(opcion),
-      ayuda: "Ven el trabajo; el líder les asigna tareas, los califica y puede reportarlos",
     },
     { nombre: "fecha_ingreso", etiqueta: "Fecha de ingreso", tipo: "date", requerido: true, max: hoy(), porDefecto: hoy() },
     { nombre: "mano_obra", etiqueta: "Mano de obra (L)", tipo: "number", min: 0, paso: 1, porDefecto: 0 },
     {
       nombre: "fecha_limite", etiqueta: "Fecha límite de entrega", tipo: "date", requerido: true, min: orden?.fecha_ingreso ?? hoy(),
-      ayuda: "Cuándo quiere el cliente su vehículo de vuelta. Si no dio fecha, marque «No especificó»",
     },
     { nombre: "sin_fecha_limite", etiqueta: "No especificó (el cliente no dio fecha)", tipo: "checkbox" },
-    { nombre: "diagnostico", etiqueta: "Problema", tipo: "textarea", maxlength: 300, completo: true, ayuda: "Qué le pasa al vehículo y qué hay que revisar" },
-    { nombre: "indicaciones", etiqueta: "Indicaciones del cliente", tipo: "textarea", maxlength: 300, completo: true, ayuda: "Datos relevantes del cliente; los mecánicos también los ven" },
+    { nombre: "diagnostico", etiqueta: "Problema", tipo: "textarea", maxlength: 300, completo: true },
+    { nombre: "indicaciones", etiqueta: "Indicaciones del cliente", tipo: "textarea", maxlength: 300, completo: true, ayuda: "Los mecánicos también las ven" },
   ];
 }
 
@@ -990,7 +1038,7 @@ function formularioOrden(orden) {
   }
   abrirFormulario({
     titulo: orden ? `Editar proyecto #${orden.id}` : "Nuevo proyecto de trabajo",
-    subtitulo: orden ? "" : "El proyecto empieza en estado «Recibido» y le llega al líder y a su equipo",
+    subtitulo: "",
     campos: camposOrden(orden),
     valores: orden
       ? { ...orden, escala: porId(estado.datos.vehiculos, orden.vehiculo_id)?.categoria, sin_fecha_limite: !orden.fecha_limite }
@@ -1071,41 +1119,8 @@ function formularioOrden(orden) {
   sincronizarLimite();
 }
 
-/** Pide la calificación del trabajo antes de entregar. Resuelve con la clave elegida o "". */
-function pedirCalificacion(orden, vehiculo, mecanico, cobro) {
-  const categoria = vehiculo?.categoria ?? "estandar";
-  return preguntar(`
-    <form method="dialog" id="formulario-calificacion">
-      <div class="dialogo-encabezado"><div>
-        <h2>¿Cómo quedó el trabajo?</h2>
-        <p>Al entregar el proyecto #${orden.id} se califica el trabajo de ${esc(mecanico?.nombre ?? "el mecánico")}, el líder. Eso suma o resta sus créditos (auto ${CATEGORIAS[categoria].nombre.toLowerCase()}).${orden.equipo.length
-          ? ` Cada uno de los ${orden.equipo.length} del equipo recibe la mitad de esto y la otra mitad según lo calificó su líder.`
-          : ""}</p>
-        ${cobro?.saldo > 0 ? `<p class="aviso-saldo">${icono("alerta")} El cliente todavía debe ${dinero(cobro.saldo)}. Puede entregar igual, pero cóbrelo en «Cobros».</p>` : ""}
-      </div></div>
-      <div class="dialogo-cuerpo"><div class="opciones-calificacion">
-        ${CALIFICACIONES.map((c, i) => {
-          const puntos = puntosPor(c.clave, categoria);
-          return `<label class="opcion-calificacion">
-            <input type="radio" name="calificacion" value="${esc(c.clave)}" ${i === 0 ? "checked" : ""} />
-            <span class="principal"><strong>${esc(c.nombre)}</strong><span>${esc(c.texto)}</span></span>
-            <span class="puntos ${puntos > 0 ? "positivo" : "negativo"}">${conSigno(puntos)} cr.</span>
-          </label>`;
-        }).join("")}
-      </div></div>
-      <div class="dialogo-pie">
-        <button type="button" class="boton boton-secundario" data-respuesta="">Cancelar</button>
-        <button type="button" class="boton boton-primario" id="confirmar-entrega">Entregar orden</button>
-      </div>
-    </form>`);
-}
-
-// El botón «Entregar orden» devuelve la opción marcada
-confirmacion.addEventListener("click", (evento) => {
-  if (evento.target.closest("#confirmar-entrega")) {
-    confirmacion.close($("#formulario-calificacion input:checked", confirmacion)?.value ?? "");
-  }
-});
+/** Trabajos terminados (listos o ya entregados) a los que recepción todavía no les puso calificación. */
+const porCalificar = () => estado.datos.ordenes.filter((o) => ["listo", "entregado"].includes(o.estado) && !o.calificacion);
 
 async function abrirOrden(id) {
   const resultado = await intentar(() =>
@@ -1187,7 +1202,7 @@ async function abrirOrden(id) {
       ${editable ? `
         <button type="button" class="boton boton-peligro separar" id="eliminar-orden">${icono("borrar")} Eliminar</button>
         <button type="button" class="boton boton-secundario" id="editar-orden">${icono("editar")} Editar</button>` : `<span class="texto-tenue separar">${orden.estado === "entregado" ? "Proyecto cerrado" : "Ya no se puede modificar"}</span>`}
-      ${siguiente ? `<button type="button" class="boton boton-primario" id="avanzar-orden">${siguiente.clave === "entregado" ? "Calificar y entregar" : `Pasar a «${siguiente.nombre}»`} ${icono("flecha")}</button>` : ""}
+      ${siguiente ? `<button type="button" class="boton boton-primario" id="avanzar-orden">${siguiente.clave === "entregado" ? "Entregar vehículo" : `Pasar a «${siguiente.nombre}»`} ${icono("flecha")}</button>` : ""}
     </div>`, (raiz) => {
     $("#cobrar-orden", raiz)?.addEventListener("click", (e) => registrarPago(cobro, e.currentTarget.dataset.tipo));
     $("#cobrar-orden", raiz)?.insertAdjacentHTML("beforebegin", botonPdf(`/ordenes/${orden.id}/factura`, "Factura"));
@@ -1195,14 +1210,14 @@ async function abrirOrden(id) {
       nuevoMensaje({ mecanico_ids: [orden.mecanico_id, ...orden.equipo], orden_id: orden.id })
     );
     $("#avanzar-orden", raiz)?.addEventListener("click", async () => {
-      let datos;
-      if (siguiente.clave === "entregado") {
-        const calificacion = await pedirCalificacion(orden, vehiculo, mecanico, cobro);
-        if (!calificacion) return;
-        datos = { calificacion };
-      }
-      if (await intentar(() => api(`/ordenes/${id}/avanzar`, { metodo: "POST", datos }))) {
-        aviso(siguiente.clave === "entregado" ? `Proyecto #${id} entregado y calificado` : `Proyecto #${id}: ${siguiente.nombre}`);
+      const entrega = siguiente.clave === "entregado";
+      if (entrega && !(await confirmar({
+        titulo: `¿Entregar el proyecto #${id}?`,
+        texto: `${textoVehiculo(vehiculo)} · ${cliente?.nombre ?? "—"}.${cobro.saldo > 0 ? ` El cliente todavía debe ${dinero(cobro.saldo)}.` : ""}`,
+        boton: "Entregar vehículo", clase: "boton-primario",
+      }))) return;
+      if (await intentar(() => api(`/ordenes/${id}/avanzar`, { metodo: "POST" }))) {
+        aviso(entrega ? `Proyecto #${id} entregado${orden.calificacion ? "" : " · falta calificar al líder"}` : `Proyecto #${id}: ${siguiente.nombre}`);
         await refrescar();
         abrirOrden(id);
       }
@@ -1270,7 +1285,7 @@ function camposPagador() {
       nombre: "pagador_identidad", etiqueta: "Identidad (ID)", requerido: true, minlength: 5, maxlength: 20, patron: "[0-9A-Za-z\\-]+",
       autocompletar: "off", ayuda: "DNI 0801-1990-12345, RTN o pasaporte",
     },
-    { nombre: "pagador_correo", etiqueta: "Correo", tipo: "email", maxlength: 100, autocompletar: "off", ayuda: "Opcional, para enviarle el comprobante" },
+    { nombre: "pagador_correo", etiqueta: "Correo", tipo: "email", maxlength: 100, autocompletar: "off", ayuda: "Opcional, para enviarle la factura" },
   ];
 }
 
@@ -1336,10 +1351,10 @@ const quienPago = (p) => p.pagador_nombres
 /** Ventana de cobro: primero se elige si se paga un producto suelto o un trabajo del taller. */
 async function elegirTipoDePago() {
   const respuesta = await preguntar(`
-    <div class="dialogo-encabezado"><div><h2>¿Qué se va a pagar?</h2><p>Elija el tipo de cobro</p></div></div>
+    <div class="dialogo-encabezado"><div><h2>¿Qué se va a pagar?</h2></div></div>
     <div class="dialogo-cuerpo"><div class="opciones-cobro">
-      <button type="button" class="opcion-cobro" data-respuesta="producto">${icono("repuestos")}<strong>Producto individual</strong><span>Venta de un repuesto suelto del almacén</span></button>
-      <button type="button" class="opcion-cobro" data-respuesta="trabajo">${icono("ordenes")}<strong>Trabajo de taller</strong><span>Pago completo o abono. Si el trabajo aún no está listo, se registra solo como anticipo</span></button>
+      <button type="button" class="opcion-cobro" data-respuesta="producto">${icono("repuestos")}<strong>Producto individual</strong><span>Repuesto del almacén</span></button>
+      <button type="button" class="opcion-cobro" data-respuesta="trabajo">${icono("ordenes")}<strong>Trabajo de taller</strong><span>Pago, abono o anticipo</span></button>
     </div></div>
     <div class="dialogo-pie"><button type="button" class="boton boton-secundario" data-respuesta="">Cancelar</button></div>`);
   if (respuesta === "producto") formularioVenta();
@@ -1404,9 +1419,15 @@ function registrarPago(cobro, tipo = "pago") {
     enviar: async ({ orden_id, ...datos }) => {
       const tipoFinal = tipoDe(cobro ?? porId(candidatos, orden_id));
       const resultado = await api(`/ordenes/${orden_id ?? cobro.id}/pagos`, { metodo: "POST", datos: { ...datos, tipo: tipoFinal } });
-      const hecho = tipoFinal === "anticipo" ? "Anticipo registrado" : "Pago registrado";
-      aviso(`${resultado.saldo > 0 ? `${hecho}. Queda ${dinero(resultado.saldo)}` : "Proyecto pagado por completo"} · comprobante PDF guardado`);
+      const pago = resultado.pagos.reduce((a, b) => (b.id > a.id ? b : a));
+      return {
+        titulo: tipoFinal === "anticipo" ? "Anticipo registrado" : "Pago registrado",
+        numero: `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
+        pagador: `${pago.pagador_nombres} ${pago.pagador_apellidos}`,
+        concepto: `Proyecto #${resultado.id} · ${resultado.placa} · ${resultado.marca} ${resultado.modelo}`,
+      };
     },
+    alTerminar: ventanaCobrado,
   });
   conectarMetodoDePago(dialogo);
 
@@ -1450,7 +1471,7 @@ function formularioVenta() {
   }
   abrirFormulario({
     titulo: "Venta de producto individual",
-    subtitulo: "Repuesto suelto, sin proyecto de taller · se descuenta del almacén",
+    subtitulo: "Se descuenta del almacén",
     campos: [
       {
         nombre: "repuesto_id", etiqueta: "Repuesto", tipo: "radios", requerido: true, completo: true, buscable: true, textoBuscar: "Buscar repuesto…",
@@ -1463,8 +1484,12 @@ function formularioVenta() {
     textoBoton: "Registrar venta",
     enviar: async (datos) => {
       const venta = await api("/ventas", { metodo: "POST", datos });
-      aviso(`Venta registrada: ${venta.repuesto} × ${venta.cantidad} = ${dinero(venta.total)} · comprobante PDF guardado`);
+      return {
+        titulo: "Venta registrada", numero: `V-${String(venta.id).padStart(6, "0")}`, pdf: `/ventas/${venta.id}/pdf`, monto: venta.total,
+        pagador: `${venta.pagador_nombres} ${venta.pagador_apellidos}`, concepto: `${venta.repuesto} × ${venta.cantidad}`,
+      };
     },
+    alTerminar: ventanaCobrado,
   });
   conectarMetodoDePago(dialogo);
 
@@ -1492,7 +1517,7 @@ async function verPagos(ordenId) {
         <thead><tr><th>Fecha</th><th>Tipo</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
         <tbody>${cobro.pagos.map((p) => `<tr><td>${fechaHora(p.fecha)}</td><td>${insigniaTipoPago(p.tipo)}</td><td>${quienPago(p)}</td>
           <td>${detalleMetodo(p)}</td><td>${esc(p.registrado_por || "—")}</td><td class="numero">${dinero(p.monto)}</td>
-          <td class="acciones-fila">${botonPdf(`/pagos/${p.id}/pdf`, "Comprobante")}
+          <td class="acciones-fila">${botonPdf(`/pagos/${p.id}/pdf`, "Factura")}
             ${puedeAnular ? `<button type="button" class="boton boton-icono peligro" data-anular="${p.id}" aria-label="Anular pago">${icono("borrar")}</button>` : ""}</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="vacio-chico" style="padding-left:0">Todavía no hay pagos.</p>`}
       <div class="totales">
@@ -1503,7 +1528,7 @@ async function verPagos(ordenId) {
     </div>
     <div class="dialogo-pie">
       <button type="button" class="boton boton-secundario separar" data-cerrar>Cerrar</button>
-      ${botonPdf(`/ordenes/${cobro.id}/factura`, "Factura")}
+      ${botonPdf(`/ordenes/${cobro.id}/factura`, "Detalle del proyecto")}
       ${cobro.saldo > 0 ? (ESTADOS_EDITABLES.includes(cobro.estado)
         ? `<button type="button" class="boton boton-primario" id="cobrar-desde-pagos" data-tipo="anticipo">${icono("anticipo")} Registrar anticipo</button>`
         : `<button type="button" class="boton boton-primario" id="cobrar-desde-pagos" data-tipo="pago">${icono("dinero")} Registrar pago</button>`) : ""}
@@ -1522,17 +1547,86 @@ async function verPagos(ordenId) {
   });
 }
 
+/**
+ * Lo guardado, en desplegables: primero el año y adentro sus meses. Lo usan todas las secciones.
+ * `clave` identifica la lista (para recordar qué quedó abierto); `contenido` dibuja los registros de un mes.
+ * `total` es el dato de la derecha, `extra(periodo)` agrega botones, `antiguos` pone primero lo más viejo
+ * y `buscando` abre todo para que se vean los resultados. Un mes con algo `pendiente` (sin leer o por recibir) se abre y lo dice.
+ */
+function porAnioYMes(clave, lista, { fechaDe = (x) => x.fecha, contenido, nombres = ["registro", "registros"], resumen, total, extra, pendiente = () => false, antiguos = false, buscando = false }) {
+  const anios = new Map();
+  for (const item of lista) {
+    const mes = fechaDe(item).slice(0, 7);
+    const anio = mes.slice(0, 4);
+    if (!anios.has(anio)) anios.set(anio, new Map());
+    if (!anios.get(anio).has(mes)) anios.get(anio).set(mes, []);
+    anios.get(anio).get(mes).push(item);
+  }
+  const ordenar = (mapa) => [...mapa.entries()].sort(([a], [b]) => (antiguos ? a.localeCompare(b) : b.localeCompare(a)));
+  const texto = resumen ?? ((items) => plural(items.length, ...nombres));
+  const mesActual = hoy().slice(0, 7);
+  // Al entrar se ve abierto el primer mes; después, lo que cada quien haya dejado abierto
+  const atributos = (periodo, primero) => {
+    const llave = `${clave}|${periodo}`;
+    return buscando ? "open" : `data-periodo="${esc(llave)}" ${(periodosAbiertos.get(llave) ?? primero) ? "open" : ""}`;
+  };
+  const avisoPendientes = (items) => {
+    const n = items.filter(pendiente).length;
+    return n ? `<span class="insignia insignia-peligro">${plural(n, "pendiente", "pendientes")}</span>` : "";
+  };
+  const derecha = (items, periodo, clase) => `${total ? `<strong class="${clase}">${total(items)}</strong>` : ""}${extra ? `<span class="acciones-periodo">${extra(periodo)}</span>` : ""}`;
+  return `<div class="historial-anios">${ordenar(anios).map(([anio, meses], i) => {
+    const delAnio = [...meses.values()].flat();
+    return `
+    <details class="anio-cobros" ${atributos(anio, i === 0 || delAnio.some(pendiente))}>
+      <summary>${icono("flecha")}<strong class="anio">${anio}</strong>${avisoPendientes(delAnio)}
+        <span class="texto-tenue">${texto(delAnio)}</span>${derecha(delAnio, anio, "monto-anio")}</summary>
+      <div class="meses-cobros">${ordenar(meses).map(([mes, items], j) => `
+        <details class="mes-cobros" ${atributos(mes, (i === 0 && j === 0) || items.some(pendiente))}>
+          <summary>${icono("flecha")}<span class="nombre-mes">${MESES[Number(mes.slice(5)) - 1]}</span>
+            ${mes === mesActual ? `<span class="insignia insignia-premium">Mes en curso</span>` : ""}${avisoPendientes(items)}
+            <span class="texto-tenue">${texto(items)}</span>${derecha(items, mes, "monto-mes")}</summary>
+          <div class="cuerpo-mes">${contenido(items)}</div>
+        </details>`).join("")}</div>
+    </details>`;
+  }).join("")}</div>`;
+}
+const periodosAbiertos = new Map();
+document.addEventListener("click", (evento) => {
+  const titulo = evento.target.closest("summary");
+  const periodo = titulo?.parentElement;
+  if (!periodo?.dataset.periodo || evento.target.closest("button")) return;
+  periodosAbiertos.set(periodo.dataset.periodo, !periodo.open); // el clic todavía no lo ha abierto o cerrado
+});
+// Al abrir un mes de mensajes se ve lo más nuevo, que va abajo
+document.addEventListener("toggle", (evento) => {
+  if (evento.target.open && evento.target.matches?.(".mes-cobros")) bajarHilos(evento.target);
+}, true);
+
+/** Historial de créditos de un mecánico, por año y mes. */
+const historialCreditos = (clave, lista) => porAnioYMes(clave, lista, {
+  nombres: ["cambio", "cambios"], total: (items) => conSigno(items.reduce((n, h) => n + h.puntos, 0)),
+  contenido: (items) => `<ul class="lista">${items.map((h) => `
+    <li><div class="fila-lista"><span class="principal"><strong>${esc(h.motivo)}</strong><span>${fechaHora(h.fecha)}</span></span>
+      <strong class="${h.puntos > 0 ? "positivo" : h.puntos < 0 ? "negativo" : "texto-tenue"}">${conSigno(h.puntos)}</strong></div></li>`).join("")}</ul>`,
+});
+
+/** Fecha arriba y, al par, la hora si se guardó. */
+const celdaFechaHora = (texto, nota = "") => `<div class="celda-doble"><strong class="sin-saltos">${texto.length > 10 ? `${fecha(texto.slice(0, 10))} · ${hora(new Date(texto.replace(" ", "T")))}` : fecha(texto)}</strong>${nota ? `<span>${nota}</span>` : ""}</div>`;
+
 function tablaVentas(ventas) {
-  return ventas.length ? `<div class="tabla-contenedor"><table>
+  return ventas.length ? porAnioYMes("ventas", ventas, {
+    nombres: ["venta", "ventas"], total: (items) => dinero(items.reduce((n, v) => n + v.total, 0)), buscando: Boolean(estado.buscarCobros?.trim()),
+    contenido: (items) => `<div class="tabla-contenedor"><table>
     <thead><tr><th>Fecha</th><th>Repuesto</th><th class="numero">Cantidad</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Total</th><th></th></tr></thead>
-    <tbody>${ventas.map((v) => `<tr>
-      <td>${fechaHora(v.fecha)}</td>
+    <tbody>${items.map((v) => `<tr>
+      <td>${celdaFechaHora(v.fecha)}</td>
       <td><div class="celda-doble"><strong>${esc(v.repuesto)}</strong><span>${dinero(v.precio_unitario)} c/u</span></div></td>
       <td class="numero">${v.cantidad}</td><td>${quienPago(v)}</td><td>${detalleMetodo(v)}</td>
       <td>${esc(v.registrado_por || "—")}</td><td class="numero"><strong>${dinero(v.total)}</strong></td>
-      <td class="acciones-fila">${botonPdf(`/ventas/${v.id}/pdf`, "Comprobante")}</td></tr>`).join("")}
-    </tbody></table></div>`
-    : `<div class="vacio">${icono("repuestos")}<strong>Sin ventas todavía</strong><span>Use «Registrar pago» → «Producto individual» para vender un repuesto suelto.</span></div>`;
+      <td class="acciones-fila">${botonPdf(`/ventas/${v.id}/pdf`, "Factura")}</td></tr>`).join("")}
+    </tbody></table></div>` })
+    : `<div class="vacio">${icono("repuestos")}<strong>Sin ventas todavía</strong></div>`;
 }
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -1552,12 +1646,23 @@ function insigniaRetraso(c) {
 }
 
 function tablaCobros(lista, filtro) {
+  // Cada proyecto va en el mes de su último pago (o en el que ingresó, si no ha pagado); los retrasados, en el que empezó la deuda
+  const retrasados = filtro === "retrasados";
+  const fechaDe = (c) => (retrasados ? c.deuda_desde : c.ultimo_pago ?? c.fecha_ingreso);
+  const notaFecha = (c) => (retrasados ? "Debe desde" : c.ultimo_pago ? "Último pago" : "Ingresó");
+  const sumar = (items, campo) => dinero(items.reduce((total, c) => total + c[campo], 0));
   if (!lista.length) {
     return `<div class="vacio">${icono("dinero")}<strong>Nada por aquí</strong><span>${estado.buscarCobros ? "Pruebe con otras letras en el buscador." : filtro === "retrasados" ? "Ningún cliente lleva un mes o más sin pagar." : "No hay proyectos en este filtro."}</span></div>`;
   }
-  return `<div class="tabla-contenedor"><table>
-    <thead><tr><th>Proyecto</th><th>Cliente</th><th>Estado</th><th class="numero">Total</th><th class="numero">Pagado</th><th class="numero">Saldo</th><th>Pago</th><th>Retraso</th><th></th></tr></thead>
-    <tbody>${lista.map((c) => `<tr class="${c.meses_retraso >= 1 ? "fila-retrasada" : ""}">
+  const ordenada = ["todos", "pagado"].includes(filtro) ? lista.toSorted((a, b) => fechaDe(b).localeCompare(fechaDe(a))) : lista;
+  return porAnioYMes(`cobros-${filtro}`, ordenada, {
+    fechaDe, antiguos: retrasados, buscando: Boolean(estado.buscarCobros?.trim()),
+    resumen: (items) => `${plural(items.length, "proyecto", "proyectos")} · pagado ${sumar(items, "pagado")}`,
+    total: (items) => `Saldo ${sumar(items, "saldo")}`,
+    contenido: (items) => `<div class="tabla-contenedor"><table>
+    <thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Estado</th><th class="numero">Total</th><th class="numero">Pagado</th><th class="numero">Saldo</th><th>Pago</th><th>Retraso</th><th></th></tr></thead>
+    <tbody>${items.map((c) => `<tr class="${c.meses_retraso >= 1 ? "fila-retrasada" : ""}">
+      <td>${celdaFechaHora(fechaDe(c), notaFecha(c))}</td>
       <td><div class="celda-doble"><strong>#${c.id} <span class="placa">${esc(c.placa)}</span></strong><span>${esc(c.marca)} ${esc(c.modelo)}</span></div></td>
       <td><div class="celda-doble"><strong>${esc(c.cliente)}</strong><span class="mono">${esc(c.telefono)}</span></div></td>
       <td>${insigniaEstado(c.estado)}</td>
@@ -1570,58 +1675,17 @@ function tablaCobros(lista, filtro) {
         ${c.saldo > 0 && ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-anticipo="${c.id}" title="Pago anticipado">${icono("anticipo")} Anticipo</button>` : ""}
         ${c.saldo > 0 && !ESTADOS_EDITABLES.includes(c.estado) ? `<button type="button" class="boton boton-secundario boton-chico" data-cobrar="${c.id}">${icono("dinero")} Cobrar</button>` : ""}
       </td></tr>`).join("")}
-    </tbody></table></div>`;
+    </tbody></table></div>` });
 }
 
-/** Historial de cobros por año y mes. Un año nuevo aparece solo al pasar diciembre. */
-function htmlHistorialMensual(lista, buscando) {
-  const hoyIso = hoy();
-  const anioActual = hoyIso.slice(0, 4);
-  const mesActual = hoyIso.slice(0, 7);
-  const anios = new Map();
-  if (!buscando) anios.set(anioActual, new Map([[mesActual, []]])); // el mes en curso, aunque todavía no tenga cobros
-  for (const c of lista) {
-    const anio = c.fecha.slice(0, 4);
-    const mes = c.fecha.slice(0, 7);
-    if (!anios.has(anio)) anios.set(anio, new Map());
-    if (!anios.get(anio).has(mes)) anios.get(anio).set(mes, []);
-    anios.get(anio).get(mes).push(c);
-  }
-  if (!lista.length && buscando) return `<div class="vacio">${icono("buscar")}<strong>Sin resultados</strong><span>Pruebe con otras letras en el buscador.</span></div>`;
-  const suma = (cobros) => cobros.reduce((total, c) => total + c.monto, 0);
-  const nombreTipo = { pago: "Pago", anticipo: "Anticipo", venta: "Venta" };
-  const claseTipo = { pago: "insignia-ok", anticipo: "insignia-premium", venta: "insignia-lujo" };
-  return `<div class="historial-anios">${[...anios.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([anio, meses]) => {
-    const delAnio = [...meses.values()].flat();
-    return `
-    <details class="anio-cobros" ${anio === anioActual || buscando ? "open" : ""}>
-      <summary>${icono("calendario")}<strong class="anio">${anio}</strong>
-        <span class="texto-tenue">${plural(delAnio.length, "cobro", "cobros")} · ${plural(meses.size, "mes", "meses")}</span>
-        <strong class="monto-anio">${dinero(suma(delAnio))}</strong></summary>
-      <div class="meses-cobros">${[...meses.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([mes, cobros], i) => {
-        const cuenta = (tipo) => cobros.filter((c) => c.tipo === tipo).length;
-        return `
-        <details class="mes-cobros" ${buscando || (anio === anioActual && i === 0) ? "open" : ""}>
-          <summary>
-            <span class="nombre-mes">${MESES[Number(mes.slice(5, 7)) - 1]}</span>
-            ${mes === mesActual ? `<span class="insignia insignia-premium">Mes en curso</span>` : ""}
-            <span class="texto-tenue">${plural(cuenta("pago"), "pago", "pagos")} · ${plural(cuenta("anticipo"), "anticipo", "anticipos")} · ${plural(cuenta("venta"), "venta", "ventas")}</span>
-            <strong class="monto-mes">${dinero(suma(cobros))}</strong>
-          </summary>
-          ${cobros.length ? `<div class="tabla-contenedor"><table>
-            <thead><tr><th>Fecha</th><th>Comprobante</th><th>Concepto</th><th>Pagó</th><th class="numero">Monto</th><th></th></tr></thead>
-            <tbody>${cobros.map((c) => `<tr>
-              <td class="sin-saltos">${fechaHora(c.fecha)}</td>
-              <td><div class="celda-doble"><strong class="mono">${esc(c.numero)}</strong><span><span class="insignia ${claseTipo[c.tipo]}">${nombreTipo[c.tipo]}</span></span></div></td>
-              <td>${esc(c.concepto)}</td>
-              <td><div class="celda-doble"><strong>${esc(c.pagador ?? "—")}</strong><span class="mono">${esc(c.identidad ?? "")}</span></div></td>
-              <td class="numero"><strong>${dinero(c.monto)}</strong></td>
-              <td class="acciones-fila">${botonPdf(c.pdf, "Comprobante")}</td></tr>`).join("")}
-            </tbody></table></div>` : `<p class="vacio-chico">Todavía no hay cobros este mes.</p>`}
-        </details>`;
-      }).join("")}</div>
-    </details>`;
-  }).join("")}</div>`;
+/** Todos los cobros por año y mes, con su factura. `conArchivo` agrega el PDF y el Excel de cada período. */
+function htmlHistorialMensual(lista, buscando, conArchivo = false) {
+  if (!lista.length) return `<div class="vacio">${icono(buscando ? "buscar" : "factura")}<strong>${buscando ? "Ningún cobro coincide" : "Todavía no hay cobros"}</strong>${buscando ? "<span>Pruebe con menos palabras.</span>" : ""}</div>`;
+  const archivados = new Set(estado.datos.archivoCobros.map((a) => a.periodo));
+  return porAnioYMes(conArchivo ? "historial" : "mensual", lista, {
+    nombres: ["cobro", "cobros"], total: (items) => dinero(sumarMontos(items)), buscando, contenido: tablaHistorial,
+    extra: conArchivo && !buscando ? (periodo) => `${archivados.has(periodo) ? `<span class="insignia insignia-ok">${icono("candado")}Archivado</span>` : ""}${botonesPeriodo(periodo)}` : undefined,
+  });
 }
 
 const FILTROS_COBROS = [
@@ -1683,7 +1747,7 @@ function pintarCobros() {
       </div>
       <div class="barra-herramientas barra-buscar-cobros">
         <label class="buscador">${icono("buscar")}
-          <input id="buscar-cobros" type="search" placeholder="Buscar por cliente, placa, número, comprobante, ID…" value="${esc(estado.buscarCobros ?? "")}" aria-label="Buscar cobros" autocomplete="off" />
+          <input id="buscar-cobros" type="search" placeholder="Buscar por cliente, placa, número, factura, ID…" value="${esc(estado.buscarCobros ?? "")}" aria-label="Buscar cobros" autocomplete="off" />
         </label>
         ${filtro === "anticipos" ? `<button type="button" class="boton boton-primario boton-chico" id="nuevo-anticipo">${icono("anticipo")} Registrar anticipo</button>` : ""}
         <span class="conteo">${conteo}</span>
@@ -1730,20 +1794,22 @@ function htmlAnticipos(lista = estado.datos.anticipos) {
       <div><span>Pueden recibir anticipo</span><strong>${pueden.length}</strong></div>
       <div><span>Activos sin anticipo</span><strong class="${sinAnticipo ? "negativo" : ""}">${sinAnticipo}</strong></div>
     </div>
-    ${lista.length ? `<div class="tabla-contenedor"><table>
+    ${lista.length ? porAnioYMes("anticipos", lista, {
+      nombres: ["anticipo", "anticipos"], total: (items) => dinero(sumarMontos(items)), buscando: Boolean(estado.buscarCobros?.trim()),
+      contenido: (items) => `<div class="tabla-contenedor"><table>
       <thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Entrega</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
-      <tbody>${lista.map((a) => `<tr>
-        <td class="sin-saltos">${fechaHora(a.fecha)}</td>
+      <tbody>${items.map((a) => `<tr>
+        <td>${celdaFechaHora(a.fecha)}</td>
         <td><div class="celda-doble"><strong>#${a.orden_id} <span class="placa">${esc(a.placa)}</span></strong><span>${esc(a.marca)} ${esc(a.modelo)} · ${esc(nombreEstado(a.estado))}</span></div></td>
         <td>${esc(a.cliente)}</td>
         <td>${insigniaLimite(a.fecha_limite, a.estado)}</td>
         <td>${quienPago(a)}</td><td>${detalleMetodo(a)}</td><td>${esc(a.registrado_por || "—")}</td>
         <td class="numero"><strong>${dinero(a.monto)}</strong></td>
-        <td class="acciones-fila">${botonPdf(`/pagos/${a.id}/pdf`, "Comprobante")}
+        <td class="acciones-fila">${botonPdf(`/pagos/${a.id}/pdf`, "Factura")}
           <button type="button" class="boton boton-icono" data-pagos="${a.orden_id}" aria-label="Ver pagos del proyecto" title="Ver pagos del proyecto">${icono("reloj")}</button></td>
       </tr>`).join("")}
-      </tbody></table></div>`
-      : `<div class="vacio">${icono("anticipo")}<strong>Todavía no hay anticipos</strong><span>Use «Registrar anticipo» para abonar a un proyecto que aún no está listo.</span></div>`}
+      </tbody></table></div>` })
+      : `<div class="vacio">${icono("anticipo")}<strong>Todavía no hay anticipos</strong></div>`}
     <h3 class="subtitulo-panel">Proyectos que pueden recibir anticipo <span class="conteo">${pueden.length}</span></h3>
     ${pueden.length ? `<ul class="lista">${pueden.map((c) => `
       <li><div class="fila-lista">
@@ -1764,7 +1830,7 @@ function enviarMaterial(repuesto) {
   }
   abrirFormulario({
     titulo: `Enviar ${repuesto.nombre}`,
-    subtitulo: `Quedan ${repuesto.existencia} en el almacén · se suma al costo del proyecto`,
+    subtitulo: `Quedan ${repuesto.existencia} en el almacén`,
     campos: [
       {
         nombre: "orden_id", etiqueta: "Proyecto", tipo: "select", requerido: true, completo: true,
@@ -1802,13 +1868,15 @@ async function abrirHistorialVehiculo(vehiculo) {
         <div><strong class="${debe > 0 ? "negativo" : ""}">${dinero(debe)}</strong><span>Saldo pendiente</span></div>
       </div>
       <h3 class="seccion-titulo">Historial</h3>
-      ${historial.length ? `<ul class="lista-historial">${historial.map((p) => `
+      ${historial.length ? porAnioYMes(`vehiculo-${vehiculo.id}`, historial, {
+        fechaDe: (p) => p.fecha_ingreso, nombres: ["proyecto", "proyectos"], total: (items) => dinero(items.reduce((n, p) => n + p.total, 0)),
+        contenido: (items) => `<ul class="lista">${items.map((p) => `
         <li><button type="button" class="fila-lista" data-proyecto="${p.id}">
           <span class="principal"><strong>#${p.id} · ${esc(p.diagnostico || "Sin descripción")}</strong>
             <span>${fecha(p.fecha_ingreso)} · líder ${esc(p.lider)}${p.calificacion ? ` · ${esc(nombreCalificacion(p.calificacion))}` : ""}</span></span>
           <span class="historial-montos"><strong>${dinero(p.total)}</strong>${p.total - p.pagado > 0 ? `<span class="negativo">debe ${dinero(p.total - p.pagado)}</span>` : `<span class="positivo">pagado</span>`}</span>
           ${insigniaEstado(p.estado)}
-        </button></li>`).join("")}</ul>` : `<p class="vacio-chico" style="padding-left:0">Este vehículo todavía no ha tenido proyectos.</p>`}
+        </button></li>`).join("")}</ul>` }) : `<p class="vacio-chico" style="padding-left:0">Este vehículo todavía no ha tenido proyectos.</p>`}
     </div>
     <div class="dialogo-pie"><button type="button" class="boton boton-secundario" data-cerrar>Cerrar</button></div>`, (raiz) => {
     raiz.querySelectorAll("[data-proyecto]").forEach((boton) =>
@@ -1832,7 +1900,7 @@ function nuevoMensaje(valores = {}) {
   const ocupados = mecanicosOcupados();
   abrirFormulario({
     titulo: "Mensaje a los mecánicos",
-    subtitulo: "Les llega a la bandeja de su área",
+    subtitulo: "",
     valores,
     campos: [
       {
@@ -1882,10 +1950,10 @@ const bajarHilos = (raiz) => raiz.querySelectorAll(".hilo").forEach((hilo) => (h
 
 // ===================== Recepción: bandeja =====================
 const PESTANAS_BANDEJA = [
-  { clave: "peticiones", titulo: "Peticiones de material", cuenta: () => estado.datos.peticiones.filter((p) => p.estado === "pendiente").length },
-  { clave: "reportes", titulo: "Reportes", cuenta: () => estado.datos.reportesTaller.filter((r) => r.estado === "abierto").length },
-  { clave: "avisos", titulo: "Avisos", cuenta: () => estado.datos.notificaciones.filter((n) => !n.leida).length },
-  { clave: "mensajes", titulo: "Mensajes", cuenta: () => mensajesSinLeer().length + mensajesAyudantesSinLeer().length },
+  { clave: "peticiones", icono: "repuestos", tono: "reparacion", titulo: "Peticiones de material", cuenta: () => estado.datos.peticiones.filter((p) => p.estado === "pendiente").length },
+  { clave: "reportes", icono: "reporte", tono: "peligro", titulo: "Reportes", cuenta: () => estado.datos.reportesTaller.filter((r) => r.estado === "abierto").length },
+  { clave: "avisos", icono: "alerta", tono: "listo", titulo: "Avisos", cuenta: () => estado.datos.notificaciones.filter((n) => !n.leida).length },
+  { clave: "mensajes", icono: "correo", tono: "recibido", titulo: "Mensajes", cuenta: () => mensajesSinLeer().length + mensajesAyudantesSinLeer().length },
 ];
 const TIPO_AVISO = { listo: ["Trabajo listo", "insignia-ok"], avance: ["Avance", "insignia-premium"], reporte: ["Reporte", "insignia-peligro"] };
 const mensajesSinLeer = () => estado.datos.mensajes.filter((m) => m.direccion === "a_recepcion" && !m.leido);
@@ -1897,7 +1965,7 @@ function pintarBandeja() {
 
   if (pestana === "peticiones") {
     const pendientes = estado.datos.peticiones.filter((p) => p.estado === "pendiente");
-    const respondidas = estado.datos.peticiones.filter((p) => p.estado !== "pendiente").slice(0, 10);
+    const respondidas = estado.datos.peticiones.filter((p) => p.estado !== "pendiente");
     contenido = `
       ${pendientes.length ? `<div class="rejilla-tarjetas">${pendientes.map((p) => `
         <article class="panel tarjeta-bandeja">
@@ -1910,17 +1978,18 @@ function pintarBandeja() {
             <button type="button" class="boton boton-secundario boton-chico" data-rechazar="${p.id}">Rechazar</button>
             <button type="button" class="boton boton-primario boton-chico" data-enviar="${p.id}" ${p.existencia < p.cantidad ? "disabled" : ""} title="Se descuenta del almacén y llega al proyecto">${icono("enviar")} Aceptar y enviar</button>
           </div>
-        </article>`).join("")}</div>` : `<div class="panel vacio">${icono("check")}<strong>Sin peticiones pendientes</strong><span>Cuando un mecánico pida material aparecerá aquí.</span></div>`}
-      ${respondidas.length ? `<section class="panel"><div class="panel-encabezado"><h2>Respondidas</h2></div><ul class="lista">${respondidas.map((p) => `
+        </article>`).join("")}</div>` : `<div class="panel vacio">${icono("check")}<strong>Sin peticiones pendientes</strong></div>`}
+      ${respondidas.length ? `<section class="panel"><div class="panel-encabezado"><h2>Historial de respuestas</h2></div>${porAnioYMes("peticiones", respondidas, {
+        fechaDe: (p) => p.fecha_respuesta ?? p.fecha, nombres: ["petición", "peticiones"],
+        contenido: (items) => `<ul class="lista">${items.map((p) => `
         <li><div class="fila-lista"><span class="principal"><strong>${esc(p.repuesto)} × ${p.cantidad} · proyecto #${p.orden_id}</strong>
-          <span>${esc(p.mecanico)}${p.respuesta ? ` · «${esc(p.respuesta)}»` : ""}</span></span>
-          <span class="insignia ${p.estado === "enviada" ? "insignia-ok" : "insignia-peligro"}">${p.estado === "enviada" ? "Enviada" : "Rechazada"}</span></div></li>`).join("")}</ul></section>` : ""}`;
+          <span>${esc(p.mecanico)} · ${fechaHora(p.fecha_respuesta ?? p.fecha)}${p.respuesta ? ` · «${esc(p.respuesta)}»` : ""}</span></span>
+          <span class="insignia ${p.estado === "enviada" ? "insignia-ok" : "insignia-peligro"}">${p.estado === "enviada" ? "Enviada" : "Rechazada"}</span></div></li>`).join("")}</ul>` })}</section>` : ""}`;
   } else if (pestana === "reportes") {
     const verTodos = estado.reportesTodos;
-    const lista = estado.datos.reportesTaller.filter((r) => verTodos || r.estado === "abierto");
-    contenido = `
-      <div class="filtros-ordenes"><label class="campo-check"><input type="checkbox" id="ver-resueltos" ${verTodos ? "checked" : ""} /> <span>Mostrar también los resueltos</span></label></div>
-      ${lista.length ? `<div class="rejilla-tarjetas">${lista.map((r) => `
+    const abiertos = estado.datos.reportesTaller.filter((r) => r.estado === "abierto");
+    const resueltos = estado.datos.reportesTaller.filter((r) => r.estado !== "abierto");
+    const tarjetas = (items) => `<div class="rejilla-tarjetas">${items.map((r) => `
         <article class="panel tarjeta-bandeja ${r.tipo === "desempeno" ? "de-lider" : ""}">
           <div class="arriba">
             <span class="insignia ${r.tipo === "desempeno" ? "insignia-lujo" : "insignia-neutra"}">${r.tipo === "desempeno" ? `${icono("estrella")}Del líder` : esc(TIPOS_REPORTE[r.tipo])}</span>
@@ -1933,7 +2002,11 @@ function pintarBandeja() {
           ${r.estado === "resuelto" && r.sobre_mecanico ? `<span class="resultado-reporte">${r.penalizacion ? `Se le bajaron <strong class="negativo">${r.penalizacion} créditos</strong>` : "Sin bajar créditos"}${r.comentario ? ` · «${esc(r.comentario)}»` : ""}</span>` : ""}
           <div class="acciones-tarjeta">${r.tiene_pdf ? botonPdf(`/reportes/${r.id}/pdf`) : ""}
             ${r.estado === "abierto" ? `<button type="button" class="boton boton-secundario boton-chico" data-resolver="${r.id}">${icono("check")} ${r.sobre_mecanico ? "Resolver y decidir créditos" : "Marcar resuelto"}</button>` : ""}</div>
-        </article>`).join("")}</div>` : `<div class="panel vacio">${icono("reporte")}<strong>Sin reportes abiertos</strong><span>Los reportes de los mecánicos y de los líderes llegan aquí.</span></div>`}`;
+        </article>`).join("")}</div>`;
+    contenido = `
+      <div class="filtros-ordenes"><label class="campo-check"><input type="checkbox" id="ver-resueltos" ${verTodos ? "checked" : ""} /> <span>Mostrar también los resueltos</span></label></div>
+      ${abiertos.length ? tarjetas(abiertos) : `<div class="panel vacio">${icono("reporte")}<strong>Sin reportes abiertos</strong></div>`}
+      ${verTodos && resueltos.length ? `<section class="panel"><div class="panel-encabezado"><h2>Resueltos</h2></div>${porAnioYMes("reportes-resueltos", resueltos, { nombres: ["reporte", "reportes"], contenido: tarjetas })}</section>` : ""}`;
   } else if (pestana === "mensajes" && (estado.mensajesDe ?? "mecanicos") === "ayudantes") {
     contenido = selectorMensajes() + htmlMensajesAyudantes();
   } else if (pestana === "mensajes") {
@@ -1965,7 +2038,7 @@ function pintarBandeja() {
               <button type="button" class="boton boton-icono" data-responder="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
               <button type="button" class="boton boton-icono" data-mensaje-leido="${m.id}" aria-label="Marcar como leído (pasa al historial)" title="Marcar como leído (pasa al historial)">${icono("check")}</button>
             </span></div></li>`).join("")}</ul>`
-          : `<p class="vacio-chico">No hay mensajes nuevos. Los leídos quedan guardados en el historial.</p>`}
+          : `<p class="vacio-chico">No hay mensajes nuevos.</p>`}
       </section>
       <section class="panel">
         <div class="panel-encabezado"><h2>Historial de mensajes</h2><span class="conteo">${estado.datos.mensajes.length} en total</span></div>
@@ -1987,7 +2060,7 @@ function pintarBandeja() {
               ${sinLeer ? `<span class="contador-pestana" title="Sin leer">${sinLeer}</span>` : ""}
               <span class="texto-tenue fecha-conversacion">${fechaHora(ultimo.fecha)}</span>
             </summary>
-            <ul class="hilo">${c.mensajes.map((m) => {
+            ${porAnioYMes(`mensajes-${c.id}`, c.mensajes, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.direccion !== "a_mecanico" && !m.leido, contenido: (items) => `<ul class="hilo">${items.map((m) => {
               const propio = m.direccion === "a_mecanico";
               return burbujaMensaje(m, {
                 propio,
@@ -1995,7 +2068,7 @@ function pintarBandeja() {
                 nota: propio ? (m.peticion_id ? (m.recibida_en ? "Recibido por el mecánico" : "Esperando que lo reciba") : m.leido ? "Leído" : "Sin leer") : m.leido ? "" : "Nuevo",
                 nuevo: !propio && !m.leido,
               });
-            }).join("")}</ul>
+            }).join("")}</ul>` })}
             <div class="pie-conversacion">
               <button type="button" class="boton boton-secundario boton-chico" data-responder-a="${c.id}">${icono("enviar")} Escribir a ${esc(c.mecanico)}</button>
             </div>
@@ -2005,27 +2078,27 @@ function pintarBandeja() {
       </section>`;
   } else {
     const avisos = estado.datos.notificaciones;
-    contenido = `
-      <section class="panel">
-        <div class="panel-encabezado"><h2>Avisos de los mecánicos</h2>
-          ${avisos.some((n) => !n.leida) ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-todas">Marcar todo como leído</button>` : ""}</div>
-        ${avisos.length ? `<ul class="lista">${avisos.map((n) => `
+    const nuevos = avisos.filter((n) => !n.leida);
+    const vistos = avisos.filter((n) => n.leida);
+    const filas = (items) => `<ul class="lista">${items.map((n) => `
           <li class="${n.leida ? "" : "no-leida"}"><div class="fila-lista">
             <span class="insignia ${TIPO_AVISO[n.tipo][1]}">${TIPO_AVISO[n.tipo][0]}</span>
             <span class="principal"><strong>${esc(n.mensaje)}</strong><span>${esc(n.mecanico ?? "—")} · ${fechaHora(n.fecha)}</span></span>
             ${n.orden_id ? `<button type="button" class="boton boton-icono" data-ver-proyecto="${n.orden_id}" aria-label="Ver proyecto" title="Ver proyecto">${icono("ordenes")}</button>` : ""}
             ${n.leida ? "" : `<button type="button" class="boton boton-icono" data-leida="${n.id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>`}
-          </div></li>`).join("")}</ul>` : `<p class="vacio-chico">Todavía no hay avisos.</p>`}
+          </div></li>`).join("")}</ul>`;
+    contenido = `
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Avisos de los mecánicos</h2>
+          ${avisos.some((n) => !n.leida) ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-todas">Marcar todo como leído</button>` : ""}</div>
+        ${nuevos.length ? filas(nuevos) : ""}
+        ${vistos.length ? porAnioYMes("avisos", vistos, { nombres: ["aviso", "avisos"], contenido: filas }) : ""}
+        ${avisos.length ? "" : `<p class="vacio-chico">Todavía no hay avisos.</p>`}
       </section>`;
   }
 
   $("#vista").innerHTML = `
-    <div class="pestanas-filtro pestanas-bandeja" role="tablist">
-      ${PESTANAS_BANDEJA.map((p) => {
-        const n = p.cuenta();
-        return `<button type="button" class="pestana-filtro ${p.clave === pestana ? "activa" : ""}" data-pestana="${p.clave}">${p.titulo}${n ? ` <span class="contador-pestana">${n}</span>` : ""}</button>`;
-      }).join("")}
-    </div>
+    ${estaciones(PESTANAS_BANDEJA.map((p) => ({ tono: p.tono, icono: p.icono, texto: p.titulo, n: p.cuenta(), datos: `data-pestana="${p.clave}"`, activa: p.clave === pestana })), "Bandeja")}
     ${contenido}`;
 
   const vista = $("#vista");
@@ -2176,25 +2249,24 @@ function pintarMovimientos() {
   const usados = sumar(de("repuesto_usado"), "cantidad") - sumar(de("repuesto_devuelto"), "cantidad");
 
   $("#vista").innerHTML = `
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Total cobrado</span><span class="valor">${dinero(sumar(de("pago", "anticipo", "pago_anulado", "venta"), "monto"))}</span><span class="detalle">pagos, anticipos y ventas (menos anulados)</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("repuestos")} Repuestos vendidos</span><span class="valor">${sumar(de("venta"), "cantidad")}</span><span class="detalle">${de("venta").length === 1 ? "1 venta" : `${de("venta").length} ventas`} de producto individual</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("mecanicos")} Repuestos usados</span><span class="valor">${usados}</span><span class="detalle">en proyectos de taller</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("enviar")} Solicitudes aceptadas</span><span class="valor">${de("solicitud_aceptada").length}</span><span class="detalle">material enviado a los equipos</span></div>
-    </div>
+    ${estaciones([
+      { tono: "acento-texto", icono: "reloj", texto: "Todos", n: todos.length },
+      { tono: "listo", icono: "dinero", texto: "Cobrado", n: dinero(sumar(de("pago", "anticipo", "pago_anulado", "venta"), "monto")) },
+      { tono: "recibido", icono: "enviar", texto: "Solicitudes aceptadas", n: de("solicitud_aceptada").length },
+      { tono: "reparacion", icono: "repuestos", texto: "Repuestos", n: usados + sumar(de("venta"), "cantidad"), detalle: `${usados} usados · ${sumar(de("venta"), "cantidad")} vendidos` },
+    ].map((e, i) => ({ ...e, datos: `data-filtro="${FILTROS_MOVIMIENTO[i].clave}"`, activa: FILTROS_MOVIMIENTO[i] === filtro })), "Filtrar movimientos")}
     <section class="panel">
       <div class="barra-herramientas">
-        <div class="pestanas-filtro" role="tablist">
-          ${FILTROS_MOVIMIENTO.map((f) => `<button type="button" class="pestana-filtro ${f === filtro ? "activa" : ""}" data-filtro="${f.clave}">${f.texto}</button>`).join("")}
-        </div>
         <label class="buscador">${icono("buscar")}
           <input id="busqueda" type="search" placeholder="Buscar movimiento…" value="${esc(estado.busqueda)}" aria-label="Buscar" />
         </label>
         <span class="conteo">${lista.length} de ${todos.length}</span>
       </div>
-      ${lista.length ? `<div class="tabla-contenedor"><table>
-        <thead><tr><th>Fecha</th><th>Tipo</th><th class="col-descripcion">Descripción</th><th>Proyecto</th><th class="numero">Cantidad</th><th class="numero">Monto</th><th>Usuario</th><th>Comprobante</th></tr></thead>
-        <tbody>${lista.map((m) => `<tr>
+      ${lista.length ? porAnioYMes("movimientos", lista, {
+        nombres: ["movimiento", "movimientos"], total: (items) => dinero(sumar(items, "monto")), buscando: Boolean(termino),
+        contenido: (items) => `<div class="tabla-contenedor"><table>
+        <thead><tr><th>Fecha</th><th>Tipo</th><th class="col-descripcion">Descripción</th><th>Proyecto</th><th class="numero">Cantidad</th><th class="numero">Monto</th><th>Usuario</th><th>Factura</th></tr></thead>
+        <tbody>${items.map((m) => `<tr>
           <td class="sin-saltos">${fechaHora(m.fecha)}</td>
           <td><span class="insignia ${TIPOS_MOVIMIENTO[m.tipo][1]}">${TIPOS_MOVIMIENTO[m.tipo][0]}</span></td>
           <td class="col-descripcion">${esc(m.descripcion)}</td>
@@ -2203,8 +2275,8 @@ function pintarMovimientos() {
           <td class="numero ${m.monto < 0 ? "negativo" : ""}">${m.monto == null ? "—" : dinero(m.monto)}</td>
           <td>${esc(m.usuario || "—")}</td>
           <td>${m.pago_id ? botonPdf(`/pagos/${m.pago_id}/pdf`) : m.venta_id ? botonPdf(`/ventas/${m.venta_id}/pdf`) : `<span class="texto-tenue">—</span>`}</td></tr>`).join("")}
-        </tbody></table></div>`
-        : `<div class="vacio">${icono("reloj")}<strong>${termino ? "Sin resultados" : "Sin movimientos"}</strong><span>${termino ? "Pruebe con otra búsqueda." : "Aquí aparecen los pagos, las ventas, las solicitudes aceptadas y los repuestos usados."}</span></div>`}
+        </tbody></table></div>` })
+        : `<div class="vacio">${icono("reloj")}<strong>${termino ? "Sin resultados" : "Sin movimientos"}</strong>${termino ? "<span>Pruebe con otra búsqueda.</span>" : ""}</div>`}
     </section>`;
 
   conectarBusqueda();
@@ -2225,7 +2297,7 @@ function tarjetaCulminado(o) {
   const cobro = porId(estado.datos.cobros, o.id);
   return `
     <article class="panel tarjeta-culminado">
-      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${insigniaCategoria(categoria)}<span class="numero-orden">Proyecto #${o.id}</span></div>
+      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${insigniaCategoria(categoria)}${insigniaEstado(o.estado)}<span class="numero-orden">#${o.id}</span></div>
       <strong class="vehiculo">${esc(textoVehiculo(v))}</strong>
       <span class="texto-tenue">${esc(o.diagnostico || "Sin descripción")}</span>
       <div class="lider-culminado"><span class="avatar">${esc(iniciales(lider?.nombre))}</span>
@@ -2256,45 +2328,189 @@ async function pintarResultadosLider(orden) {
     : `<p class="vacio-chico" style="padding-left:0">Trabajó solo, sin acompañantes.</p>`;
 }
 
+/** Baraja de líderes por calificar: tres cartas al frente y las demás asomadas a los lados. */
+function barajaLideres(culminados) {
+  return `<div class="baraja" id="baraja" role="group" aria-label="Líderes por calificar">
+    <button type="button" class="flecha-baraja anterior" data-mover-baraja="-1" aria-label="Ver el líder anterior">${icono("flecha")}</button>
+    <div class="cartas-baraja">${culminados.map((o, i) => `<div class="carta-baraja" data-carta="${i}" style="--orden:${i}">${tarjetaCulminado(o)}</div>`).join("")}</div>
+    <button type="button" class="flecha-baraja siguiente" data-mover-baraja="1" aria-label="Ver el líder siguiente">${icono("flecha")}</button>
+    <p class="cuenta-baraja" aria-live="polite"></p>
+  </div>`;
+}
+
+function conectarBaraja() {
+  const baraja = $("#baraja");
+  if (!baraja) return;
+  const mesa = baraja.querySelector(".cartas-baraja");
+  const cartas = [...baraja.querySelectorAll(".carta-baraja")];
+  const [anterior, siguiente] = baraja.querySelectorAll(".flecha-baraja");
+  const n = cartas.length;
+  const SEPARACION = 16;
+  baraja.classList.toggle("una", n === 1);
+  const cuantasCaben = () => Math.min(n, mesa.clientWidth >= 1000 ? 3 : mesa.clientWidth >= 660 ? 2 : 1);
+
+  /** Deja al frente las cartas desde «primera»: esas se califican; las demás se asoman inclinadas a su lado. */
+  const mostrar = (primera) => {
+    const frente = cuantasCaben();
+    const desde = Math.max(0, Math.min(n - frente, primera));
+    estado.cartaBaraja = desde;
+    const total = mesa.clientWidth;
+    const antes = desde, despues = n - frente - desde;
+    // El espacio de las asomadas se reparte entre los lados que tienen cartas: nunca queda un hueco
+    const asomo = n > frente ? (frente === 1 ? 32 : 144) : 0;
+    const izquierda = !antes ? 0 : despues ? asomo / 2 : asomo;
+    const derecha = asomo - izquierda;
+    const ancho = (total - asomo - SEPARACION * (frente - 1)) / frente;
+    mesa.style.setProperty("--ancho", `${ancho}px`);
+    cartas.forEach((carta, i) => {
+      const lugar = i - desde;
+      const lado = lugar < 0 ? -1 : lugar >= frente ? 1 : 0;
+      const fondo = lado < 0 ? -lugar : lado > 0 ? lugar - frente + 1 : 0;
+      const parte = Math.min(fondo, 2) / Math.min(2, (lado < 0 ? antes : despues) || 1);
+      const x = lado === 0 ? izquierda + lugar * (ancho + SEPARACION)
+        : lado < 0 ? izquierda * (1 - parte) : total - ancho - derecha * (1 - parte);
+      carta.style.setProperty("--x", `${x}px`);
+      carta.style.setProperty("--lado", lado);
+      carta.style.setProperty("--lejos", Math.min(fondo, 3));
+      carta.classList.toggle("activa", lado === 0);
+      carta.classList.toggle("oculta", fondo > 2);
+      carta.firstElementChild.inert = lado !== 0;
+    });
+    // En cada extremo desaparece la flecha que ya no lleva a ningún lado
+    const enfocada = [anterior, siguiente].find((flecha) => flecha === document.activeElement);
+    anterior.hidden = !antes;
+    siguiente.hidden = !despues;
+    if (enfocada?.hidden) (enfocada === siguiente ? anterior : siguiente).focus();
+    baraja.querySelector(".cuenta-baraja").textContent = n <= frente ? "" : frente === 1 ? `${desde + 1} de ${n}` : `${desde + 1} a ${desde + frente} de ${n}`;
+    baraja.classList.toggle("sin-flechas", n <= frente);
+  };
+  const mover = (paso) => mostrar(estado.cartaBaraja + paso);
+  baraja.addEventListener("click", (evento) => {
+    const flecha = evento.target.closest("[data-mover-baraja]");
+    if (flecha) return mover(Number(flecha.dataset.moverBaraja));
+    // Tocar una carta asomada la trae al frente
+    const carta = evento.target.closest(".carta-baraja:not(.activa)");
+    if (!carta) return;
+    const indice = Number(carta.dataset.carta);
+    mostrar(indice < estado.cartaBaraja ? indice : indice - cuantasCaben() + 1);
+  });
+  baraja.addEventListener("keydown", (evento) => {
+    const paso = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
+    if (paso) { evento.preventDefault(); mover(paso); }
+  });
+  // En el celular también se pasan con el dedo
+  let inicio = null;
+  baraja.addEventListener("touchstart", (e) => { inicio = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+  baraja.addEventListener("touchend", (e) => {
+    if (!inicio) return;
+    const x = e.changedTouches[0].clientX - inicio[0], y = e.changedTouches[0].clientY - inicio[1];
+    inicio = null;
+    if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.5) mover(x < 0 ? 1 : -1);
+  }, { passive: true });
+  // La primera vez se colocan en su lugar sin deslizarse
+  baraja.classList.add("quieta");
+  mostrar(estado.cartaBaraja ?? 0);
+  void baraja.offsetWidth;
+  baraja.classList.remove("quieta");
+  new ResizeObserver((_, observador) => {
+    if (!mesa.isConnected) return observador.disconnect(); // la pantalla ya se volvió a pintar
+    mostrar(estado.cartaBaraja);
+  }).observe(mesa);
+}
+
+const TIPOS_PUNTUACION = {
+  calificacion: ["Calificación", "insignia-ok"],
+  ajuste: ["Ajuste", "insignia-premium"],
+  reporte: ["Reporte", "insignia-peligro"],
+  inicial: ["Inicial", "insignia-neutra"],
+};
+const FILTROS_PUNTUACION = [["todos", "Todas"], ["calificacion", "Calificaciones"], ["ajuste", "Ajustes"], ["reporte", "Reportes"]];
+
+/** Historial general de puntuaciones: a quién, en qué proyecto, por qué y cuántos créditos. */
+function historialPuntuaciones() {
+  const todas = estado.datos.puntuaciones;
+  const filtro = estado.filtroPuntuaciones ?? "todos";
+  const termino = estado.busqueda.trim().toLowerCase();
+  const lista = todas.filter((p) => (filtro === "todos" || p.tipo === filtro)
+    && `${p.mecanico} ${p.motivo} ${p.placa ?? ""} ${p.vehiculo ?? ""} ${p.orden_id ? `#${p.orden_id}` : ""}`.toLowerCase().includes(termino));
+  return `<section class="panel">
+    <div class="barra-herramientas">
+      <div class="pestanas-filtro" role="tablist" aria-label="Filtrar historial">
+        ${FILTROS_PUNTUACION.map(([clave, texto]) => `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-filtro-puntos="${clave}">${texto}</button>`).join("")}
+      </div>
+      <label class="buscador">${icono("buscar")}
+        <input id="busqueda" type="search" placeholder="Buscar mecánico, placa o motivo" value="${esc(estado.busqueda)}" aria-label="Buscar en el historial" /></label>
+      <span class="conteo">${lista.length} de ${todas.length}</span>
+    </div>
+    ${lista.length ? porAnioYMes("puntuaciones", lista, {
+      nombres: ["puntuación", "puntuaciones"], total: (items) => `${conSigno(items.reduce((n, p) => n + p.puntos, 0))} créditos`, buscando: Boolean(termino),
+      contenido: (items) => `<div class="tabla-contenedor tabla-historial"><table>
+      <thead><tr><th>Fecha</th><th>Mecánico</th><th>Proyecto</th><th>Tipo</th><th class="col-descripcion">Detalle</th><th class="numero">Créditos</th></tr></thead>
+      <tbody>${items.map((p) => `<tr>
+        <td class="sin-saltos">${fechaHora(p.fecha)}</td>
+        <td><div class="mecanico-mini"><span class="avatar">${esc(iniciales(p.mecanico))}</span><strong class="sin-saltos">${esc(p.mecanico)}</strong></div></td>
+        <td>${p.placa ? `<div class="celda-doble"><button type="button" class="enlace" data-ver-proyecto="${p.orden_id}">#${p.orden_id}</button><span class="placa">${esc(p.placa)}</span><span>${esc(p.vehiculo)}</span></div>` : `<span class="texto-tenue">—</span>`}</td>
+        <td><span class="insignia ${TIPOS_PUNTUACION[p.tipo][1]}">${TIPOS_PUNTUACION[p.tipo][0]}</span></td>
+        <td class="col-descripcion">${esc(p.motivo)}</td>
+        <td class="numero"><strong class="${p.puntos > 0 ? "positivo" : p.puntos < 0 ? "negativo" : "texto-tenue"}">${conSigno(p.puntos)}</strong></td></tr>`).join("")}
+      </tbody></table></div>` })
+      : `<div class="vacio">${icono("reloj")}<strong>${termino || filtro !== "todos" ? "Sin resultados" : "Sin puntuaciones"}</strong></div>`}
+  </section>`;
+}
+
 function pintarPuntuaciones() {
   const { mecanicos, ordenes } = estado.datos;
-  // Solo aparecen los líderes que culminaron su proyecto (listo para entregar)
-  const culminados = ordenes.filter((o) => o.estado === "listo");
+  const enHistorial = estado.pestanaPuntuaciones === "historial";
+  const culminados = porCalificar();
   const ranking = mecanicos.filter((m) => m.activo).sort((a, b) => b.creditos - a.creditos);
-  const participa = (m, o) => o.mecanico_id === m.id || o.equipo.includes(m.id);
+  const entregadosDe = (m) => ordenes.filter((o) => o.estado === "entregado" && (o.mecanico_id === m.id || o.equipo.includes(m.id))).length;
+  const accionesRanking = (m) => `
+    <button type="button" class="boton boton-icono" data-historial="${m.id}" aria-label="Historial de créditos de ${esc(m.nombre)}" title="Historial de créditos">${icono("reloj")}</button>
+    <button type="button" class="boton boton-secundario boton-chico" data-ajustar="${m.id}">${icono("estrella")} Ajustar</button>`;
 
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "reparacion", icono: "estrella", texto: "Líderes por calificar", n: culminados.length, datos: `data-ver-puntos="calificar"`, activa: !enHistorial },
+      { tono: "recibido", icono: "reloj", texto: "Historial", n: estado.datos.puntuaciones.length, datos: `data-ver-puntos="historial"`, activa: enHistorial },
+    ], "Puntuaciones")}
     <section class="seccion-culminados">
-      <div class="encabezado-seccion"><h2>Líderes que culminaron un proyecto</h2><span class="conteo">${culminados.length}</span></div>
-      ${culminados.length ? `<div class="rejilla-culminados">${culminados.map(tarjetaCulminado).join("")}</div>`
-        : `<div class="panel vacio">${icono("estrella")}<strong>Nada por calificar</strong><span>Cuando un líder marque su proyecto como listo aparecerá aquí.</span></div>`}
+      ${enHistorial ? historialPuntuaciones() : culminados.length ? barajaLideres(culminados)
+        : `<div class="panel vacio">${icono("estrella")}<strong>Nada por calificar</strong></div>`}
     </section>
-    <div class="rejilla-resumen">
-      <section class="panel">
-        <div class="panel-encabezado"><h2>Ranking de mecánicos</h2><span class="conteo">por créditos</span></div>
-        <div class="tabla-contenedor"><table>
-          <thead><tr><th>#</th><th>Mecánico</th><th>Nivel</th><th class="numero">Créditos</th><th class="numero">Entregados</th><th></th></tr></thead>
-          <tbody>${ranking.map((m, i) => `<tr>
-            <td class="numero"><strong>${i + 1}</strong></td>
-            <td><div class="mecanico-mini"><span class="avatar">${esc(iniciales(m.nombre))}</span><div class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")}</span></div></div></td>
-            <td>${insigniaNivel(m.creditos)}</td>
-            <td class="numero"><strong>${m.creditos}</strong></td>
-            <td class="numero">${ordenes.filter((o) => o.estado === "entregado" && participa(m, o)).length}</td>
-            <td class="acciones-fila">
-              <button type="button" class="boton boton-icono" data-historial="${m.id}" aria-label="Historial de créditos" title="Historial de créditos">${icono("reloj")}</button>
-              <button type="button" class="boton boton-secundario boton-chico" data-ajustar="${m.id}">${icono("estrella")} Ajustar</button>
-            </td></tr>`).join("")}
-          </tbody></table></div>
-      </section>
-      <section class="panel panel-cuerpo nota-puntos">
-        <h2>Cómo se puntúa</h2>
-        <p>Recepción califica al <strong>líder</strong>: Excelente, Bueno, Con fallas o Requiere retrabajo. El líder gana o pierde esos créditos. Cada acompañante recibe la mitad de eso y la otra mitad según lo calificó su líder.</p>
-        <p>Con <strong>Ajustar</strong> puede subir o bajar créditos a mano (números enteros) por algo puntual, con un motivo que el mecánico verá en su historial. Los reportes de los líderes se resuelven en la Bandeja.</p>
-      </section>
-    </div>`;
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Ranking de mecánicos</h2></div>
+      <div class="podio">${ranking.slice(0, 3).map((m, i) => `
+        <article class="puesto puesto-${i + 1}">
+          <span class="medalla" aria-label="Puesto ${i + 1}">${i + 1}</span>
+          <span class="avatar avatar-grande">${esc(iniciales(m.nombre))}</span>
+          <strong>${esc(m.nombre)}</strong>${insigniaNivel(m.creditos)}
+          <span class="creditos-puesto"><b class="cifra">${m.creditos}</b> créditos · ${plural(entregadosDe(m), "entregado", "entregados")}</span>
+          <span class="acciones-puesto">${accionesRanking(m)}</span>
+        </article>`).join("")}</div>
+      ${ranking.length > 3 ? `<ol class="resto-ranking" start="4">${ranking.slice(3).map((m, i) => `
+        <li><span class="lugar">${i + 4}</span><span class="avatar">${esc(iniciales(m.nombre))}</span>
+          <span class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")} · ${plural(entregadosDe(m), "entregado", "entregados")}</span></span>
+          ${insigniaNivel(m.creditos)}
+          <span class="barra-ranking" style="--nivel:${m.creditos / Math.max(1, ranking[0].creditos)}"></span><strong class="creditos-fila">${m.creditos}</strong>
+          <span class="acciones-puesto">${accionesRanking(m)}</span></li>`).join("")}</ol>` : ""}
+    </section>`;
 
-  culminados.forEach(pintarResultadosLider);
   const vista = $("#vista");
+  if (enHistorial) conectarBusqueda();
+  else {
+    conectarBaraja();
+    culminados.forEach(pintarResultadosLider);
+  }
+  vista.querySelectorAll("[data-ver-puntos]").forEach((b) => b.addEventListener("click", () => {
+    estado.pestanaPuntuaciones = b.dataset.verPuntos;
+    estado.busqueda = "";
+    pintarPuntuaciones();
+  }));
+  vista.querySelectorAll("[data-filtro-puntos]").forEach((b) => b.addEventListener("click", () => {
+    estado.filtroPuntuaciones = b.dataset.filtroPuntos;
+    pintarPuntuaciones();
+  }));
+  vista.querySelectorAll("[data-ver-proyecto]").forEach((b) => b.addEventListener("click", () => abrirOrden(Number(b.dataset.verProyecto))));
   vista.querySelectorAll("[data-calificar-lider]").forEach((b) => b.addEventListener("click", async () => {
     const orden = porId(ordenes, Number(b.dataset.calificarLider));
     const lider = porId(mecanicos, orden.mecanico_id);
@@ -2303,11 +2519,11 @@ function pintarPuntuaciones() {
     const puntos = puntosPor(calificacion.clave, categoria);
     const seguro = await confirmar({
       titulo: `¿Calificar «${calificacion.nombre}» a ${lider?.nombre ?? "el líder"}?`,
-      texto: `${conSigno(puntos)} créditos para el líder. El proyecto #${orden.id} quedará entregado y ya no se podrá cambiar.`,
-      boton: "Calificar y entregar",
+      texto: `${conSigno(puntos)} créditos para el líder en el proyecto #${orden.id}. La calificación no se podrá cambiar.`,
+      boton: "Calificar", clase: "boton-primario",
     });
-    if (seguro && (await intentar(() => api(`/ordenes/${orden.id}/avanzar`, { metodo: "POST", datos: { calificacion: calificacion.clave } })))) {
-      aviso(`Proyecto #${orden.id} entregado: ${lider?.nombre ?? "el líder"} ${conSigno(puntos)} créditos`);
+    if (seguro && (await intentar(() => api(`/ordenes/${orden.id}/calificar`, { metodo: "POST", datos: { calificacion: calificacion.clave } })))) {
+      aviso(`Proyecto #${orden.id} calificado: ${lider?.nombre ?? "el líder"} ${conSigno(puntos)} créditos`);
       await refrescar();
     }
   }));
@@ -2338,77 +2554,177 @@ function pintarPuntuaciones() {
     if (!historial) return;
     abrirDialogo(`
       ${encabezadoDialogo(`Créditos de ${esc(m.nombre)}`, `${m.creditos} créditos · ${esc(m.nivel)}`)}
-      <div class="dialogo-cuerpo">${historial.length ? `<ul class="lista lista-bordeada">${historial.map((h) => `
-        <li><div class="fila-lista"><span class="principal"><strong>${esc(h.motivo)}</strong><span>${fechaHora(h.fecha)}</span></span>
-          <strong class="${h.puntos > 0 ? "positivo" : h.puntos < 0 ? "negativo" : "texto-tenue"}">${conSigno(h.puntos)}</strong></div></li>`).join("")}</ul>`
+      <div class="dialogo-cuerpo">${historial.length ? historialCreditos(`creditos-${m.id}`, historial)
         : `<p class="vacio-chico">Sin movimientos.</p>`}</div>
       <div class="dialogo-pie"><button type="button" class="boton boton-secundario" data-cerrar>Cerrar</button></div>`);
   }));
 }
 
 // ===================== Personal: resumen =====================
-function pintarResumen() {
-  const { clientes, vehiculos, mecanicos, repuestos, ordenes } = estado.datos;
-  const activas = ordenesActivas();
-  const listas = ordenes.filter((o) => o.estado === "listo");
-  const bajos = repuestos.filter((r) => r.existencia <= POCA_EXISTENCIA).sort((a, b) => a.existencia - b.existencia);
-  const enCurso = [...activas].sort((a, b) => ESTADOS.findIndex((e) => e.clave === b.estado) - ESTADOS.findIndex((e) => e.clave === a.estado) || b.id - a.id);
+/**
+ * Gráfica «Órdenes por estado»: una curva por estado que se levanta al entrar. La altura es la cantidad.
+ * Debajo de la línea, en rojo y a la misma escala, las órdenes que pasaron su fecha límite.
+ */
+function graficaEstados(ordenes) {
+  const ANCHO = 800, ALTO = 200, MARGEN = 12;
+  const datos = ESTADOS.map((e) => {
+    const suyas = ordenes.filter((o) => o.estado === e.clave);
+    const vencidas = e.clave === "entregado" ? 0 : suyas.filter((o) => o.fecha_limite && diasPara(o.fecha_limite) < 0).length;
+    return { ...e, n: suyas.length, vencidas };
+  });
+  const maximo = Math.max(1, ...datos.map((d) => d.n));
+  const maximoVencidas = Math.max(0, ...datos.map((d) => d.vencidas));
+  const unidad = (ALTO - MARGEN * 2) / (maximo + maximoVencidas);
+  const linea = MARGEN + maximo * unidad; // altura de la línea del cero
+  const centro = (i) => ANCHO / 8 + (i * ANCHO) / 4;
+  // Colina suave: sale de cero, llega a su valor justo sobre el nombre del estado y vuelve a cero
+  const colina = (i, valor) => {
+    const c = centro(i), y = linea - valor * unidad;
+    const izq = Math.max(0, c - 180), der = Math.min(ANCHO, c + 180);
+    return `M${izq} ${linea}C${(izq + c) / 2} ${linea} ${(izq + c) / 2} ${y} ${c} ${y}S${(c + der) / 2} ${linea} ${der} ${linea}`;
+  };
+  const salto = Math.max(1, Math.ceil(maximo / 4));
+  const guias = Array.from({ length: Math.floor(maximo / salto) }, (_, i) => linea - (i + 1) * salto * unidad);
+  const origen = `style="transform-origin:0 ${linea}px"`;
   const total = ordenes.length || 1;
-  const equipo = mecanicos.filter((m) => m.activo).sort((a, b) => b.creditos - a.creditos);
-  // Las dos listas de abajo comparten fila: se muestran tantos trabajos como mecánicos (entre 5 y 8)
-  const limiteCurso = Math.min(8, Math.max(5, equipo.length));
+  return `<div class="grafica-estados">
+    <svg viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none" aria-hidden="true">
+      <defs>${datos.map((d, i) => `<linearGradient id="relleno-estado-${i}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:${d.color};stop-opacity:.55"/><stop offset="1" style="stop-color:${d.color};stop-opacity:.06"/></linearGradient>`).join("")}</defs>
+      ${guias.map((y) => `<line class="guia" x1="0" x2="${ANCHO}" y1="${y}" y2="${y}"/>`).join("")}
+      ${datos.map((d, i) => `<g class="colina colina-${i}" ${origen}>
+        ${d.n ? `<path d="${colina(i, d.n)}Z" fill="url(#relleno-estado-${i})"/><path class="trazo" d="${colina(i, d.n)}" style="stroke:${d.color}"/>` : ""}
+        ${d.vencidas ? `<path class="vencidas" d="${colina(i, -d.vencidas)}Z"/><path class="trazo trazo-vencidas" d="${colina(i, -d.vencidas)}"/>` : ""}</g>`).join("")}
+      <line class="cero" x1="0" x2="${ANCHO}" y1="${linea}" y2="${linea}"/>
+    </svg>
+    <div class="columnas-estado">${datos.map((d, i) => {
+      const atrasadas = d.vencidas ? plural(d.vencidas, "vencida", "vencidas") : "";
+      const parte = `${Math.round((d.n / total) * 100)} % del total`;
+      return `<a href="#/ordenes" class="columna-estado" aria-label="${d.nombre}: ${d.n}, ${parte}${atrasadas ? `, ${atrasadas}` : ""}">
+        ${d.n ? `<i class="cima" style="top:${linea - d.n * unidad}px;background:${d.color}"></i>` : ""}
+        <span class="detalle-estado" style="top:${linea + 8}px"><b>${plural(d.n, "orden", "órdenes")}</b> · ${parte}${atrasadas ? `<br>${atrasadas}` : ""}</span>
+        <strong>${d.n}</strong><span class="nombre-estado"><span class="punto" style="background:${d.color}"></span>${d.nombre}</span>
+        ${atrasadas ? `<small>${atrasadas}</small>` : ""}</a>`;
+    }).join("")}</div>
+  </div>`;
+}
 
-  const filaOrden = (o) => {
+const SILUETA_AUTO = `<svg class="auto-silueta" viewBox="0 0 120 46" aria-hidden="true">
+  <path class="carroceria" d="M5 35V26q0-6 7-7l16-3L42 6q3-2 7-2h25q5 0 8 3l13 10 14 3q7 2 7 8v7q0 2-3 2H8q-3 0-3-2Z"/>
+  <path class="ventana" d="M37 16 46 9q1-1 3-1h11v8ZM64 8h10q3 0 5 2l8 6H64Z"/>
+  <path class="faro" d="M109 23h6v4h-6z"/><path class="puerta" d="M62 20v13M67 23h6"/>
+  <g class="rueda"><circle cx="29" cy="36" r="8"/><path d="M29 31v10M24 36h10"/></g>
+  <g class="rueda"><circle cx="93" cy="36" r="8"/><path d="M93 31v10M88 36h10"/></g>
+</svg>`;
+
+/** Auto de una bahía: su color es el de la etapa, rojo si ya pasó la fecha límite. Al tocarlo se abre el proyecto. */
+function autoBahia(o) {
+  const vehiculo = porId(estado.datos.vehiculos, o.vehiculo_id);
+  const vencido = estaVencido(o);
+  const titulo = `${textoVehiculo(vehiculo)} · Proyecto #${o.id}${vencido ? " · Vencido" : ""}`;
+  return `<button type="button" class="auto-bahia ${vencido ? "vencido" : ""}" data-orden="${o.id}" title="${esc(titulo)}" aria-label="${esc(`${vehiculo?.placa ?? ""} ${titulo}`)}">
+    <span class="auto-elevado">
+      ${SILUETA_AUTO}
+    </span>
+    <span class="placa">${esc(vehiculo?.placa ?? "—")}</span></button>`;
+}
+
+const estaVencido = (o) => o.estado !== "entregado" && !!o.fecha_limite && diasPara(o.fecha_limite) < 0;
+
+/** Una bahía del taller: cuántos autos hay en la etapa y hasta seis de ellos, primero los más urgentes. */
+function bahiaTaller(etapa, ordenes) {
+  const CABEN = 6;
+  const visibles = ordenes.length > CABEN ? ordenes.slice(0, CABEN - 1) : ordenes;
+  return `<section class="bahia bahia-${etapa.clave.replace(" ", "-")}" style="--tono:${etapa.color}">
+    <a href="#/ordenes" class="letrero-bahia"><span>${etapa.nombre}</span><strong class="cifra">${ordenes.length}</strong></a>
+    <div class="piso-bahia">${visibles.map(autoBahia).join("") || `<span class="bahia-libre">Bahía libre</span>`}
+      ${ordenes.length > CABEN ? `<a href="#/ordenes" class="mas-autos">+${ordenes.length - visibles.length}</a>` : ""}</div>
+  </section>`;
+}
+
+function pintarResumen() {
+  const { repuestos, ordenes, caja, cobros } = estado.datos;
+  const activas = ordenesActivas();
+  // Primero lo que vence antes; al final, lo que no tiene fecha límite
+  const urgencia = (a, b) => (a.fecha_limite ?? "9999").localeCompare(b.fecha_limite ?? "9999") || a.id - b.id;
+  const enEtapa = (clave) => activas.filter((o) => o.estado === clave).sort(urgencia);
+  const proximas = [...activas].sort(urgencia).slice(0, 5);
+  const almacen = [...repuestos].sort((a, b) => a.existencia - b.existencia).slice(0, 6);
+  const conSaldo = cobros.filter((c) => c.saldo > 0);
+  const ocupados = mecanicosOcupados();
+  const equipo = estado.datos.mecanicos.filter((m) => m.activo)
+    .sort((a, b) => ocupados.has(b.id) - ocupados.has(a.id) || b.creditos - a.creditos);
+  const hora = new Date().getHours();
+  const saludo = hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
+  const nombre = (estado.yo.nombre || estado.yo.username).split(" ")[0];
+
+  const pendientes = [
+    ["ordenes", "reloj", "peligro", "Vencidos", activas.filter(estaVencido).length],
+    ["ordenes", "check", "listo", "Por entregar", enEtapa("listo").length],
+    ["cobros", "dinero", "oro", "Por cobrar", conSaldo.length, dinero(conSaldo.reduce((t, c) => t + c.saldo, 0))],
+    ["bandeja", "bandeja", "recibido", "En la bandeja", pendientesBandeja()],
+    ["puntuaciones", "estrella", "reparacion", "Por calificar", porCalificar().length],
+    ["repuestos", "caja", "turquesa", "Poca existencia", repuestos.filter((r) => r.existencia <= POCA_EXISTENCIA).length],
+  ];
+
+  /** Cuenta regresiva de un proyecto: el número de días es lo que más se ve. */
+  const filaEntrega = (o) => {
     const vehiculo = porId(estado.datos.vehiculos, o.vehiculo_id);
-    return `<li><button type="button" class="fila-lista" data-orden="${o.id}">
-      <span class="placa">${esc(vehiculo?.placa ?? "—")}</span>
+    const dias = o.fecha_limite ? diasPara(o.fecha_limite) : null;
+    const tono = dias === null ? "entregado" : dias <= 0 ? "peligro" : dias <= 2 ? "reparacion" : "listo";
+    const palabra = dias === null ? "sin fecha" : dias === 0 ? "hoy" : `${Math.abs(dias) === 1 ? "día" : "días"}${dias < 0 ? " tarde" : ""}`;
+    return `<li><button type="button" class="fila-lista fila-entrega" data-orden="${o.id}" style="--tono:var(--${tono})">
+      <span class="cuenta-dias"><strong>${dias === null ? "—" : dias === 0 ? icono("alerta") : Math.abs(dias)}</strong><small>${palabra}</small></span>
       <span class="principal"><strong>${esc(textoVehiculo(vehiculo))}</strong><span>${esc(o.diagnostico || "Sin diagnóstico")}</span></span>
       ${insigniaEstado(o.estado)}</button></li>`;
   };
 
   $("#vista").innerHTML = `
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("ordenes")} En el taller</span><span class="valor">${activas.length}</span><span class="detalle">órdenes sin entregar</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Listas</span><span class="valor">${listas.length}</span><span class="detalle">esperan al cliente</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("clientes")} Clientes</span><span class="valor">${clientes.length}</span><span class="detalle">${vehiculos.length} vehículos registrados</span></div>
-      <div class="panel estadistica ${bajos.length ? "alerta" : ""}"><span class="etiqueta">${icono("repuestos")} Poca existencia</span><span class="valor">${bajos.length}</span><span class="detalle">de ${repuestos.length} repuestos</span></div>
+    <section class="panel patio">
+      <header class="patio-encabezado">
+        <h2>${saludo}, ${esc(nombre)}</h2>
+        <a href="#/caja" class="cobrado-hoy">${icono("registradora")}<span>Cobrado hoy</span><strong class="cifra">${dinero(caja.total)}</strong></a>
+      </header>
+      <div class="bahias">${ESTADOS.slice(0, 3).map((e) => bahiaTaller(e, enEtapa(e.clave))).join("")}</div>
+    </section>
+
+    <div class="rejilla-resumen dos">
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Para atender</h2></div>
+        <div class="pendientes">${pendientes.map(([ruta, dibujo, tono, texto, n, detalle]) => `
+          <a href="#/${ruta}" class="pendiente ${n ? "" : "al-dia"}" style="--tono:var(--${tono})">
+            ${icono(n ? dibujo : "check")}<strong class="cifra">${n}</strong><span>${texto}${n && detalle ? `<small>${detalle}</small>` : ""}</span></a>`).join("")}</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Próximas entregas</h2><a href="#/ordenes" class="conteo">Ver tablero</a></div>
+        ${proximas.length ? `<ul class="lista">${proximas.map(filaEntrega).join("")}</ul>` : `<p class="vacio-chico centrado">${icono("check")} No hay vehículos en el taller.</p>`}
+      </section>
     </div>
 
-    <div class="rejilla-resumen">
-        <section class="panel">
-          <div class="panel-encabezado"><h2>Órdenes por estado</h2><a href="#/ordenes" class="conteo">Ver tablero →</a></div>
-          <div class="panel-cuerpo">
-            <div class="barra-estados">${ESTADOS.map((e) => {
-              const n = ordenes.filter((o) => o.estado === e.clave).length;
-              return n ? `<span style="width:${(n / total) * 100}%;background:${e.color}" title="${e.nombre}: ${n}"></span>` : "";
-            }).join("")}</div>
-            <div class="leyenda">${ESTADOS.map((e) => `
-              <div><strong>${ordenes.filter((o) => o.estado === e.clave).length}</strong><span><span class="punto" style="background:${e.color}"></span>${e.nombre}</span></div>`).join("")}
-            </div>
-          </div>
-        </section>
+    <div class="rejilla-resumen tres">
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Proyectos por estado</h2></div>
+        <div class="panel-cuerpo">${graficaEstados(ordenes)}</div>
+      </section>
 
-        <section class="panel">
-          <div class="panel-encabezado"><h2>Inventario bajo</h2><a href="#/repuestos" class="conteo">${bajos.length > 3 ? `Ver los ${bajos.length} →` : "Repuestos →"}</a></div>
-          ${bajos.length ? `<ul class="lista">${bajos.slice(0, 3).map((r) => `
-            <li><div class="fila-lista"><span class="principal"><strong>${esc(r.nombre)}</strong><span>${dinero(r.precio)} c/u</span></span>${insigniaExistencia(r.existencia)}</div></li>`).join("")}</ul>`
-            : `<p class="vacio-chico centrado">${icono("check")} Todos los repuestos tienen buena existencia.</p>`}
-        </section>
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Mecánicos</h2><a href="#/mecanicos" class="conteo">${equipo.filter((m) => !ocupados.has(m.id)).length} libres de ${equipo.length}</a></div>
+        <ul class="lista">${equipo.slice(0, 6).map((m) => {
+          const orden = porId(ordenes, ocupados.get(m.id));
+          const placa = orden && porId(estado.datos.vehiculos, orden.vehiculo_id)?.placa;
+          return `<li><div class="fila-lista"><span class="avatar ${orden ? "ocupado" : "libre"}">${esc(iniciales(m.nombre))}</span>
+            <span class="principal"><strong>${esc(m.nombre)}</strong><span>${esc(m.nivel)}</span></span>
+            ${orden ? `<button type="button" class="placa placa-boton" data-orden="${orden.id}" title="Abrir el proyecto #${orden.id}">${esc(placa ?? `#${orden.id}`)}</button>` : `<span class="insignia insignia-ok">Libre</span>`}</div></li>`;
+        }).join("") || `<li class="vacio-chico">No hay mecánicos activos.</li>`}</ul>
+      </section>
 
-        <section class="panel">
-          <div class="panel-encabezado"><h2>Trabajo en curso</h2><a href="#/ordenes" class="conteo">${enCurso.length > limiteCurso ? `Ver los ${enCurso.length} →` : `${enCurso.length} en el taller`}</a></div>
-          ${enCurso.length ? `<ul class="lista">${enCurso.slice(0, limiteCurso).map(filaOrden).join("")}</ul>` : `<p class="vacio-chico centrado">No hay vehículos en el taller.</p>`}
-        </section>
-
-        <section class="panel">
-          <div class="panel-encabezado"><h2>Mecánicos</h2><a href="#/mecanicos" class="conteo">Ver todos →</a></div>
-          <ul class="lista">${equipo.map((m) => {
-            const carga = cantidad(activas, "mecanico_id", m.id);
-            return `<li><div class="fila-lista"><span class="avatar">${esc(iniciales(m.nombre))}</span>
-              <span class="principal"><strong>${esc(m.nombre)}</strong><span>${m.creditos} créditos · ${carga} en curso</span></span>
-              ${insigniaNivel(m.creditos)}</div></li>`;
-          }).join("") || `<li class="vacio-chico">No hay mecánicos activos.</li>`}</ul>
-        </section>
+      <section class="panel">
+        <div class="panel-encabezado"><h2>Almacén</h2><a href="#/repuestos" class="conteo">Ver repuestos</a></div>
+        ${almacen.length ? `<ul class="niveles">${almacen.map((r) => {
+          return `<li style="--tono:var(--${tonoExistencia(r.existencia)});--nivel:${Math.min(1, r.existencia / (POCA_EXISTENCIA * 4))}"><span>${esc(r.nombre)}</span><strong>${r.existencia || "Agotado"}</strong><i></i></li>`;
+        }).join("")}</ul>` : `<p class="vacio-chico centrado">No hay repuestos registrados.</p>`}
+      </section>
     </div>`;
 
   conectarTarjetasOrden();
@@ -2456,23 +2772,28 @@ function pintarTrabajos() {
           ${actual.soy_lider ? `<span class="insignia insignia-lujo">${icono("estrella")}Usted es el líder</span>` : ""}</div>
         <strong class="siguiente-paso">${icono("flecha")} ${esc(siguientePaso)}</strong>
       </div>
+      <span class="auto-trabajo" style="--tono:${ESTADOS.find((e) => e.clave === actual.estado).color}">${SILUETA_AUTO}</span>
       <button type="button" class="boton boton-primario boton-grande" data-trabajo="${actual.id}">${icono("ordenes")} Abrir el trabajo</button>
-    </section>` : `<section class="panel trabajo-actual vacio-actual">${icono("check")}<div><strong>No tiene un trabajo activo</strong><span>Cuando recepción le asigne uno, aparecerá aquí primero.</span></div></section>`}
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("mecanicos")} En reparación</span><span class="valor">${cuantos("en reparacion")}</span><span class="detalle">trabajando ahora</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("ordenes")} Por empezar</span><span class="valor">${cuantos("recibido")}</span><span class="detalle">asignados por recepción</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Listos</span><span class="valor">${cuantos("listo")}</span><span class="detalle">esperan entrega</span></div>
-      <a href="#/perfil" class="panel estadistica enlace-estadistica"><span class="etiqueta">${icono("estrella")} Créditos</span><span class="valor">${perfil.creditos}</span><span class="detalle">${insigniaNivel(perfil.creditos)}</span></a>
-    </div>
+    </section>` : `<section class="panel trabajo-actual vacio-actual">${icono("check")}<div><strong>No tiene un trabajo activo</strong></div></section>`}
+    ${estaciones([
+      { tono: "reparacion", icono: "mecanicos", texto: "En reparación", n: cuantos("en reparacion"), datos: `data-ir-grupo="en reparacion"` },
+      { tono: "recibido", icono: "ordenes", texto: "Por empezar", n: cuantos("recibido"), datos: `data-ir-grupo="recibido"` },
+      { tono: "listo", icono: "check", texto: "Listos", n: cuantos("listo"), datos: `data-ir-grupo="listo"` },
+      { tono: "oro", icono: "estrella", texto: "Créditos", n: perfil.creditos, detalle: esc(nivelDe(perfil.creditos).nombre), href: "#/perfil" },
+    ], "Mis trabajos")}
     ${GRUPOS_TRABAJO.map((g) => {
       const grupo = trabajos.filter((t) => t.estado === g.estado);
+      const rejilla = (items) => `<div class="rejilla-trabajos">${items.map(tarjetaTrabajo).join("")}</div>`;
       return `
-      <section class="grupo-trabajos">
+      <section class="grupo-trabajos" data-grupo-trabajos="${g.estado}">
         <h2><span>${esc(g.titulo)}</span> <span class="conteo">${grupo.length}</span></h2>
-        ${grupo.length ? `<div class="rejilla-trabajos">${grupo.map(tarjetaTrabajo).join("")}</div>` : `<p class="vacio-chico">${esc(g.vacio)}</p>`}
+        ${!grupo.length ? `<p class="vacio-chico">${esc(g.vacio)}</p>`
+          : g.estado === "entregado" ? `<div class="panel">${porAnioYMes("trabajos", grupo, { fechaDe: (t) => t.fecha_ingreso, nombres: ["trabajo", "trabajos"], contenido: rejilla })}</div>` : rejilla(grupo)}
       </section>`;
     }).join("")}`;
 
+  $("#vista").querySelectorAll("[data-ir-grupo]").forEach((b) => b.addEventListener("click", () =>
+    $(`[data-grupo-trabajos="${b.dataset.irGrupo}"]`).scrollIntoView({ behavior: "smooth", block: "center" })));
   $("#vista").querySelectorAll("[data-trabajo]").forEach((elemento) =>
     elemento.addEventListener("click", () => abrirTrabajo(Number(elemento.dataset.trabajo)))
   );
@@ -2617,7 +2938,6 @@ async function abrirTrabajo(id) {
       <div class="campo mensaje-recepcion">
         <label for="mensaje-recepcion">Mensaje para recepción</label>
         <textarea id="mensaje-recepcion" maxlength="300" placeholder="Ejemplo: falta la bomba de agua, llega mañana"></textarea>
-        <span class="ayuda">Con «Enviar aviso» cuenta cómo va sin terminar. Al marcarlo listo, el mensaje va como nota.</span>
       </div>` : final}
     </div>
     <div class="dialogo-pie">
@@ -2720,6 +3040,11 @@ function pintarBandejaMecanico() {
     ? `<button type="button" class="boton boton-icono" data-abrir-trabajo="${m.orden_id}" aria-label="Ver proyecto" title="Ver proyecto">${icono("ordenes")}</button>` : "");
 
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "acento-texto", icono: "correo", texto: "Mensajes nuevos", n: nuevos.length },
+      { tono: "reparacion", icono: "repuestos", texto: "Material por recibir", n: mensajes.filter((m) => m.peticion_id && !m.recibida_en).length },
+      { tono: "recibido", icono: "bandeja", texto: "En el historial", n: mensajes.length },
+    ], "Bandeja")}
     <section class="panel">
       <div class="panel-encabezado"><h2>Mensajes nuevos <span class="conteo">${nuevos.length}</span></h2>
         <div class="acciones-encabezado">
@@ -2738,12 +3063,12 @@ function pintarBandejaMecanico() {
             ${m.peticion_id && !m.recibida_en ? botonRecibido(m.peticion_id)
               : `<button type="button" class="boton boton-icono" data-leido="${m.id}" aria-label="Marcar como leído (pasa al historial)" title="Marcar como leído (pasa al historial)">${icono("check")}</button>`}
           </span></div></li>`).join("")}</ul>`
-        : `<p class="vacio-chico">No tiene mensajes nuevos. Los leídos quedan guardados en el historial.</p>`}
+        : `<p class="vacio-chico">No tiene mensajes nuevos.</p>`}
     </section>
     <section class="panel">
       <div class="panel-encabezado"><h2>Historial con recepción</h2><span class="conteo">${mensajes.length} en total</span></div>
       <div class="barra-herramientas">${pestanasHistorial(filtro)}</div>
-      ${historial.length ? `<ul class="hilo hilo-alto">${historial.map((m) => {
+      ${historial.length ? porAnioYMes("mis-mensajes", historial, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.peticion_id ? !m.recibida_en : m.direccion !== "a_recepcion" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => {
         const propio = m.direccion === "a_recepcion";
         return burbujaMensaje(m, {
           propio,
@@ -2753,8 +3078,8 @@ function pintarBandejaMecanico() {
           nuevo: !propio && !m.leido,
           extra: m.peticion_id && !m.recibida_en ? botonRecibido(m.peticion_id) : "",
         });
-      }).join("")}</ul>`
-        : `<div class="vacio">${icono("bandeja")}<strong>${filtro === "todos" ? "Sin mensajes" : "Nada en este filtro"}</strong><span>Aquí queda guardado todo lo que habla con recepción, y los reportes sobre su trabajo.</span></div>`}
+      }).join("")}</ul>` })
+        : `<div class="vacio">${icono("bandeja")}<strong>${filtro === "todos" ? "Sin mensajes" : "Nada en este filtro"}</strong></div>`}
     </section>`;
 
   $("#vista").querySelectorAll("[data-leido]").forEach((b) => b.addEventListener("click", async () => {
@@ -2778,7 +3103,7 @@ function escribirARecepcion() {
   const activos = trabajosActivos();
   abrirFormulario({
     titulo: "Escribir a recepción",
-    subtitulo: "Pida material o herramientas, o avise algo del proyecto",
+    subtitulo: "",
     campos: [
       {
         nombre: "orden_id", etiqueta: "Proyecto", tipo: "select", completo: true, textoVacio: activos.length > 1 ? "Ninguno en especial" : "",
@@ -2817,6 +3142,10 @@ function pintarReportes() {
   const { reportes } = estado.datos;
   const campos = camposReporte();
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "reparacion", icono: "reporte", texto: "Abiertos", n: reportes.filter((r) => r.estado === "abierto").length },
+      { tono: "listo", icono: "check", texto: "Resueltos", n: reportes.filter((r) => r.estado === "resuelto").length },
+    ], "Mis reportes")}
     <div class="rejilla-dos">
       <section class="panel">
         <div class="panel-encabezado"><h2>Nuevo reporte</h2></div>
@@ -2828,7 +3157,7 @@ function pintarReportes() {
       </section>
       <section class="panel">
         <div class="panel-encabezado"><h2>Mis reportes</h2><span class="conteo">${reportes.length}</span></div>
-        ${reportes.length ? `<ul class="lista">${reportes.map((r) => `
+        ${reportes.length ? porAnioYMes("mis-reportes", reportes, { nombres: ["reporte", "reportes"], contenido: (items) => `<ul class="lista">${items.map((r) => `
           <li class="reporte">
             <div class="reporte-arriba">
               <span class="insignia insignia-neutra">${esc(TIPOS_REPORTE[r.tipo])}</span>
@@ -2838,8 +3167,8 @@ function pintarReportes() {
             <p>${esc(r.descripcion)}</p>
             <div class="pie-reporte"><span class="texto-tenue">${fechaHora(r.fecha)}${r.orden_id ? ` · Proyecto #${r.orden_id}` : ""}</span>
               ${r.tiene_pdf ? botonPdf(`/mecanico/reportes/${r.id}/pdf`) : ""}</div>
-          </li>`).join("")}</ul>`
-          : `<div class="vacio">${icono("reporte")}<strong>Sin reportes</strong><span>Si algo falla en el taller, avise desde aquí.</span></div>`}
+          </li>`).join("")}</ul>` })
+          : `<div class="vacio">${icono("reporte")}<strong>Sin reportes</strong></div>`}
       </section>
     </div>`;
 
@@ -2902,15 +3231,6 @@ function pintarPerfil() {
                 <span>${abierta ? "Disponible" : `Desde ${n.minimo} cr. (${n.nombre})`}</span>
               </div>`;
             }).join("")}</div>
-
-            <h3 class="seccion-titulo">Cómo se ganan</h3>
-            <table class="tabla-puntos">
-              <thead><tr><th>Calificación</th>${Object.values(CATEGORIAS).map((c) => `<th class="numero">${c.nombre}</th>`).join("")}</tr></thead>
-              <tbody>${CALIFICACIONES.map((c) => `<tr><td>${esc(c.nombre)}</td>${Object.keys(CATEGORIAS).map((cat) => {
-                const puntos = puntosPor(c.clave, cat);
-                return `<td class="numero ${puntos > 0 ? "positivo" : "negativo"}">${conSigno(puntos)}</td>`;
-              }).join("")}</tr>`).join("")}</tbody>
-            </table>
           </div>
         </section>
 
@@ -2955,9 +3275,7 @@ function pintarPerfil() {
 
         <section class="panel">
           <div class="panel-encabezado"><h2>Historial de créditos</h2></div>
-          ${p.historial.length ? `<ul class="lista">${p.historial.map((m) => `
-            <li><div class="fila-lista"><span class="principal"><strong>${esc(m.motivo)}</strong><span>${fechaHora(m.fecha)}</span></span>
-              <strong class="${m.puntos > 0 ? "positivo" : m.puntos < 0 ? "negativo" : "texto-tenue"}">${conSigno(m.puntos)}</strong></div></li>`).join("")}</ul>`
+          ${p.historial.length ? historialCreditos("mis-creditos", p.historial)
             : `<p class="vacio-chico">Todavía no tiene movimientos.</p>`}
         </section>
       </div>
@@ -2987,8 +3305,14 @@ function pintarPerfil() {
 // Lo que antes se explicaba en cada página ahora vive aquí: se abre con la «i» del encabezado o con «?».
 const AYUDA_PERSONAL = {
   resumen: {
-    para: "Muestra de un vistazo cómo está el taller hoy: cuántos vehículos hay, cuáles están listos, los clientes y los repuestos que se están acabando.",
-    pasos: ["Mire las tarjetas de arriba para ver los totales del día.", "En «Órdenes por estado» vea cuántos proyectos hay en cada etapa.", "En «Trabajo en curso» toque un proyecto para abrir su detalle."],
+    para: "Muestra de un vistazo cómo está el taller hoy: qué auto está en cada etapa, qué hay que atender y qué se entrega primero.",
+    pasos: [
+      "Arriba está el taller: cada auto es un proyecto, en la bahía de su etapa. Tóquelo para abrirlo; los rojos ya pasaron su fecha límite. Caben seis por bahía, primero los más urgentes.",
+      "En «Para atender» toque un cuadro para ir a resolverlo. Los grises con un check están al día.",
+      "«Próximas entregas» ordena los proyectos por los días que faltan para su fecha límite.",
+      "En «Proyectos por estado» cada curva es una etapa: mientras más alta, más proyectos tiene. Lo rojo, debajo de la línea, son los vencidos.",
+      "En «Mecánicos» se ve quién está libre; si está ocupado, toque la placa para abrir su proyecto. «Almacén» muestra los repuestos con menos unidades.",
+    ],
     notas: ["Los números se actualizan cada vez que entra a la sección."],
   },
   ordenes: {
@@ -3013,7 +3337,7 @@ const AYUDA_PERSONAL = {
       "Avisos: trabajos listos y problemas que surgieron; márquelos como leídos.",
       "Mensajes: arriba los nuevos y abajo el historial de cada mecánico. Responda o escriba uno nuevo.",
     ],
-    notas: ["Los mensajes leídos no se borran: pasan al historial.", "El número en cada pestaña indica lo que falta atender."],
+    notas: ["Los mensajes leídos no se borran: pasan al historial.", "Arriba, cada estación muestra lo que falta atender: tóquela para verlo."],
   },
   cobros: {
     para: "Todo lo que se cobra: pagos de los trabajos, pagos anticipados (pestaña «Anticipos») y venta de repuestos sueltos, con el saldo pendiente de cada proyecto.",
@@ -3052,8 +3376,9 @@ const AYUDA_PERSONAL = {
   puntuaciones: {
     para: "Calificación de los líderes y créditos (fama) de los mecánicos.",
     pasos: [
-      "En «Líderes que culminaron un proyecto» revise lo que cada líder dio a sus acompañantes.",
-      "Califique al líder: Excelente, Bueno, Con fallas o Requiere retrabajo. Al calificarlo, el proyecto queda entregado.",
+      "En «Líderes por calificar» revise lo que cada líder dio a sus acompañantes.",
+      "Se ven hasta tres líderes al frente y cualquiera de ellos se puede calificar. Los demás se asoman a los lados: tráigalos con las flechas, tocándolos o deslizando con el dedo.",
+      "Califique al líder: Excelente, Bueno, Con fallas o Requiere retrabajo. Puede hacerlo antes o después de entregar el vehículo.",
       "Use el ajuste manual para sumar o restar créditos con un motivo.",
     ],
     notas: [
@@ -3064,7 +3389,7 @@ const AYUDA_PERSONAL = {
   },
   vehiculos: {
     para: "Registro de vehículos, organizados por escala de trabajo.",
-    pasos: ["Use «Nuevo vehículo»: placa, marca, modelo, año, dueño y escala.", "Filtre por escala con las pestañas.", "Con el reloj abra el historial del vehículo: sus proyectos, lo gastado y lo que debe."],
+    pasos: ["Use «Nuevo vehículo»: placa, marca, modelo, año, dueño y escala.", "Toque una estación de arriba para ver solo esa escala, o clasifique por tipo de auto.", "Con el reloj abra el historial del vehículo: sus proyectos, lo gastado y lo que debe."],
     notas: ["Recepción registra vehículos; solo la administración los edita o elimina.", "La escala decide qué nivel de líder necesita el trabajo."],
   },
   clientes: {
@@ -3118,7 +3443,8 @@ const FLUJO_PERSONAL = [
   "Cree el proyecto: líder, equipo, problema y fecha límite.",
   "El equipo trabaja; atienda la bandeja (material, reportes y mensajes).",
   "Cuando el líder lo marca listo, cobre el trabajo.",
-  "Califique al líder en Puntuaciones: el proyecto queda entregado.",
+  "Entregue el vehículo desde su proyecto.",
+  "Califique al líder en Puntuaciones, antes o después de entregar.",
 ];
 const FLUJO_MECANICO = [
   "Recepción le asigna un trabajo.",
@@ -3194,9 +3520,9 @@ Object.assign(AYUDA_PERSONAL, {
     notas: ["Solo se cancela una tarea que nadie ha aceptado.", "Al marcar realizada una tarea de «Recibir producto», la cantidad entra sola al almacén."],
   },
   administracion: {
-    para: "Panel de la administración: el archivo de reportes y de comprobantes de cobro en PDF, el historial de entregas y los traslados realizados.",
+    para: "Panel de la administración: el archivo de reportes y de facturas de cobro en PDF, el historial de entregas y los traslados realizados.",
     pasos: ["En «Reportes (PDF)» abra o descargue la copia en PDF de cualquier reporte.",
-      "En «Comprobantes de cobro (PDF)» está cada pago, anticipo y venta con su comprobante y la nota que guardó el sistema.", "En «Historial de entregas» revise el material enviado y si el mecánico lo recibió.", "En «Tareas de traslado realizadas» vea lo que hicieron los auxiliares."],
+      "En «Facturas» está cada pago, anticipo y venta con su factura y la nota que guardó el sistema.", "En «Historial de entregas» revise el material enviado y si el mecánico lo recibió.", "En «Tareas de traslado realizadas» vea lo que hicieron los auxiliares."],
     notas: ["«Hojas y listados» descarga los reportes y los cobros en Excel, o el listado de reportes en PDF, para archivar o imprimir.",
       "Cada reporte guarda su copia en PDF en el momento en que se envía.", "Las cuentas se crean en «Cuentas», incluidas las de auxiliar de operaciones y traslado."],
   },
@@ -3205,21 +3531,28 @@ AYUDA_PERSONAL.bandeja.pasos[0] = "Peticiones: «Aceptar y enviar» descuenta el
 AYUDA_PERSONAL.bandeja.notas.push("Cada reporte trae el botón «PDF» con la copia que se guardó al enviarlo.");
 AYUDA_MECANICO.bandeja.pasos.push("Cuando le envíen material verá «Producto enviado»: al tenerlo en la mano, presione «Recibido».");
 AYUDA_PERSONAL.usuarios.notas[0] = "Roles: Administración (todo), Recepción (el día a día), Mecánico (solo su área) y Auxiliar de operaciones y traslado (su bandeja y sus trabajos).";
+AYUDA_PERSONAL.usuarios.notas.push("Con el sobre de cada cuenta se guarda su correo. Si alguien olvida su contraseña, toca «¿Olvidó su contraseña?» en la pantalla de acceso y le llega a ese correo un código de 6 dígitos para poner una nueva. Las cuentas de mecánico sin correo usan el de su ficha.");
 AYUDA_PERSONAL.mecanicos.pasos.push("Elija el taller de cada mecánico: ahí le llevan las piezas que pide.");
-AYUDA_PERSONAL.cobros.notas.push("Cada pago, anticipo y venta guarda su comprobante en PDF: ábralo con «Comprobante» en «Ver pagos», en Ventas, en Anticipos o en Movimientos.");
+AYUDA_PERSONAL.cobros.notas.push("Cada pago, anticipo y venta guarda su factura en PDF: ábrala con «Factura» en «Ver pagos», en Ventas, en Anticipos o en Movimientos.");
 Object.assign(AYUDA_PERSONAL, {
   proveedores: {
     para: "Los proveedores (las productoras) y los pedidos de producto nuevo: qué se pidió, qué viene en camino y qué llegó.",
     pasos: [
-      "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su código, tanda (lote) y cantidad. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
+      "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad; el código sale solo. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
       "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
-      "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión (placa, conductor, empresa) y la factura.",
+      "Cuando el proveedor lo despache, use «Marcar en camino»: anote el camión y copie de su factura la tanda (lote) y el costo de cada producto. Se ve el total de cada producto y el total a pagar.",
+      "Si la factura llega aparte, use «Factura del proveedor».",
+      "Con la factura registrada aparece «Pagar»: elija la forma de pago y queda el comprobante para imprimir y firmar.",
       "Cuando llegue, la administración presiona «Recibido»: el producto entra al almacén y puede «Avisar que llegó» al proveedor.",
       "Si algo llegó dañado, la administración usa «Reportar daño»: se descuenta del almacén y queda un reporte en PDF para enviarlo.",
     ],
     notas: [
-      "Cada pedido guarda su comprobante en PDF con los productos, códigos, tandas y el camión que lo trajo.",
+      "La tanda y el costo los pone el proveedor: una vez guardada la factura ya no se cambian.",
+      "El comprobante de pago lleva la firma de quien hizo el pedido, con el nombre de su cuenta.",
+      "Cada pedido guarda su PDF con los productos, códigos, tandas, totales y el camión que lo trajo.",
+      "En «Historial de pedidos» cada mes tiene su total y su reporte en Excel de todo lo comprado.",
       "En «Historial de pedidos» se busca por código, proveedor, producto, tanda o camión.",
+      "Los pagos a proveedores no entran en el cierre de caja.",
       "El correo del taller se toma del archivo .correo_taller (no se sube a GitHub).",
     ],
   },
@@ -3227,10 +3560,10 @@ Object.assign(AYUDA_PERSONAL, {
 AYUDA_PERSONAL.cobros.pasos.push("«Pagos retrasados» muestra a los clientes con un mes o más sin pagar, del más atrasado al más reciente.");
 AYUDA_PERSONAL.cobros.pasos.push("«Historial por mes» guarda los cobros por año y por mes; al pasar diciembre empieza un año nuevo.");
 AYUDA_PERSONAL.cobros.notas.push("La deuda corre desde que el trabajo quedó listo: al cumplir un mes sin pagar se marca «1 mes de retraso», y así cada mes.");
-AYUDA_PERSONAL.cobros.notas.push("El buscador filtra mientras escribe, en cualquier pestaña: cliente, placa, número, comprobante o ID.");
+AYUDA_PERSONAL.cobros.notas.push("El buscador filtra mientras escribe, en cualquier pestaña: cliente, placa, número, factura o ID.");
 AYUDA_PERSONAL.traslados.pasos = [
   "Use «Nuevo traslado» y elija si es de material (recibir mercadería u otro) o de un auto (traerlo al taller o llevarlo al cliente).",
-  "Las pestañas «Material» y «Autos» separan los traslados; abajo se filtran por asignar, en curso o realizados.",
+  "Las estaciones «Material por mover» y «Autos por mover» separan los traslados; abajo se filtran por asignar, en curso o realizados.",
   "Al aceptar una petición de material se crea solo el traslado de la pieza al taller del mecánico.",
   "En «Entregas de material» vea quién llevó cada pieza y cuándo el mecánico confirmó que la recibió.",
 ];
@@ -3297,7 +3630,7 @@ document.addEventListener("keydown", (evento) => {
 /** Hace subir los números de las tarjetas de estadísticas al entrar a una sección. */
 function animarNumeros(raiz) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  raiz.querySelectorAll(".estadistica .valor").forEach((el) => {
+  raiz.querySelectorAll(".estadistica .valor, .columna-estado strong, .cifra").forEach((el) => {
     if (el.children.length) return;
     const texto = el.textContent.trim();
     const esDinero = texto.startsWith("L");
@@ -3350,6 +3683,98 @@ async function descargarPdf(ruta, nombre) {
 const botonPdf = (ruta, texto = "PDF") =>
   `<button type="button" class="boton boton-secundario boton-chico boton-pdf" data-pdf="${ruta}" title="Ver la copia en PDF">${icono("documento")} ${texto}</button>`;
 
+// ===================== Cobro registrado: la factura lista para imprimir =====================
+/** Manda el PDF a la impresora desde un marco oculto, sin salir de la página. */
+async function imprimirPdf(ruta) {
+  const url = await intentar(() => bajarPdf(ruta));
+  if (!url) return;
+  $("#marco-imprimir")?.remove();
+  const marco = Object.assign(document.createElement("iframe"), { id: "marco-imprimir", title: "Factura para imprimir", src: url });
+  marco.addEventListener("load", () => {
+    try {
+      marco.contentWindow.focus();
+      marco.contentWindow.print();
+    } catch {
+      aviso("Este navegador no imprime directo: abra la factura con «Ver PDF» e imprímala desde ahí", "error");
+    }
+  });
+  document.body.append(marco);
+}
+
+const botonesFactura = (c) => `
+  <button type="button" class="boton boton-icono" data-imprimir="${c.pdf}" aria-label="Imprimir la factura ${esc(c.numero)}" title="Imprimir factura">${icono("imprimir")}</button>
+  ${botonPdf(c.pdf, "Factura")}
+  <button type="button" class="boton boton-icono" data-pdf-descargar="${c.pdf}" data-nombre="factura-${esc(c.numero)}.pdf" aria-label="Descargar la factura ${esc(c.numero)}" title="Descargar factura">${icono("descargar")}</button>`;
+
+/** Ventana que sale al terminar un cobro. `cobro`: {numero, pdf, titulo, monto, pagador, concepto, saldo}. */
+function ventanaCobrado(cobro) {
+  abrirDialogo(`
+    ${encabezadoDialogo(esc(cobro.titulo), `Factura ${esc(cobro.numero)}`)}
+    <div class="dialogo-cuerpo cobrado">
+      <div class="ranura-ticket"></div>
+      <div class="salida-ticket"><div class="ticket">
+        <span class="sello-ticket">${icono("check")}</span>
+        <strong class="monto-ticket">${dinero(cobro.monto)}</strong>
+        <dl>
+          <div><dt>Factura</dt><dd class="mono">${esc(cobro.numero)}</dd></div>
+          <div><dt>Pagó</dt><dd>${esc(cobro.pagador)}</dd></div>
+          <div><dt>Concepto</dt><dd>${esc(cobro.concepto)}</dd></div>
+          ${cobro.saldo == null ? "" : `<div><dt>Saldo</dt><dd>${cobro.saldo > 0 ? dinero(cobro.saldo) : "Pagado por completo"}</dd></div>`}
+        </dl>
+      </div></div>
+    </div>
+    <div class="dialogo-pie">
+      <button type="button" class="boton boton-secundario separar" data-cerrar>Cerrar</button>
+      <button type="button" class="boton boton-secundario" data-pdf-descargar="${cobro.pdf}" data-nombre="factura-${esc(cobro.numero)}.pdf">${icono("descargar")} Descargar</button>
+      <button type="button" class="boton boton-secundario" data-pdf="${cobro.pdf}">${icono("documento")} Ver PDF</button>
+      <button type="button" class="boton boton-primario" data-imprimir="${cobro.pdf}">${icono("imprimir")} Imprimir factura</button>
+    </div>`, (raiz) => $("[data-imprimir]", raiz).focus());
+}
+
+// ===================== Historial de cobros: por mes, por año y búsqueda global =====================
+const TIPOS_COBRO = { pago: ["Pago", "insignia-ok"], anticipo: ["Anticipo", "insignia-premium"], venta: ["Venta", "insignia-lujo"] };
+const sinTildes = (texto) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const sumarMontos = (cobros) => cobros.reduce((total, c) => total + c.monto, 0);
+
+/** Todo lo que se puede buscar de un cobro: cada palabra escrita tiene que aparecer aquí. */
+function textoDeCobro(c) {
+  const [anio, mes, dia] = c.fecha.slice(0, 10).split("-");
+  return sinTildes([
+    c.numero, TIPOS_COBRO[c.tipo][0], c.concepto, c.cliente, c.pagador, c.identidad, c.identidad?.replaceAll("-", ""), c.metodo, c.nota,
+    c.registrado_por, c.monto, dinero(c.monto), `${dia}/${mes}/${anio}`, c.fecha.slice(0, 10), `${Number(dia)} de ${MESES[mes - 1]} de ${anio}`,
+  ].filter((parte) => parte != null).join(" "));
+}
+
+const tablaHistorial = (cobros) => `<div class="tabla-contenedor"><table>
+  <thead><tr><th>Fecha</th><th>Factura</th><th class="concepto-cobro">Concepto</th><th>Pagó</th><th class="numero">Monto</th><th></th></tr></thead>
+  <tbody>${cobros.map((c) => `<tr>
+    <td class="sin-saltos"><div class="celda-doble"><strong>${fecha(c.fecha.slice(0, 10))}</strong><span>${c.fecha.slice(11, 16)}</span></div></td>
+    <td><div class="celda-doble"><strong class="mono">${esc(c.numero)}</strong><span><span class="insignia ${TIPOS_COBRO[c.tipo][1]}">${TIPOS_COBRO[c.tipo][0]}</span></span></div></td>
+    <td><div class="celda-doble"><strong>${esc(c.concepto)}</strong>${c.cliente ? `<span>${esc(c.cliente)}</span>` : ""}</div></td>
+    <td><div class="celda-doble"><strong>${esc(c.pagador ?? "—")}</strong><span class="mono">${esc(c.identidad ?? "")}</span></div></td>
+    <td class="numero"><div class="celda-doble"><strong>${dinero(c.monto)}</strong><span>${esc(c.metodo[0].toUpperCase() + c.metodo.slice(1))}</span></div></td>
+    <td class="acciones-fila">${botonesFactura(c)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+
+const botonesPeriodo = (periodo) => `
+  <button type="button" class="boton boton-secundario boton-chico" data-pdf="/cobros/archivo/${periodo}/pdf">${icono("documento")} PDF</button>
+  ${estado.yo.rol === "administrador" ? `<button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/cobros/archivo/${periodo}/xlsx" data-nombre="cobros-${periodo}.xlsx">${icono("excel")} Excel</button>` : ""}`;
+
+function pintarHistorialCobros() {
+  const todos = estado.datos.historialCobros;
+  const palabras = sinTildes(estado.busqueda).split(/\s+/).filter(Boolean);
+  const lista = palabras.length ? todos.filter((c) => { const texto = textoDeCobro(c); return palabras.every((p) => texto.includes(p)); }) : todos;
+  $("#vista").innerHTML = `
+    <section class="panel buscador-global">
+      <label class="buscador">${icono("buscar")}
+        <input id="busqueda" type="search" placeholder="Factura, cliente, identidad, placa, monto, fecha…" value="${esc(estado.busqueda)}" aria-label="Buscar un cobro en todos los años" autocomplete="off" />
+      </label>
+      <span class="conteo" aria-live="polite">${plural(lista.length, "cobro", "cobros")} · ${dinero(sumarMontos(lista))}</span>
+    </section>
+    <section class="panel">${htmlHistorialMensual(lista, palabras.length > 0, true)}</section>`;
+  conectarBusqueda();
+}
+
 // ===================== Material enviado: «Recibido» =====================
 async function confirmarRecibido(boton) {
   const resultado = await intentar(() => api(`/mecanico/peticiones/${boton.dataset.recibido}/recibido`, { metodo: "POST" }));
@@ -3366,6 +3791,8 @@ const botonRecibido = (peticionId, ordenId) =>
 document.addEventListener("click", (evento) => {
   const pdf = evento.target.closest("[data-pdf]");
   if (pdf) abrirPdf(pdf.dataset.pdf);
+  const impresion = evento.target.closest("[data-imprimir]");
+  if (impresion) imprimirPdf(impresion.dataset.imprimir);
   const descarga = evento.target.closest("[data-pdf-descargar]");
   if (descarga) descargarPdf(descarga.dataset.pdfDescargar, descarga.dataset.nombre);
   const recibido = evento.target.closest("[data-recibido]");
@@ -3435,7 +3862,7 @@ function formularioTarea() {
   const vehiculos = [...estado.datos.vehiculos].sort((a, b) => a.placa.localeCompare(b.placa));
   abrirFormulario({
     titulo: "Nuevo traslado",
-    subtitulo: "Traslado de material o de un auto",
+    subtitulo: "",
     campos: [
       {
         nombre: "tipo", etiqueta: "¿Qué hay que hacer?", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true,
@@ -3465,8 +3892,7 @@ function formularioTarea() {
         nombre: "repuesto_id", etiqueta: "Producto que llega", tipo: "select", requerido: true, grupo: "producto",
         opciones: estado.datos.repuestos.map((r) => ({ valor: r.id, texto: `${r.nombre} · hay ${r.existencia}` })),
       },
-      { nombre: "cantidad", etiqueta: "Cantidad", tipo: "number", requerido: true, min: 1, max: 1000, paso: 1, porDefecto: 1, grupo: "producto",
-        ayuda: "Al marcarla realizada, entra al almacén" },
+      { nombre: "cantidad", etiqueta: "Cantidad", tipo: "number", requerido: true, min: 1, max: 1000, paso: 1, porDefecto: 1, grupo: "producto" },
       { nombre: "titulo", etiqueta: "Título", maxlength: 120, completo: true, ayuda: "Si lo deja vacío se arma solo (en «Otra tarea» es obligatorio)" },
       { nombre: "detalle", etiqueta: "Indicaciones", tipo: "textarea", maxlength: 500, completo: true, ayuda: "Dirección, a quién buscar, horarios…" },
       {
@@ -3496,10 +3922,14 @@ function formularioTarea() {
 
 /** Historial de material enviado: quién lo llevó y cuándo lo recibió el mecánico. */
 function tablaEntregas(entregas) {
-  if (!entregas.length) return `<div class="vacio">${icono("camion")}<strong>Sin entregas todavía</strong><span>Cuando se acepte una petición de material aparecerá aquí.</span></div>`;
-  return `<div class="tabla-contenedor"><table>
+  if (!entregas.length) return `<div class="vacio">${icono("camion")}<strong>Sin entregas todavía</strong></div>`;
+  const sinConfirmar = (items) => items.filter((e) => !e.recibida_en).length;
+  return porAnioYMes("entregas", entregas, {
+    fechaDe: (e) => e.fecha_respuesta ?? e.fecha,
+    resumen: (items) => `${plural(items.length, "entrega", "entregas")}${sinConfirmar(items) ? ` · ${sinConfirmar(items)} sin confirmar` : ""}`,
+    contenido: (items) => `<div class="tabla-contenedor"><table>
     <thead><tr><th>Aprobada</th><th>Material</th><th>Proyecto</th><th>Para</th><th>Traslado</th><th>Recibido</th></tr></thead>
-    <tbody>${entregas.map((e) => `<tr>
+    <tbody>${items.map((e) => `<tr>
       <td class="sin-saltos">${e.fecha_respuesta ? fechaHora(e.fecha_respuesta) : "—"}</td>
       <td><strong>${esc(e.repuesto)}</strong> × ${e.cantidad}</td>
       <td><div class="celda-doble"><strong>#${e.orden_id}</strong><span class="placa">${esc(e.placa)}</span></div></td>
@@ -3507,8 +3937,14 @@ function tablaEntregas(entregas) {
       <td><div class="celda-doble">${e.estado_traslado ? insigniaEstadoTarea(e.estado_traslado) : `<span class="texto-tenue">—</span>`}
         <span>${e.auxiliar ? esc(e.auxiliar) : "Sin auxiliar todavía"}${e.entregada_en ? ` · ${fechaHora(e.entregada_en)}` : ""}</span></div></td>
       <td>${e.recibida_en ? `<span class="insignia insignia-ok">${icono("check")}${fechaHora(e.recibida_en)}</span>` : `<span class="insignia insignia-baja">Esperando</span>`}</td>
-    </tr>`).join("")}</tbody></table></div>`;
+    </tr>`).join("")}</tbody></table></div>` });
 }
+
+/** Traslados realizados, por año y mes. */
+const tareasHechas = (clave, hechas, opciones) => porAnioYMes(clave, hechas, {
+  fechaDe: (t) => t.realizada_en ?? t.fecha, nombres: ["traslado", "traslados"],
+  contenido: (items) => `<div class="rejilla-tareas">${items.map((t) => tarjetaTarea(t, "", opciones)).join("")}</div>`,
+});
 
 // Traslados de material (piezas, mercadería) y de autos (traerlos o llevarlos)
 const GRUPOS_TRASLADO = {
@@ -3524,36 +3960,31 @@ function pintarTraslados() {
   const de = (g) => tareas.filter((t) => GRUPOS_TRASLADO[g].tipos.includes(t.tipo));
   const activos = (lista) => lista.filter((t) => t.estado !== "realizada");
   const sinConfirmar = entregas.filter((e) => !e.recibida_en);
-  const pestanas = [
-    ...Object.entries(GRUPOS_TRASLADO).map(([clave, g]) => [clave, `${icono(g.icono)} ${g.nombre}`, activos(de(clave)).length]),
-    ["entregas", `${icono("repuestos")} Entregas de material`, sinConfirmar.length],
-  ];
   let contenido = "";
   if (grupo === "entregas") {
     contenido = tablaEntregas(entregas);
   } else {
     const delGrupo = de(grupo);
     const lista = filtro === "todos" ? delGrupo : delGrupo.filter((t) => t.estado === filtro);
+    const porHacer = activos(lista);
+    const hechas = lista.filter((t) => t.estado === "realizada");
     contenido = `
       <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
         ${ESTADOS_FILTRO_TRASLADO.map(([clave, texto]) => `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-estado-traslado="${clave}">${texto}
           <span class="cuenta-pestana">${clave === "todos" ? delGrupo.length : delGrupo.filter((t) => t.estado === clave).length}</span></button>`).join("")}
       </div></div>
-      ${lista.length ? `<div class="rejilla-tareas">${lista.map((t) => tarjetaTarea(t,
-          t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>`
-        : `<div class="vacio">${icono(GRUPOS_TRASLADO[grupo].icono)}<strong>Nada por aquí</strong><span>${filtro === "pendiente" ? `Use «Nuevo traslado» para mover ${grupo === "autos" ? "un auto" : "material"}.` : "No hay traslados en este estado."}</span></div>`}`;
+      ${porHacer.length ? `<div class="rejilla-tareas">${porHacer.map((t) => tarjetaTarea(t,
+          t.estado === "pendiente" && !t.peticion_id ? `<button type="button" class="boton boton-peligro boton-chico" data-cancelar-tarea="${t.id}">${icono("cerrar")} Cancelar</button>` : "")).join("")}</div>` : ""}
+      ${hechas.length ? tareasHechas(`traslados-${grupo}`, hechas) : ""}
+      ${lista.length ? "" : `<div class="vacio">${icono(GRUPOS_TRASLADO[grupo].icono)}<strong>Nada por aquí</strong></div>`}`;
   }
   $("#vista").innerHTML = `
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("caja")} Material por mover</span><span class="valor">${activos(de("material")).length}</span><span class="detalle">piezas y mercadería</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("vehiculos")} Autos por mover</span><span class="valor">${activos(de("autos")).length}</span><span class="detalle">traer o llevar</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Realizados</span><span class="valor">${tareas.filter((t) => t.estado === "realizada").length}</span><span class="detalle">traslados terminados</span></div>
-      <div class="panel estadistica ${sinConfirmar.length ? "alerta" : ""}"><span class="etiqueta">${icono("repuestos")} Sin confirmar</span><span class="valor">${sinConfirmar.length}</span><span class="detalle">material que el mecánico no ha marcado recibido</span></div>
-    </div>
+    ${estaciones([
+      { tono: "reparacion", icono: "caja", texto: "Material por mover", n: activos(de("material")).length, clave: "material" },
+      { tono: "recibido", icono: "vehiculos", texto: "Autos por mover", n: activos(de("autos")).length, clave: "autos" },
+      { tono: sinConfirmar.length ? "peligro" : "listo", icono: "repuestos", texto: "Entregas sin confirmar", n: sinConfirmar.length, detalle: `de ${plural(entregas.length, "envío", "envíos")}`, clave: "entregas" },
+    ].map((e) => ({ ...e, datos: `data-grupo-traslado="${e.clave}"`, activa: e.clave === grupo })), "Traslados")}
     <section class="panel">
-      <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
-        ${pestanas.map(([clave, texto, n]) => `<button type="button" class="pestana-filtro ${clave === grupo ? "activa" : ""}" data-grupo-traslado="${clave}">${texto} <span class="cuenta-pestana">${n}</span></button>`).join("")}
-      </div></div>
       ${contenido}
     </section>`;
 
@@ -3583,7 +4014,7 @@ const insigniaPedido = (e) => `<span class="insignia ${ESTADOS_PEDIDO[e].clase}"
 async function abrirCorreo(pedidoId, motivo, danoId) {
   const correo = await intentar(() => api(`/pedidos/${pedidoId}/correo?motivo=${motivo}${danoId ? `&dano_id=${danoId}` : ""}`));
   if (!correo) return;
-  if (!correo.para) aviso("Ese proveedor no tiene correo: agréguelo en la pestaña «Proveedores»", "error");
+  if (!correo.para) aviso("Ese proveedor no tiene correo: agréguelo en la estación «Proveedores»", "error");
   location.href = correo.enlace;
 }
 
@@ -3602,6 +4033,8 @@ function lineaPedido(p) {
 
 function tarjetaPedido(p) {
   const acciones = [];
+  if (!p.factura_en) acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-factura-pedido="${p.id}">${icono("documento")} Factura del proveedor</button>`);
+  else if (!p.pagado) acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-pagar-pedido="${p.id}">${icono("dinero")} Pagar</button>`);
   if (p.estado === "pedido") {
     acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="pedido">${icono("correo")} Enviar por correo</button>`);
     acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-en-camino="${p.id}">${icono("camion")} Marcar en camino</button>`);
@@ -3615,37 +4048,85 @@ function tarjetaPedido(p) {
     acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="recibido">${icono("correo")} Avisar que llegó</button>`);
     if (esAdmin()) acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-dano-pedido="${p.id}">${icono("alerta")} Reportar daño</button>`);
   }
-  acciones.push(botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante"));
+  acciones.push(botonPdf(`/pedidos/${p.id}/pdf`, "Pedido"));
+  if (p.pagado) {
+    acciones.push(botonPdf(`/pedidos/${p.id}/comprobante-pago`, "Pago"));
+    acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-imprimir="/pedidos/${p.id}/comprobante-pago">${icono("imprimir")} Imprimir comprobante</button>`);
+  }
   return `
     <article class="panel tarjeta-pedido estado-${p.estado}">
       <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
       <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
       ${lineaPedido(p)}
-      <ul class="productos-pedido">${p.productos.map((d) => `
-        <li><strong>${esc(d.producto)} × ${d.cantidad}</strong>
-          <span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span>
-          ${!d.repuesto_id ? `<span class="insignia insignia-lujo">Nuevo</span>` : ""}
-          ${d.danados ? `<span class="insignia insignia-peligro">${d.danados} dañados</span>` : ""}</li>`).join("")}</ul>
-      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong> · ${esc(p.camion_descripcion ?? "")}
+      ${tablaFactura(p)}
+      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}
         <span>${esc(p.conductor ?? "")}${p.empresa_transporte ? ` · ${esc(p.empresa_transporte)}` : ""}${p.factura_proveedor ? ` · factura ${esc(p.factura_proveedor)}` : ""}</span></div></div>` : ""}
       ${p.danos.length ? `<ul class="danos-pedido">${p.danos.map((n) => `
         <li>${icono("alerta")}<span><strong>${esc(n.numero)}</strong> · ${esc(n.producto)} × ${n.cantidad} · «${esc(n.descripcion)}»</span>
           ${botonPdf(`/danos/${n.id}/pdf`)}
           <button type="button" class="boton boton-secundario boton-chico" data-correo-pedido="${p.id}" data-motivo="dano" data-dano="${n.id}">${icono("correo")} Enviar reporte</button></li>`).join("")}</ul>` : ""}
-      ${p.total ? `<span class="texto-tenue">Total del pedido: <strong>${dinero(p.total)}</strong>${p.notas ? ` · ${esc(p.notas)}` : ""}</span>` : ""}
+      ${p.pagado ? `<div class="pago-pedido">${icono("check")}<span><strong>Pagado</strong> · ${esc(METODOS_PAGO[p.metodo_pago] ?? "")} · ${fechaHora(p.fecha_pago)}</span></div>` : ""}
+      ${p.notas ? `<span class="texto-tenue">${esc(p.notas)}</span>` : ""}
       <div class="acciones-tarjeta">${acciones.join("")}</div>
     </article>`;
 }
 
+/**
+ * Producto por producto con su tanda, costo y total, y abajo el total a pagar.
+ * Con «editable» la tanda y el costo se escriben (una sola vez, desde la factura del proveedor).
+ */
+function tablaFactura(p, editable = false) {
+  const filas = p.productos.map((d) => `<tr data-detalle="${d.id}" data-cantidad="${d.cantidad}">
+    <td><div class="celda-doble"><strong>${esc(d.producto)}</strong><span class="mono">${esc(d.codigo)}</span></div>
+      ${!d.repuesto_id ? `<span class="insignia insignia-lujo">Nuevo</span>` : ""}${d.danados ? `<span class="insignia insignia-peligro">${d.danados} dañados</span>` : ""}</td>
+    <td class="numero">${d.cantidad}</td>
+    <td>${editable ? `<input data-f="tanda" maxlength="40" aria-label="Tanda de ${esc(d.producto)}" />` : `<span class="mono">${esc(d.tanda ?? "—")}</span>`}</td>
+    <td class="numero">${editable ? `<input data-f="costo_unitario" type="number" min="0.01" step="any" aria-label="Costo unitario de ${esc(d.producto)}" />` : d.costo_unitario ? dinero(d.costo_unitario) : "—"}</td>
+    <td class="numero"><strong data-f="total">${d.costo_unitario ? dinero(d.total) : "—"}</strong></td>
+  </tr>`).join("");
+  return `<div class="factura-pedido ${editable ? "editable" : ""}"><table>
+    <thead><tr><th>Producto</th><th class="numero">Cant.</th><th>Tanda</th><th class="numero">Costo unit.</th><th class="numero">Total</th></tr></thead>
+    <tbody>${filas}</tbody></table>
+    <div class="total-pagar"><span>Total a pagar</span><strong data-f="gran-total">${p.factura_en || editable ? dinero(p.total) : "Pendiente"}</strong></div></div>`;
+}
+
+/** Conecta la tabla editable: total de cada producto y total a pagar mientras se escribe; devuelve cómo leerla. */
+function conectarFactura(raiz) {
+  const tabla = $(".factura-pedido.editable", raiz);
+  if (!tabla) return () => null;
+  const filas = [...tabla.querySelectorAll("tr[data-detalle]")];
+  const recalcular = () => {
+    let total = 0;
+    for (const fila of filas) {
+      const costo = Number(fila.querySelector('[data-f="costo_unitario"]').value) || 0;
+      const subtotal = costo * Number(fila.dataset.cantidad);
+      total += subtotal;
+      fila.querySelector('[data-f="total"]').textContent = costo ? dinero(subtotal) : "—";
+    }
+    tabla.querySelector('[data-f="gran-total"]').textContent = dinero(total);
+  };
+  tabla.addEventListener("input", recalcular);
+  recalcular();
+  // null: no se llenó nada; si se llenó algo, tiene que estar todo
+  return () => {
+    const productos = filas.map((fila) => ({
+      detalle_id: Number(fila.dataset.detalle),
+      tanda: fila.querySelector('[data-f="tanda"]').value.trim(),
+      costo_unitario: Number(fila.querySelector('[data-f="costo_unitario"]').value) || 0,
+    }));
+    if (productos.every((d) => !d.tanda && !d.costo_unitario)) return null;
+    if (productos.some((d) => !d.tanda || d.costo_unitario <= 0)) throw new Error("Complete la tanda y el costo de todos los productos, como vienen en la factura");
+    return productos;
+  };
+}
+
 function filaProductoPedido() {
-  const opciones = estado.datos.repuestos.map((r) => `<option value="${r.id}">${esc(r.nombre)} · hay ${r.existencia}</option>`).join("");
+  const opciones = estado.datos.repuestos.map((r) => `<option value="${r.id}" data-codigo="${esc(r.codigo ?? "")}">${esc(r.nombre)} · ${esc(r.codigo ?? "")} · hay ${r.existencia}</option>`).join("");
   return `<div class="fila-producto">
     <div class="campo"><label>Producto</label><select data-c="repuesto_id" required><option value="">Seleccione…</option><option value="nuevo">Producto nuevo…</option>${opciones}</select></div>
-    <div class="campo solo-nuevo"><label>Nombre del producto nuevo</label><input data-c="producto" minlength="2" maxlength="100" /></div>
-    <div class="campo"><label>Código</label><input data-c="codigo" required maxlength="40" /></div>
-    <div class="campo"><label>Tanda (lote)</label><input data-c="tanda" maxlength="40" /></div>
+    <div class="campo"><label>Código</label><input class="codigo-auto mono" readonly tabindex="-1" placeholder="—" /></div>
     <div class="campo"><label>Cantidad</label><input data-c="cantidad" type="number" min="1" max="10000" step="1" value="1" required /></div>
-    <div class="campo"><label>Costo unitario (L)</label><input data-c="costo_unitario" type="number" min="1" step="any" /></div>
+    <div class="campo solo-nuevo"><label>Nombre del producto</label><input data-c="producto" minlength="2" maxlength="100" /></div>
     <div class="campo solo-nuevo"><label>Precio de venta (L)</label><input data-c="precio_venta" type="number" min="1" step="any" /></div>
     <button type="button" class="boton boton-icono peligro quitar-producto" aria-label="Quitar producto" title="Quitar producto">${icono("borrar")}</button>
   </div>`;
@@ -3659,7 +4140,7 @@ function formularioPedido(proveedorId) {
   }
   abrirDialogo(`
     <form id="formulario-pedido" novalidate>
-      ${encabezadoDialogo("Nuevo pedido a proveedor", "Se guarda en el historial con su comprobante en PDF")}
+      ${encabezadoDialogo("Nuevo pedido a proveedor", "")}
       <div class="dialogo-cuerpo">
         <div class="rejilla-campos">
           <div class="campo completo"><label for="pedido-proveedor">Proveedor</label>
@@ -3680,13 +4161,16 @@ function formularioPedido(proveedorId) {
     const lista = $("#productos-pedido", raiz);
     const conectar = (fila) => {
       const select = fila.querySelector('[data-c="repuesto_id"]');
-      const sincronizar = () => fila.querySelectorAll(".solo-nuevo").forEach((caja) => {
+      const sincronizar = () => {
         const nuevo = select.value === "nuevo";
-        caja.hidden = !nuevo;
-        const control = caja.querySelector("input");
-        control.disabled = !nuevo;
-        control.required = nuevo;
-      });
+        fila.querySelector(".codigo-auto").value = nuevo ? "Se asigna solo" : select.selectedOptions[0]?.dataset.codigo ?? "";
+        fila.querySelectorAll(".solo-nuevo").forEach((caja) => {
+          caja.hidden = !nuevo;
+          const control = caja.querySelector("input");
+          control.disabled = !nuevo;
+          control.required = nuevo;
+        });
+      };
       select.addEventListener("change", sincronizar);
       sincronizar();
       fila.querySelector(".quitar-producto").addEventListener("click", () => {
@@ -3711,8 +4195,7 @@ function formularioPedido(proveedorId) {
         const nuevo = valor("repuesto_id") === "nuevo";
         return {
           repuesto_id: nuevo ? null : Number(valor("repuesto_id")), producto: nuevo ? valor("producto") : null,
-          codigo: valor("codigo"), tanda: valor("tanda") || null, cantidad: numero("cantidad"),
-          costo_unitario: numero("costo_unitario"), precio_venta: nuevo ? numero("precio_venta") : null,
+          cantidad: numero("cantidad"), precio_venta: nuevo ? numero("precio_venta") : null,
         };
       });
       const boton = formulario.querySelector("[type=submit]");
@@ -3734,23 +4217,84 @@ function formularioPedido(proveedorId) {
   });
 }
 
-function formularioEnCamino(p) {
+/**
+ * Diálogo del despacho: los datos del camión (si «conCamion») y la factura del proveedor.
+ * La tanda y el costo se escriben una sola vez; después la tabla queda solo para ver.
+ */
+function dialogoFactura(p, conCamion) {
+  const cerrada = Boolean(p.factura_en);
+  const campo = (id, etiqueta, atributos = "", valor = p[id]) =>
+    `<div class="campo"><label for="f-${id}">${etiqueta}</label><input id="f-${id}" data-e="${id}" ${atributos} value="${esc(valor ?? "")}" /></div>`;
+  abrirDialogo(`
+    <form id="formulario-factura" class="dialogo-ancho" novalidate>
+      ${encabezadoDialogo(conCamion ? `${p.codigo} en camino` : `Factura de ${p.codigo}`, esc(p.proveedor))}
+      <div class="dialogo-cuerpo">
+        ${conCamion ? `<h3 class="seccion-titulo">${icono("camion")} Camión</h3>
+        <div class="rejilla-campos">
+          ${campo("camion_placa", "Placa del camión", 'required minlength="3" maxlength="15"')}
+          ${campo("camion_descripcion", "Camión", 'maxlength="60" placeholder="Marca, modelo y color"')}
+          ${campo("conductor", "Conductor", 'required minlength="3" maxlength="100"')}
+          ${campo("empresa_transporte", "Empresa de transporte", 'maxlength="100"')}
+          ${campo("fecha_estimada", "Llegada estimada", `type="date" min="${hoy()}"`)}
+        </div>` : ""}
+        <h3 class="seccion-titulo">${icono(cerrada ? "candado" : "documento")} Factura del proveedor</h3>
+        <div class="rejilla-campos">${campo("factura_proveedor", "Número de factura o guía", `maxlength="40" ${cerrada ? "readonly" : ""}`)}</div>
+        ${tablaFactura(p, !cerrada)}
+        <p class="mensaje-error" id="error-factura" aria-live="polite"></p>
+      </div>
+      <div class="dialogo-pie">
+        <button type="button" class="boton boton-secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton boton-primario">${icono(conCamion ? "camion" : "check")} ${conCamion ? "Guardar: va en camino" : "Guardar factura"}</button>
+      </div>
+    </form>`, (raiz) => {
+    const leerFactura = conectarFactura(raiz);
+    const formulario = $("#formulario-factura", raiz);
+    formulario.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const error = $("#error-factura", raiz);
+      error.textContent = "";
+      if (!formularioValido(formulario, error)) return;
+      const datos = {};
+      formulario.querySelectorAll("[data-e]").forEach((c) => { datos[c.dataset.e] = c.value.trim() || null; });
+      const boton = formulario.querySelector("[type=submit]");
+      boton.disabled = true;
+      try {
+        datos.productos = leerFactura();
+        if (!conCamion && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto");
+        await api(`/pedidos/${p.id}/${conCamion ? "en-camino" : "factura"}`, { metodo: "POST", datos });
+        dialogo.close();
+        aviso(conCamion ? `${p.codigo} va en camino al taller` : `Factura de ${p.codigo} guardada: ya se puede pagar`);
+        await refrescar();
+      } catch (e) {
+        if (!(e instanceof ErrorSilencioso)) error.textContent = e.message;
+      } finally {
+        boton.disabled = false;
+      }
+    });
+  });
+}
+
+const formularioEnCamino = (p) => dialogoFactura(p, true);
+
+function formularioPagoPedido(p) {
   abrirFormulario({
-    titulo: `${p.codigo} en camino`,
-    subtitulo: `${p.proveedor} · el camión queda en el comprobante del pedido`,
-    campos: [
-      { nombre: "camion_placa", etiqueta: "Placa del camión", requerido: true, minlength: 3, maxlength: 15 },
-      { nombre: "camion_descripcion", etiqueta: "Camión", maxlength: 60, ayuda: "Marca, modelo y color" },
-      { nombre: "conductor", etiqueta: "Conductor", requerido: true, minlength: 3, maxlength: 100 },
-      { nombre: "empresa_transporte", etiqueta: "Empresa de transporte", maxlength: 100 },
-      { nombre: "factura_proveedor", etiqueta: "Factura o guía del proveedor", maxlength: 40 },
-      { nombre: "fecha_estimada", etiqueta: "Llegada estimada", tipo: "date", min: hoy() },
-    ],
-    valores: p,
-    textoBoton: "Guardar: va en camino",
-    enviar: async (datos) => {
-      await api(`/pedidos/${p.id}/en-camino`, { metodo: "POST", datos });
-      aviso(`${p.codigo} va en camino al taller`);
+    titulo: `Pagar ${p.codigo}`,
+    subtitulo: `${p.proveedor} · ${dinero(p.total)}`,
+    campos: [{
+      nombre: "metodo", etiqueta: "Forma de pago", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true, porDefecto: "transferencia",
+      opciones: Object.entries(METODOS_PAGO).map(([valor, texto]) => ({ valor, texto })),
+    }],
+    textoBoton: `Pagar ${dinero(p.total)}`,
+    enviar: (datos) => api(`/pedidos/${p.id}/pago`, { metodo: "POST", datos }),
+    alTerminar: (pagado) => {
+      const ruta = `/pedidos/${pagado.id}/comprobante-pago`;
+      abrirDialogo(`
+        ${encabezadoDialogo(`${pagado.codigo} pagado`, `${esc(pagado.proveedor)} · ${dinero(pagado.total)}`)}
+        <div class="dialogo-cuerpo"><div class="firma-pedido">${icono("editar")}<div><strong>${esc(pagado.creado_por_nombre ?? pagado.creado_por ?? "")}</strong><span>Firma en el comprobante</span></div></div></div>
+        <div class="dialogo-pie">
+          <button type="button" class="boton boton-secundario" data-pdf-descargar="${ruta}" data-nombre="pago-${esc(pagado.codigo)}.pdf">${icono("descargar")} Descargar</button>
+          <button type="button" class="boton boton-primario" data-imprimir="${ruta}">${icono("imprimir")} Imprimir comprobante</button>
+        </div>`, (raiz) => $("[data-imprimir]", raiz).focus());
     },
   });
 }
@@ -3759,7 +4303,7 @@ function formularioDano(p) {
   const productos = p.productos.filter((d) => d.cantidad > d.danados);
   abrirFormulario({
     titulo: `Producto dañado · ${p.codigo}`,
-    subtitulo: "Se descuenta del almacén y queda un reporte en PDF para el proveedor",
+    subtitulo: "Se descuenta del almacén",
     campos: [
       {
         nombre: "detalle_id", etiqueta: "Producto", tipo: "select", requerido: true, completo: true,
@@ -3780,7 +4324,7 @@ function formularioDano(p) {
 function formularioProveedor(proveedor) {
   abrirFormulario({
     titulo: proveedor ? `Editar ${proveedor.nombre}` : "Nuevo proveedor",
-    subtitulo: "A su correo se le mandan los pedidos, los avisos de llegada y los reportes de daño",
+    subtitulo: "",
     campos: [
       { nombre: "nombre", etiqueta: "Nombre", requerido: true, minlength: 3, maxlength: 100, completo: true },
       { nombre: "contacto", etiqueta: "Persona de contacto", maxlength: 100 },
@@ -3806,17 +4350,22 @@ function pintarProveedores() {
   const enCurso = pedidos.filter((p) => p.estado !== "recibido");
   const mesActual = hoy().slice(0, 7);
   const danados = pedidos.reduce((total, p) => total + p.danos.reduce((t, n) => t + n.cantidad, 0), 0);
+  const porPagar = pedidos.filter((p) => p.factura_en && !p.pagado).length;
   const historial = pedidos.filter((p) => !termino || `${p.codigo} ${p.proveedor} ${p.factura_proveedor ?? ""} ${p.camion_placa ?? ""} ${p.conductor ?? ""} ${p.productos.map((d) => `${d.producto} ${d.codigo} ${d.tanda ?? ""}`).join(" ")}`.toLowerCase().includes(termino));
   let contenido;
   if (pestana === "curso") {
     contenido = enCurso.length ? `<div class="rejilla-tareas">${enCurso.map(tarjetaPedido).join("")}</div>`
-      : `<div class="vacio">${icono("camion")}<strong>No hay pedidos en curso</strong><span>Use «Nuevo pedido» para pedir producto a un proveedor.</span></div>`;
+      : `<div class="vacio">${icono("camion")}<strong>No hay pedidos en curso</strong></div>`;
   } else if (pestana === "historial") {
     contenido = `
       <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
         <input id="buscar-pedidos" type="search" placeholder="Buscar por código, proveedor, producto, tanda, camión…" value="${esc(estado.buscarPedidos ?? "")}" aria-label="Buscar pedidos" autocomplete="off" /></label>
         <span class="conteo">${plural(historial.length, "pedido", "pedidos")}</span></div>
-      ${historial.length ? `<div class="rejilla-tareas">${historial.map(tarjetaPedido).join("")}</div>`
+      ${historial.length ? porAnioYMes("pedidos", historial, {
+        nombres: ["pedido", "pedidos"], buscando: Boolean(termino),
+        total: (items) => dinero(items.reduce((suma, p) => suma + (p.total || 0), 0)),
+        extra: (periodo) => periodo.length === 7 ? `<button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/compras/${periodo}/xlsx" data-nombre="compras-${periodo}.xlsx">${icono("excel")} Excel</button>` : "",
+        contenido: (items) => `<div class="rejilla-tareas">${items.map(tarjetaPedido).join("")}</div>` })
         : `<div class="vacio">${icono("buscar")}<strong>Sin resultados</strong><span>Pruebe con otras letras.</span></div>`}`;
   } else {
     contenido = proveedores.length ? `<div class="tabla-contenedor"><table>
@@ -3832,23 +4381,16 @@ function pintarProveedores() {
           <button type="button" class="boton boton-icono" data-editar-proveedor="${p.id}" aria-label="Editar proveedor">${icono("editar")}</button>
           ${esAdmin() ? `<button type="button" class="boton boton-icono peligro" data-eliminar-proveedor="${p.id}" aria-label="Eliminar proveedor">${icono("borrar")}</button>` : ""}
         </td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="vacio">${icono("fabrica")}<strong>Sin proveedores</strong><span>Agregue uno con «Nuevo proveedor».</span></div>`;
+      : `<div class="vacio">${icono("fabrica")}<strong>Sin proveedores</strong></div>`;
   }
   $("#vista").innerHTML = `
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("camion")} En camino</span><span class="valor">${pedidos.filter((p) => p.estado === "en_camino").length}</span><span class="detalle">vienen hacia el taller</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("documento")} Sin despachar</span><span class="valor">${pedidos.filter((p) => p.estado === "pedido").length}</span><span class="detalle">pedidos que el proveedor no ha enviado</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("check")} Recibidos este mes</span><span class="valor">${pedidos.filter((p) => p.fecha_recibido?.startsWith(mesActual)).length}</span><span class="detalle">de ${plural(pedidos.length, "pedido", "pedidos")} en el historial</span></div>
-      <div class="panel estadistica ${danados ? "alerta" : ""}"><span class="etiqueta">${icono("alerta")} Productos dañados</span><span class="valor">${danados}</span><span class="detalle">reportados a los proveedores</span></div>
-    </div>
+    ${estaciones([
+      { tono: "recibido", icono: "camion", texto: "Pedidos en curso", n: enCurso.length, detalle: `${pedidos.filter((p) => p.estado === "en_camino").length} en camino · ${pedidos.filter((p) => p.estado === "pedido").length} sin despachar`, clave: "curso" },
+      { tono: "listo", icono: "reloj", texto: "Historial de pedidos", n: pedidos.length, detalle: `${plural(pedidos.filter((p) => p.fecha_recibido?.startsWith(mesActual)).length, "recibido", "recibidos")} este mes${porPagar ? ` · ${porPagar} por pagar` : ""}${danados ? ` · ${plural(danados, "dañado", "dañados")}` : ""}`, clave: "historial" },
+      { tono: "turquesa", icono: "fabrica", texto: "Proveedores", n: proveedores.length, detalle: plural(proveedores.filter((p) => p.activo).length, "activo", "activos"), clave: "proveedores" },
+    ].map((e) => ({ ...e, datos: `data-pestana-proveedor="${e.clave}"`, activa: e.clave === pestana })), "Proveedores y pedidos")}
     <section class="panel">
-      <div class="barra-herramientas">
-        <div class="pestanas-filtro" role="tablist">
-          ${[["curso", "Pedidos en curso", enCurso.length], ["historial", "Historial de pedidos", pedidos.length], ["proveedores", "Proveedores", proveedores.length]].map(([clave, texto, n]) =>
-            `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-proveedor="${clave}">${texto} <span class="cuenta-pestana">${n}</span></button>`).join("")}
-        </div>
-        ${pestana === "proveedores" ? `<button type="button" class="boton boton-primario boton-chico" id="nuevo-proveedor">${icono("mas")} Nuevo proveedor</button>` : ""}
-      </div>
+      ${pestana === "proveedores" ? `<div class="panel-encabezado"><h2>Proveedores</h2><button type="button" class="boton boton-primario boton-chico" id="nuevo-proveedor">${icono("mas")} Nuevo proveedor</button></div>` : ""}
       ${contenido}
     </section>`;
 
@@ -3881,6 +4423,8 @@ function pintarProveedores() {
     b.addEventListener("click", () => abrirCorreo(Number(b.dataset.correoPedido), b.dataset.motivo, b.dataset.dano)));
   vista.querySelectorAll("[data-en-camino]").forEach((b) => b.addEventListener("click", () => formularioEnCamino(pedidoDe(b, "enCamino"))));
   vista.querySelectorAll("[data-dano-pedido]").forEach((b) => b.addEventListener("click", () => formularioDano(pedidoDe(b, "danoPedido"))));
+  vista.querySelectorAll("[data-factura-pedido]").forEach((b) => b.addEventListener("click", () => dialogoFactura(pedidoDe(b, "facturaPedido"), false)));
+  vista.querySelectorAll("[data-pagar-pedido]").forEach((b) => b.addEventListener("click", () => formularioPagoPedido(pedidoDe(b, "pagarPedido"))));
   vista.querySelectorAll("[data-cancelar-pedido]").forEach((b) => b.addEventListener("click", async () => {
     const p = pedidoDe(b, "cancelarPedido");
     if (await confirmar({ titulo: `¿Cancelar ${p.codigo}?`, texto: "Se quitará del historial. Solo se puede mientras el proveedor no lo despache.", boton: "Cancelar pedido" })
@@ -3902,12 +4446,10 @@ function pintarProveedores() {
 
 // ===================== Administración =====================
 function pintarAdministracion() {
-  const { reportesTaller: reportes, entregas, tareas, usuarios, comprobantes } = estado.datos;
+  const { reportesTaller: reportes, entregas, tareas, comprobantes } = estado.datos;
   const pestana = estado.pestanaAdmin ?? "reportes";
   const termino = (estado.buscarAdmin ?? "").toLowerCase();
-  const porRol = (rol) => usuarios.filter((u) => u.rol === rol).length;
   const filtrados = reportes.filter((r) => `${r.id} ${r.titulo} ${r.descripcion} ${r.mecanico} ${r.sobre_mecanico ?? ""}`.toLowerCase().includes(termino));
-  const pestanas = [["reportes", "Reportes (PDF)"], ["comprobantes", "Comprobantes de cobro (PDF)"], ["ayudantes", "Reportes de ayudantes"], ["entregas", "Historial de entregas"], ["tareas", "Traslados realizados"]];
   const avisosAyudantes = estado.datos.avisosAuxiliares;
   const cobrosFiltrados = comprobantes.filter((c) => `${c.numero} ${c.concepto} ${c.pagador} ${c.identidad ?? ""} ${c.nota}`.toLowerCase().includes(termino));
 
@@ -3917,9 +4459,11 @@ function pintarAdministracion() {
       <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
         <input id="buscar-admin" type="search" placeholder="Buscar por número, título o mecánico…" value="${esc(estado.buscarAdmin ?? "")}" aria-label="Buscar reportes" /></label>
         <span class="conteo">${filtrados.length} de ${reportes.length}</span></div>
-      ${filtrados.length ? `<div class="tabla-contenedor"><table>
+      ${filtrados.length ? porAnioYMes("admin-reportes", filtrados, {
+        nombres: ["reporte", "reportes"], buscando: Boolean(termino),
+        contenido: (items) => `<div class="tabla-contenedor"><table>
         <thead><tr><th>#</th><th>Enviado</th><th>Reporte</th><th>Tipo</th><th>Por</th><th>Estado</th><th></th></tr></thead>
-        <tbody>${filtrados.map((r) => `<tr>
+        <tbody>${items.map((r) => `<tr>
           <td class="mono">${r.id}</td>
           <td class="sin-saltos">${fechaHora(r.fecha)}</td>
           <td class="col-descripcion"><div class="celda-doble"><strong>${esc(r.titulo)}</strong><span>${r.orden_id ? `Proyecto #${r.orden_id}` : "Sin proyecto"}${r.sobre_mecanico ? ` · sobre ${esc(r.sobre_mecanico)}` : ""}</span></div></td>
@@ -3929,18 +4473,20 @@ function pintarAdministracion() {
           <td class="acciones-fila">
             ${r.tiene_pdf ? `${botonPdf(`/reportes/${r.id}/pdf`, "Ver")}
             <button type="button" class="boton boton-icono" data-pdf-descargar="/reportes/${r.id}/pdf" data-nombre="reporte-${r.id}.pdf" aria-label="Descargar PDF" title="Descargar PDF">${icono("descargar")}</button>` : `<span class="texto-tenue">Sin copia</span>`}
-          </td></tr>`).join("")}</tbody></table></div>`
-        : `<div class="vacio">${icono("documento")}<strong>${termino ? "Sin resultados" : "Todavía no hay reportes"}</strong><span>Cada reporte que envían los mecánicos guarda aquí su copia en PDF.</span></div>`}`;
+          </td></tr>`).join("")}</tbody></table></div>` })
+        : `<div class="vacio">${icono("documento")}<strong>${termino ? "Sin resultados" : "Todavía no hay reportes"}</strong></div>`}`;
   } else if (pestana === "comprobantes") {
     const nombreTipo = { pago: "Pago", anticipo: "Anticipo", venta: "Venta" };
     const claseTipo = { pago: "insignia-ok", anticipo: "insignia-premium", venta: "insignia-lujo" };
     contenido = `
       <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
-        <input id="buscar-admin" type="search" placeholder="Buscar por número, cliente, ID o nota…" value="${esc(estado.buscarAdmin ?? "")}" aria-label="Buscar comprobantes" /></label>
+        <input id="buscar-admin" type="search" placeholder="Buscar por número, cliente, ID o nota…" value="${esc(estado.buscarAdmin ?? "")}" aria-label="Buscar facturas" /></label>
         <span class="conteo">${cobrosFiltrados.length} de ${comprobantes.length}</span></div>
-      ${cobrosFiltrados.length ? `<div class="tabla-contenedor"><table>
-        <thead><tr><th>Comprobante</th><th>Fecha</th><th>Concepto</th><th>Pagó</th><th class="numero">Monto</th><th class="col-descripcion">Nota del sistema</th><th></th></tr></thead>
-        <tbody>${cobrosFiltrados.map((c) => `<tr>
+      ${cobrosFiltrados.length ? porAnioYMes("admin-facturas", cobrosFiltrados, {
+        nombres: ["factura", "facturas"], total: (items) => dinero(sumarMontos(items)), buscando: Boolean(termino),
+        contenido: (items) => `<div class="tabla-contenedor"><table>
+        <thead><tr><th>Factura</th><th>Fecha</th><th>Concepto</th><th>Pagó</th><th class="numero">Monto</th><th class="col-descripcion">Nota del sistema</th><th></th></tr></thead>
+        <tbody>${items.map((c) => `<tr>
           <td><div class="celda-doble"><strong class="mono">${esc(c.numero)}</strong><span><span class="insignia ${claseTipo[c.tipo]}">${nombreTipo[c.tipo]}</span></span></div></td>
           <td class="sin-saltos">${fechaHora(c.fecha)}</td>
           <td>${esc(c.concepto)}</td>
@@ -3948,34 +4494,37 @@ function pintarAdministracion() {
           <td class="numero"><strong>${dinero(c.monto)}</strong></td>
           <td class="col-descripcion nota-sistema">${icono("documento")}<span>${esc(c.nota)}${c.registrado_por ? ` · registró ${esc(c.registrado_por)}` : ""}</span></td>
           <td class="acciones-fila">${botonPdf(c.pdf, "Ver")}
-            <button type="button" class="boton boton-icono" data-pdf-descargar="${c.pdf}" data-nombre="comprobante-${c.numero}.pdf" aria-label="Descargar PDF" title="Descargar PDF">${icono("descargar")}</button></td>
-        </tr>`).join("")}</tbody></table></div>`
-        : `<div class="vacio">${icono("dinero")}<strong>${termino ? "Sin resultados" : "Todavía no hay cobros"}</strong><span>Cada pago, anticipo y venta guarda aquí su comprobante en PDF.</span></div>`}`;
+            <button type="button" class="boton boton-icono" data-pdf-descargar="${c.pdf}" data-nombre="factura-${c.numero}.pdf" aria-label="Descargar PDF" title="Descargar PDF">${icono("descargar")}</button></td>
+        </tr>`).join("")}</tbody></table></div>` })
+        : `<div class="vacio">${icono("dinero")}<strong>${termino ? "Sin resultados" : "Todavía no hay cobros"}</strong></div>`}`;
   } else if (pestana === "ayudantes") {
-    contenido = avisosAyudantes.length ? `<ul class="lista">${avisosAyudantes.map((a) => `
+    const filas = (items) => `<ul class="lista">${items.map((a) => `
       <li class="reporte ${a.estado === "abierto" ? "no-leida" : ""}"><div class="reporte-arriba">
         <span class="insignia ${a.tipo === "reporte" ? "insignia-peligro" : "insignia-premium"}">${a.tipo === "reporte" ? "Reporte" : "Aviso"}</span>
         <span class="insignia ${a.estado === "visto" ? "insignia-ok" : "insignia-baja"}">${a.estado === "visto" ? "Visto" : "Nuevo"}</span></div>
         <strong>${esc(a.titulo)}</strong><p>${esc(a.descripcion)}</p>
         <div class="pie-reporte"><span class="texto-tenue">${esc(a.autor)} · ${fechaHora(a.fecha)}${a.pedido_id ? ` · pedido PED-${String(a.pedido_id).padStart(6, "0")}` : ""}</span>
-          ${a.estado === "abierto" ? `<button type="button" class="boton boton-secundario boton-chico" data-visto-ayudante="${a.id}">${icono("check")} Marcar visto</button>` : ""}</div></li>`).join("")}</ul>`
-      : `<div class="vacio">${icono("reporte")}<strong>Sin reportes de ayudantes</strong><span>Lo que manden los ayudantes llega aquí.</span></div>`;
+          ${a.estado === "abierto" ? `<button type="button" class="boton boton-secundario boton-chico" data-visto-ayudante="${a.id}">${icono("check")} Marcar visto</button>` : ""}</div></li>`).join("")}</ul>`;
+    const sinVer = avisosAyudantes.filter((a) => a.estado === "abierto");
+    const vistos = avisosAyudantes.filter((a) => a.estado !== "abierto");
+    contenido = avisosAyudantes.length ? `${sinVer.length ? filas(sinVer) : ""}${vistos.length ? porAnioYMes("admin-ayudantes", vistos, { nombres: ["reporte", "reportes"], contenido: filas }) : ""}`
+      : `<div class="vacio">${icono("reporte")}<strong>Sin reportes de ayudantes</strong></div>`;
   } else if (pestana === "entregas") {
     contenido = tablaEntregas(entregas);
   } else {
     const hechas = tareas.filter((t) => t.estado === "realizada");
-    contenido = hechas.length ? `<div class="rejilla-tareas">${hechas.map((t) => tarjetaTarea(t)).join("")}</div>`
-      : `<div class="vacio">${icono("camion")}<strong>Sin tareas realizadas</strong><span>Lo que marquen los auxiliares como realizado queda aquí.</span></div>`;
+    contenido = hechas.length ? tareasHechas("admin-traslados", hechas)
+      : `<div class="vacio">${icono("camion")}<strong>Sin tareas realizadas</strong></div>`;
   }
 
   $("#vista").innerHTML = `
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("documento")} Documentos archivados</span><span class="valor">${reportes.filter((r) => r.tiene_pdf).length + comprobantes.length}</span><span class="detalle">${reportes.filter((r) => r.tiene_pdf).length} reportes · ${comprobantes.length} comprobantes de cobro</span></div>
-      <div class="panel estadistica alerta"><span class="etiqueta">${icono("repuestos")} Entregas sin confirmar</span><span class="valor">${entregas.filter((e) => !e.recibida_en).length}</span><span class="detalle">de ${entregas.length} ${entregas.length === 1 ? "envío" : "envíos"} de material</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("camion")} Traslados pendientes</span><span class="valor">${tareas.filter((t) => t.estado !== "realizada").length}</span><span class="detalle">por aceptar o en curso</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("usuarios")} Cuentas</span><span class="valor">${usuarios.length}</span>
-        <span class="detalle">${porRol("recepcion")} recepción · ${porRol("mecanico")} mecánicos · ${porRol("auxiliar")} auxiliares</span></div>
-    </div>
+    ${estaciones([
+      { tono: "reparacion", icono: "reporte", texto: "Reportes", n: reportes.length, detalle: `${reportes.filter((r) => r.estado === "abierto").length} abiertos`, clave: "reportes" },
+      { tono: "listo", icono: "dinero", texto: "Facturas", n: comprobantes.length, clave: "comprobantes" },
+      { tono: "oro", icono: "perfil", texto: "De ayudantes", n: avisosAyudantes.length, detalle: `${avisosAyudantes.filter((a) => a.estado === "abierto").length} sin ver`, clave: "ayudantes" },
+      { tono: entregas.some((e) => !e.recibida_en) ? "peligro" : "turquesa", icono: "repuestos", texto: "Entregas", n: entregas.length, detalle: `${entregas.filter((e) => !e.recibida_en).length} sin confirmar`, clave: "entregas" },
+      { tono: "recibido", icono: "camion", texto: "Traslados hechos", n: tareas.filter((x) => x.estado === "realizada").length, detalle: `${tareas.filter((x) => x.estado !== "realizada").length} pendientes`, clave: "tareas" },
+    ].map((e) => ({ ...e, datos: `data-pestana-admin="${e.clave}"`, activa: e.clave === pestana })), "Administración")}
     <section class="panel exportar">
       <div class="panel-encabezado"><h2>${icono("excel")} Hojas y listados</h2></div>
       <div class="botones-exportar">
@@ -3985,12 +4534,6 @@ function pintarAdministracion() {
       </div>
     </section>
     <section class="panel">
-      <div class="barra-herramientas"><div class="pestanas-filtro" role="tablist">
-        ${pestanas.map(([clave, texto]) => {
-          const n = clave === "ayudantes" ? avisosAyudantes.filter((a) => a.estado === "abierto").length : 0;
-          return `<button type="button" class="pestana-filtro ${clave === pestana ? "activa" : ""}" data-pestana-admin="${clave}">${texto}${n ? ` <span class="contador-pestana">${n}</span>` : ""}</button>`;
-        }).join("")}
-      </div></div>
       ${contenido}
     </section>`;
 
@@ -4015,13 +4558,18 @@ const misTareas = () => estado.datos.tareas.filter((t) => t.asignado_a === estad
 function pintarBandejaAuxiliar() {
   const nuevas = estado.datos.tareas.filter((t) => t.estado === "pendiente");
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "reparacion", icono: "bandeja", texto: "Trabajos por recibir", n: nuevas.length },
+      { tono: "recibido", icono: "correo", texto: "Mensajes nuevos", n: estado.datos.mensajes.filter((m) => m.direccion === "a_auxiliar" && !m.leido).length },
+      { tono: "listo", icono: "camion", texto: "En curso", n: misTareas().filter((x) => x.estado === "aceptada").length, href: "#/trabajos" },
+    ], "Bandeja")}
     <section class="panel">
       <div class="panel-encabezado"><h2>Trabajos por recibir <span class="conteo">${nuevas.length}</span></h2></div>
       ${nuevas.length ? `<div class="rejilla-tareas rejilla-tareas-panel">${nuevas.map((t) => tarjetaTarea(t,
           `<span class="texto-tenue para-quien">${t.asignado_a ? "Asignada a usted" : "Para cualquier auxiliar"}</span>
            <button type="button" class="boton boton-primario boton-chico" data-aceptar-tarea="${t.id}">${icono("check")} Aceptar</button>`,
           { verAuxiliar: false })).join("")}</div>`
-        : `<div class="vacio">${icono("bandeja")}<strong>No hay trabajos nuevos</strong><span>Cuando recepción le asigne algo, o apruebe una pieza para llevar, aparecerá aquí.</span></div>`}
+        : `<div class="vacio">${icono("bandeja")}<strong>No hay trabajos nuevos</strong></div>`}
     </section>
     ${htmlMensajesDelAyudante()}`;
   conectarMensajesDelAyudante();
@@ -4039,17 +4587,21 @@ function pintarTrabajosAuxiliar() {
   const enCurso = misTareas().filter((t) => t.estado === "aceptada");
   const hechas = misTareas().filter((t) => t.estado === "realizada");
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "reparacion", icono: "camion", texto: "En curso", n: enCurso.length },
+      { tono: "listo", icono: "check", texto: "Realizados", n: hechas.length },
+    ], "Trabajos")}
     <section class="panel">
       <div class="panel-encabezado"><h2>En curso <span class="conteo">${enCurso.length}</span></h2></div>
       ${enCurso.length ? `<div class="rejilla-tareas rejilla-tareas-panel">${enCurso.map((t) => tarjetaTarea(t,
           `<button type="button" class="boton boton-primario boton-chico" data-realizar-tarea="${t.id}">${icono("check")} Marcar realizado</button>`,
           { verAuxiliar: false })).join("")}</div>`
-        : `<div class="vacio">${icono("camion")}<strong>Sin trabajos en curso</strong><span>Acepte un trabajo en su bandeja para empezarlo.</span></div>`}
+        : `<div class="vacio">${icono("camion")}<strong>Sin trabajos en curso</strong></div>`}
     </section>
     <section class="panel">
       <div class="panel-encabezado"><h2>Realizados <span class="conteo">${hechas.length}</span></h2></div>
-      ${hechas.length ? `<div class="rejilla-tareas rejilla-tareas-panel">${hechas.map((t) => tarjetaTarea(t, "", { verAuxiliar: false })).join("")}</div>`
-        : `<p class="vacio-chico">Aquí quedan los trabajos que marque como realizados.</p>`}
+      ${hechas.length ? tareasHechas("mis-traslados", hechas, { verAuxiliar: false })
+        : `<p class="vacio-chico">Sin trabajos realizados.</p>`}
     </section>`;
   $("#vista").querySelectorAll("[data-realizar-tarea]").forEach((b) => b.addEventListener("click", () => {
     const tarea = porId(estado.datos.tareas, Number(b.dataset.realizarTarea));
@@ -4067,6 +4619,64 @@ function pintarTrabajosAuxiliar() {
 }
 
 
+// Explicaciones que antes estaban en las pantallas: ahora solo viven en la ayuda
+AYUDA_PERSONAL.puntuaciones.pasos.push("En «Historial» vea todas las puntuaciones: a quién, en qué proyecto, por qué y cuántos créditos. Fíltrelas o búsquelas por mecánico, placa o motivo.");
+AYUDA_PERSONAL.puntuaciones.notas.push(
+  "Con «Ajustar» se suben o bajan créditos a mano (números enteros) con un motivo que el mecánico ve en su historial; nunca bajan de 0.",
+  "Los reportes de los líderes se resuelven en la «Bandeja».",
+  "Un proyecto aparece para calificar cuando su líder lo marca como listo, y sigue ahí aunque ya se haya entregado.",
+);
+AYUDA_PERSONAL.ordenes.notas.push(
+  "Un proyecto nuevo empieza en «Recibido» y le llega al líder y a su equipo.",
+  "La escala se elige sola con el vehículo; si toca una escala, la lista muestra solo los vehículos de esa escala.",
+  "Los líderes salen ordenados de más a menos créditos. Los acompañantes ven el trabajo; el líder les asigna tareas, los califica y puede reportarlos.",
+  "Si el cliente no dio fecha de entrega, marque «No especificó».",
+  "Se puede entregar un vehículo con saldo pendiente: el resto se cobra en «Cobros».",
+  "Entregar no depende de calificar al mecánico: eso se hace aparte, en «Puntuaciones».",
+);
+AYUDA_PERSONAL.cobros.notas.push(
+  "«Producto individual» vende un repuesto suelto, sin proyecto, y lo descuenta del almacén.",
+  "Si el trabajo aún no está listo, el pago se registra solo como anticipo.",
+);
+AYUDA_PERSONAL.cobros.notas.push("Al terminar un cobro sale una ventana con la factura: puede imprimirla, verla o descargarla.");
+AYUDA_PERSONAL.cobros.notas.push("Cada proyecto aparece en el mes de su último pago, con su hora; si no ha pagado, en el mes en que ingresó. En «Pagos retrasados», en el mes en que empezó la deuda.");
+AYUDA_PERSONAL.historial = {
+  para: "Archivo de todos los cobros (pagos, anticipos y ventas), cada uno con su factura en PDF.",
+  pasos: [
+    "Escriba arriba para buscar un cobro en todos los años: factura, cliente, identidad, placa, concepto, forma de pago, monto o fecha. Puede combinar palabras, por ejemplo «octubre tarjeta».",
+    "Toque un año para ver sus meses y un mes para ver sus cobros.",
+    "En cada cobro puede imprimir, ver o descargar su factura.",
+    "Con «PDF» baje todos los cobros del mes o del año; la administración también puede bajarlos en Excel.",
+  ],
+  notas: [
+    "Al terminar cada mes, el sistema lo archiva solo. Cuando termina diciembre archiva el año completo y empieza el siguiente.",
+    "Si la administración anula un pago de un mes archivado, ese mes y su año se actualizan.",
+  ],
+};
+AYUDA_PERSONAL.bandeja.notas.push("Los mensajes leídos quedan guardados en el historial.");
+AYUDA_PERSONAL.movimientos.notas.push("Aquí aparecen los pagos, las ventas, las solicitudes aceptadas y los repuestos usados.");
+AYUDA_PERSONAL.traslados.notas.push("Use «Nuevo traslado» para mover material o un auto; el producto recibido entra al almacén al marcar la tarea como realizada.");
+AYUDA_PERSONAL.proveedores.notas.push(
+  "Al correo del proveedor se le mandan los pedidos, los avisos de llegada y los reportes de daño.",
+  "Cada pedido se guarda en el historial con su comprobante en PDF.",
+  "Los datos del camión quedan en el comprobante del pedido, y cada daño guarda un reporte en PDF para el proveedor.",
+);
+AYUDA_PERSONAL.mecanicos.notas.push("Los créditos no se editan en la ficha: cambian con la calificación de cada trabajo o con «Ajustar» en Puntuaciones.");
+for (const seccion of ["repuestos", "clientes", "mecanicos", "talleres", "usuarios", "movimientos", "proveedores", "administracion"]) {
+  AYUDA_PERSONAL[seccion].pasos.unshift("Arriba están las estaciones con sus cantidades: toque una para ver solo lo suyo. La encendida es la que está viendo.");
+}
+AYUDA_PERSONAL.talleres.notas.push("Al taller de cada mecánico le llevan los auxiliares las piezas y los vehículos.");
+for (const [ayudas, secciones] of [
+  [AYUDA_PERSONAL, ["ordenes", "bandeja", "cobros", "historial", "caja", "movimientos", "puntuaciones", "traslados", "proveedores", "administracion", "vehiculos"]],
+  [AYUDA_MECANICO, ["trabajos", "bandeja", "reportes", "perfil"]], [AYUDA_AUXILIAR, ["bandeja", "trabajos", "pedidos", "reportes"]],
+]) for (const seccion of secciones) ayudas[seccion]?.notas.push("Lo guardado va en desplegables: toque el año para ver sus meses y el mes para ver lo que contiene. Al pasar diciembre aparece el año nuevo.");
+AYUDA_MECANICO.trabajos.notas.push("Con «Enviar aviso» le cuenta a recepción cómo va sin terminar; al marcarlo listo, el mensaje va como nota.");
+AYUDA_MECANICO.bandeja.notas.push("Los mensajes leídos quedan guardados en el historial.");
+AYUDA_MECANICO.perfil.notas.push(
+  ...CALIFICACIONES.map((c) => `${c.nombre}: ${Object.entries(CATEGORIAS).map(([clave, cat]) => `${cat.nombre} ${conSigno(puntosPor(c.clave, clave))}`).join(" · ")} créditos.`),
+);
+AYUDA_AUXILIAR.trabajos.notas.push("Los trabajos que marque como realizados quedan en la lista de abajo.");
+
 // ===================== Cierre de caja =====================
 function pintarCaja() {
   const { caja, cierres } = estado.datos;
@@ -4079,17 +4689,17 @@ function pintarCaja() {
       ${esAdmin() ? `<button type="button" class="boton boton-secundario boton-chico" data-reabrir="${caja.cierre.id}">${icono("reloj")} Reabrir</button>` : ""}</div>`
       : `<div class="panel aviso-caja">${icono("registradora")}<div><strong>Caja abierta · ${fecha(caja.fecha)}</strong></div>
       <span class="insignia insignia-ok">Recibiendo cobros</span></div>`}
-    <div class="estadisticas">
-      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Cobrado hoy</span><span class="valor">${dinero(caja.total)}</span><span class="detalle">${plural(caja.cobros, "cobro", "cobros")}</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("registradora")} Efectivo esperado</span><span class="valor">${dinero(caja.efectivo)}</span><span class="detalle">lo que debe haber en caja</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("dinero")} Tarjeta</span><span class="valor">${dinero(caja.tarjeta)}</span><span class="detalle">pagos con POS</span></div>
-      <div class="panel estadistica"><span class="etiqueta">${icono("enviar")} Transferencia</span><span class="valor">${dinero(caja.transferencia)}</span><span class="detalle">depósitos y banca en línea</span></div>
-    </div>
+    ${estaciones([
+      { tono: "listo", icono: "check", texto: "Cobrado hoy", n: dinero(caja.total), detalle: plural(caja.cobros, "cobro", "cobros") },
+      { tono: "reparacion", icono: "registradora", texto: "Efectivo", n: dinero(caja.efectivo) },
+      { tono: "recibido", icono: "dinero", texto: "Tarjeta", n: dinero(caja.tarjeta) },
+      { tono: "turquesa", icono: "enviar", texto: "Transferencia", n: dinero(caja.transferencia) },
+    ], "Cobros del día")}
     <div class="rejilla-dos">
       <section class="panel">
         <div class="panel-encabezado"><h2>Cobros de hoy <span class="conteo">${caja.cobros}</span></h2></div>
         ${caja.detalle.length ? `<div class="tabla-contenedor"><table>
-          <thead><tr><th>Hora</th><th>Comprobante</th><th>Concepto</th><th>Forma</th><th class="numero">Monto</th><th></th></tr></thead>
+          <thead><tr><th>Hora</th><th>Factura</th><th>Concepto</th><th>Forma</th><th class="numero">Monto</th><th></th></tr></thead>
           <tbody>${caja.detalle.map((c) => `<tr><td class="mono">${esc(c.fecha.slice(11, 16))}</td><td class="mono">${esc(c.numero)}</td>
             <td>${esc(c.concepto)}</td><td>${esc(METODOS_PAGO[c.metodo] ?? c.metodo)}</td><td class="numero"><strong>${dinero(c.monto)}</strong></td>
             <td class="acciones-fila">${botonPdf(c.pdf)}</td></tr>`).join("")}</tbody></table></div>`
@@ -4112,16 +4722,18 @@ function pintarCaja() {
     </div>
     <section class="panel">
       <div class="panel-encabezado"><h2>Historial de cierres</h2><span class="conteo">${cierres.length}</span></div>
-      ${cierres.length ? `<div class="tabla-contenedor"><table>
+      ${cierres.length ? porAnioYMes("cierres", cierres, {
+        nombres: ["cierre", "cierres"], total: (items) => dinero(items.reduce((n, c) => n + c.total, 0)),
+        contenido: (items) => `<div class="tabla-contenedor"><table>
         <thead><tr><th>Día</th><th class="numero">Cobros</th><th class="numero">Total</th><th class="numero">Efectivo esperado</th><th class="numero">Contado</th><th>Diferencia</th><th>Cerró</th><th></th></tr></thead>
-        <tbody>${cierres.map((c) => {
+        <tbody>${items.map((c) => {
           const [texto, clase] = estadoDiferencia(c.diferencia);
           return `<tr><td><strong>${fecha(c.fecha)}</strong></td><td class="numero">${c.cobros}</td><td class="numero">${dinero(c.total)}</td>
             <td class="numero">${dinero(c.efectivo)}</td><td class="numero">${dinero(c.efectivo_contado)}</td>
             <td><span class="insignia ${clase}">${texto}</span></td><td>${esc(c.cerrado_por ?? "—")}</td>
             <td class="acciones-fila">${botonPdf(`/caja/cierres/${c.id}/pdf`)}</td></tr>`;
-        }).join("")}</tbody></table></div>`
-        : `<div class="vacio">${icono("registradora")}<strong>Sin cierres todavía</strong><span>Cada día que se cierre queda aquí con su PDF.</span></div>`}
+        }).join("")}</tbody></table></div>` })
+        : `<div class="vacio">${icono("registradora")}<strong>Sin cierres todavía</strong></div>`}
     </section>`;
 
   const contado = $("#efectivo-contado");
@@ -4188,10 +4800,10 @@ function htmlMensajesAyudantes() {
           <summary><span class="avatar">${esc(iniciales(c.nombre))}</span>
             <span class="principal"><strong>${esc(c.nombre)}</strong><span>${plural(c.mensajes.length, "mensaje", "mensajes")} · último: ${esc(c.mensajes.at(-1).asunto)}</span></span>
             <span class="texto-tenue fecha-conversacion">${fechaHora(c.mensajes.at(-1).fecha)}</span></summary>
-          <ul class="hilo">${c.mensajes.map((m) => burbujaMensaje(m, {
+          ${porAnioYMes(`ayudante-${c.id}`, c.mensajes, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.direccion !== "a_auxiliar" && !m.leido, contenido: (items) => `<ul class="hilo">${items.map((m) => burbujaMensaje(m, {
             propio: m.direccion === "a_auxiliar", quien: m.direccion === "a_auxiliar" ? `${m.remitente} → ${m.auxiliar}` : m.auxiliar,
             nota: m.leido ? "Leído" : "Sin leer",
-          })).join("")}</ul>
+          })).join("")}</ul>` })}
         </details>`).join("")}</div>` : `<p class="vacio-chico">Todavía no hay mensajes con los ayudantes.</p>`}
     </section>`;
 }
@@ -4199,7 +4811,7 @@ function htmlMensajesAyudantes() {
 function mensajeAAyudantes(valores = {}) {
   abrirFormulario({
     titulo: "Mensaje a los ayudantes",
-    subtitulo: "Les llega a su bandeja",
+    subtitulo: "",
     valores,
     campos: [
       {
@@ -4225,26 +4837,32 @@ function mensajeAAyudantes(valores = {}) {
 function pintarPedidosAuxiliar() {
   const { pedidos } = estado.datos;
   const enCamino = pedidos.filter((p) => p.estado === "en_camino");
-  const recibidos = pedidos.filter((p) => p.estado === "recibido").slice(0, 10);
+  const recibidos = pedidos.filter((p) => p.estado === "recibido");
   const tarjeta = (p, accion) => `
     <article class="panel tarjeta-pedido estado-${p.estado}">
       <div class="arriba"><strong class="mono">${esc(p.codigo)}</strong>${insigniaPedido(p.estado)}</div>
       <strong class="titulo-tarea">${icono("fabrica")} ${esc(p.proveedor)}</strong>
       ${lineaPedido(p)}
       <ul class="productos-pedido">${p.productos.map((d) => `<li><strong>${esc(d.producto)} × ${d.cantidad}</strong><span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span></li>`).join("")}</ul>
-      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong> · ${esc(p.camion_descripcion ?? "")}<span>${esc(p.conductor ?? "")}</span></div></div>` : ""}
+      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}<span>${esc(p.conductor ?? "")}</span></div></div>` : ""}
       <div class="acciones-tarjeta">${accion}${botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante")}</div>
     </article>`;
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "recibido", icono: "camion", texto: "En camino", n: enCamino.length },
+      { tono: "listo", icono: "check", texto: "Recibidos", n: pedidos.filter((p) => p.estado === "recibido").length },
+    ], "Pedidos")}
     <section class="panel">
       <div class="panel-encabezado"><h2>Viene en camino <span class="conteo">${enCamino.length}</span></h2></div>
       ${enCamino.length ? `<div class="rejilla-tareas">${enCamino.map((p) => tarjeta(p,
           `<button type="button" class="boton boton-primario boton-chico" data-confirmar-pedido="${p.id}">${icono("check")} Confirmar que llegó</button>`)).join("")}</div>`
-        : `<div class="vacio">${icono("camion")}<strong>No viene nada en camino</strong><span>Cuando un proveedor despache un pedido, aparecerá aquí.</span></div>`}
+        : `<div class="vacio">${icono("camion")}<strong>No viene nada en camino</strong></div>`}
     </section>
     <section class="panel">
-      <div class="panel-encabezado"><h2>Recibidos hace poco <span class="conteo">${recibidos.length}</span></h2></div>
-      ${recibidos.length ? `<div class="rejilla-tareas">${recibidos.map((p) => tarjeta(p, `<span class="texto-tenue para-quien">Recibió ${esc(p.recibido_por ?? "—")}</span>`)).join("")}</div>`
+      <div class="panel-encabezado"><h2>Recibidos <span class="conteo">${recibidos.length}</span></h2></div>
+      ${recibidos.length ? porAnioYMes("pedidos-recibidos", recibidos, {
+        fechaDe: (p) => p.fecha_recibido ?? p.fecha, nombres: ["pedido", "pedidos"],
+        contenido: (items) => `<div class="rejilla-tareas">${items.map((p) => tarjeta(p, `<span class="texto-tenue para-quien">Recibió ${esc(p.recibido_por ?? "—")}</span>`)).join("")}</div>` })
         : `<p class="vacio-chico">Todavía no se ha recibido nada.</p>`}
     </section>`;
   $("#vista").querySelectorAll("[data-confirmar-pedido]").forEach((b) => b.addEventListener("click", async () => {
@@ -4270,6 +4888,10 @@ function pintarReportesAuxiliar() {
     { nombre: "pedido_id", etiqueta: "Pedido relacionado", tipo: "select", textoVacio: "Ninguno", opciones: pedidos.map((p) => ({ valor: p.id, texto: `${p.codigo} · ${p.proveedor}` })) },
   ];
   $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "reparacion", icono: "enviar", texto: "Enviados", n: avisos.filter((a) => a.estado !== "visto").length },
+      { tono: "listo", icono: "check", texto: "Vistos por administración", n: avisos.filter((a) => a.estado === "visto").length },
+    ], "Reportes y avisos")}
     <div class="rejilla-dos">
       <section class="panel">
         <div class="panel-encabezado"><h2>Nuevo reporte o aviso</h2></div>
@@ -4281,12 +4903,12 @@ function pintarReportesAuxiliar() {
       </section>
       <section class="panel">
         <div class="panel-encabezado"><h2>Mis reportes y avisos</h2><span class="conteo">${avisos.length}</span></div>
-        ${avisos.length ? `<ul class="lista">${avisos.map((a) => `
+        ${avisos.length ? porAnioYMes("mis-avisos", avisos, { nombres: ["registro", "registros"], contenido: (items) => `<ul class="lista">${items.map((a) => `
           <li class="reporte"><div class="reporte-arriba">
             <span class="insignia ${a.tipo === "reporte" ? "insignia-peligro" : "insignia-premium"}">${a.tipo === "reporte" ? "Reporte" : "Aviso"}</span>
             <span class="insignia ${a.estado === "visto" ? "insignia-ok" : "insignia-baja"}">${a.estado === "visto" ? "Visto por administración" : "Enviado"}</span></div>
-            <strong>${esc(a.titulo)}</strong><p>${esc(a.descripcion)}</p><span class="texto-tenue">${fechaHora(a.fecha)}</span></li>`).join("")}</ul>`
-          : `<div class="vacio">${icono("reporte")}<strong>Sin reportes</strong><span>Mantenga al tanto a la administración desde aquí.</span></div>`}
+            <strong>${esc(a.titulo)}</strong><p>${esc(a.descripcion)}</p><span class="texto-tenue">${fechaHora(a.fecha)}</span></li>`).join("")}</ul>` })
+          : `<div class="vacio">${icono("reporte")}<strong>Sin reportes</strong></div>`}
       </section>
     </div>`;
   const formulario = $("#formulario-aviso");
@@ -4315,11 +4937,11 @@ function htmlMensajesDelAyudante() {
           ${nuevos.length ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-mensajes-ayudante">Marcar todo como leído</button>` : ""}
           <button type="button" class="boton boton-primario boton-chico" id="escribir-recepcion-ayudante">${icono("enviar")} Escribir a recepción</button>
         </div></div>
-      ${historial.length ? `<ul class="hilo hilo-alto">${historial.map((m) => burbujaMensaje(m, {
+      ${historial.length ? porAnioYMes("mis-mensajes", historial, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.direccion === "a_auxiliar" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => burbujaMensaje(m, {
         propio: m.direccion === "a_recepcion", quien: m.direccion === "a_recepcion" ? "Usted → Recepción" : m.remitente,
         nota: m.direccion === "a_recepcion" ? (m.leido ? "Leído por recepción" : "Enviado") : m.leido ? "" : "Nuevo",
         nuevo: m.direccion === "a_auxiliar" && !m.leido,
-      })).join("")}</ul>` : `<p class="vacio-chico">Todavía no hay mensajes con recepción.</p>`}
+      })).join("")}</ul>` }) : `<p class="vacio-chico">Todavía no hay mensajes con recepción.</p>`}
     </section>`;
 }
 
@@ -4330,7 +4952,7 @@ function conectarMensajesDelAyudante() {
   });
   $("#escribir-recepcion-ayudante")?.addEventListener("click", () => abrirFormulario({
     titulo: "Escribir a recepción",
-    subtitulo: "Pida algo o avise cómo va un trabajo",
+    subtitulo: "",
     campos: [
       { nombre: "asunto", etiqueta: "Asunto", requerido: true, minlength: 3, maxlength: 100, completo: true },
       { nombre: "texto", etiqueta: "Mensaje", tipo: "textarea", requerido: true, minlength: 3, maxlength: 1000, completo: true },
@@ -4348,7 +4970,7 @@ function conectarMensajesDelAyudante() {
 // Las secciones de recepción y administración se agrupan, de lo más usado a lo menos
 const GRUPOS_MENU = [
   { clave: "taller", titulo: "Taller", vistas: ["resumen", "ordenes", "bandeja", "puntuaciones"] },
-  { clave: "dinero", titulo: "Dinero", vistas: ["cobros", "caja", "movimientos"] },
+  { clave: "dinero", titulo: "Dinero", vistas: ["cobros", "historial", "caja", "movimientos"] },
   { clave: "inventario", titulo: "Inventario y compras", vistas: ["repuestos", "proveedores", "traslados"] },
   { clave: "registros", titulo: "Registros", vistas: ["vehiculos", "clientes", "mecanicos", "talleres"] },
   { clave: "administracion", titulo: "Administración", vistas: ["administracion", "usuarios"] },
@@ -4364,6 +4986,7 @@ const VISTAS_PERSONAL = {
     cuenta: () => pendientesBandeja() },
   cobros: { titulo: "Cobros", icono: "dinero", pintar: pintarCobros,
     boton: "Registrar pago", nuevo: () => elegirTipoDePago(), cuenta: () => estado.datos.cobros.filter((c) => c.saldo > 0).length },
+  historial: { titulo: "Historial de cobros", icono: "factura", pintar: pintarHistorialCobros, cuenta: () => estado.datos.historialCobros.length },
   caja: { titulo: "Cierre de caja", icono: "registradora", pintar: pintarCaja, cuenta: () => (estado.datos.caja.cerrada ? "✓" : estado.datos.caja.cobros) },
   movimientos: { titulo: "Movimientos", icono: "reloj", pintar: pintarMovimientos },
   proveedores: { titulo: "Proveedores", icono: "fabrica", pintar: pintarProveedores, boton: "Nuevo pedido", nuevo: () => formularioPedido(),
@@ -4372,7 +4995,7 @@ const VISTAS_PERSONAL = {
     cuenta: () => estado.datos.tareas.filter((t) => t.estado !== "realizada").length },
   repuestos: { titulo: "Almacén", icono: "repuestos" },
   puntuaciones: { titulo: "Puntuaciones", icono: "estrella", pintar: pintarPuntuaciones,
-    cuenta: () => estado.datos.ordenes.filter((o) => o.estado === "listo").length },
+    cuenta: () => porCalificar().length },
   vehiculos: { titulo: "Vehículos", icono: "vehiculos" },
   clientes: { titulo: "Clientes", icono: "clientes" },
   mecanicos: { titulo: "Mecánicos", icono: "mecanicos" },
@@ -4421,7 +5044,7 @@ function pintarMenu() {
   }
   // Arriba del menú: un botón para retraer o desplegar todas las secciones de una vez
   const todoCerrado = GRUPOS_MENU.every((g) => gruposCerrados.has(g.clave));
-  const barraMenu = `<div class="barra-menu"><span>Secciones</span>
+  const barraMenu = `<div class="barra-menu">
     <button type="button" class="todo-menu" id="todo-menu" title="${todoCerrado ? "Desplegar" : "Retraer"} todas las secciones">
       ${icono(todoCerrado ? "expandir" : "contraer")}<span>${todoCerrado ? "Desplegar todo" : "Retraer todo"}</span></button></div>`;
   $("#menu").innerHTML = barraMenu + GRUPOS_MENU.map((g) => {
@@ -4450,15 +5073,62 @@ function pintarMenu() {
   }));
 }
 
+/** La fecha y la hora del encabezado; el reloj se pone al día solo. */
+function ponerFechaHora() {
+  const lugar = $("#fecha-vista span");
+  if (!lugar) return;
+  const dia = new Date().toLocaleDateString("es-HN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const texto = `${dia[0].toUpperCase()}${dia.slice(1)} · ${hora()}`;
+  if (lugar.textContent !== texto) lugar.textContent = texto;
+}
+/** Fecha y hora en vivo en la pantalla de acceso. */
+function ponerRelojLogin() {
+  const lugar = $("#reloj-login");
+  if (!lugar || $("#vista-login").hidden) return;
+  const ahora = new Date();
+  const largo = ahora.toLocaleDateString("es-HN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const corto = ahora.toLocaleDateString("es-HN", { weekday: "short", day: "numeric", month: "short" }).replaceAll(".", "");
+  const html = `<span class="dia-largo">${largo[0].toUpperCase()}${largo.slice(1)}</span><span class="dia-corto">${corto[0].toUpperCase()}${corto.slice(1)}</span> · ${ahora.toLocaleTimeString("es-HN", { hour: "numeric", minute: "2-digit", second: "2-digit" })}`;
+  if (lugar.innerHTML !== html) lugar.innerHTML = html;
+}
+ponerRelojLogin();
+
+/**
+ * Recorrido de las luces: salen del auto subido en el elevador y bajan en curva hasta «Reparación».
+ * Se calcula con las medidas reales, así funciona en cualquier tamaño de pantalla.
+ */
+function trazarLucesLogin() {
+  const login = $("#vista-login");
+  const escena = $(".escena");
+  const destino = $(".ruta-taller li:nth-child(2)");
+  if (login.hidden || !escena.getScreenCTM() || !destino.offsetParent) return;
+  const marco = login.getBoundingClientRect();
+  const punto = escena.createSVGPoint();
+  punto.x = 452;
+  punto.y = 372 - 135; // el centro del auto cuando el elevador está arriba
+  const salida = punto.matrixTransform(escena.getScreenCTM());
+  const caja = destino.getBoundingClientRect();
+  const [x0, y0] = [salida.x - marco.left, salida.y - marco.top];
+  const [x1, y1] = [caja.left + caja.width / 2 - marco.left, caja.top + caja.height / 2 - marco.top];
+  ["--ruta-luz", "--ruta-luz-2", "--ruta-luz-3"].forEach((variable, i) => {
+    // Van por abajo, por debajo del formulario, cada una con una curva un poco distinta
+    const bajo = y1 - 6 + i * 6;
+    login.style.setProperty(variable, `path("M ${x0} ${y0 + i * 8} C ${x0 + 140 + i * 50} ${y0 + 60 + i * 20} ${x1 - 260 - i * 40} ${bajo} ${x1} ${y1}")`);
+  });
+}
+new ResizeObserver(trazarLucesLogin).observe($("#vista-login"));
+document.fonts?.ready.then(trazarLucesLogin);
+setInterval(() => { ponerFechaHora(); ponerRelojLogin(); }, 1000);
+
 function pintarVista() {
   const vista = estado.vistas[estado.vista];
-  document.title = `${vista.titulo} · Taller Mecánico`;
+  document.title = `${vista.titulo} · Taller Godoy`;
   $("#titulo-vista").textContent = vista.titulo;
   // Encabezado: ícono de la sección, área de quien entra y la fecha de hoy
   $("#icono-vista").innerHTML = icono(vista.icono);
   $("#area-vista").textContent = esMecanico() ? "Área del mecánico" : esAuxiliar() ? "Operaciones y traslado" : `Panel de ${ROLES[estado.yo.rol].toLowerCase()}`;
-  const hoyTexto = new Date().toLocaleDateString("es-HN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  $("#fecha-vista").innerHTML = `${icono("calendario")}<span>${esc(hoyTexto[0].toUpperCase() + hoyTexto.slice(1))}</span>`;
+  $("#fecha-vista").innerHTML = `${icono("calendario")}<span></span>`;
+  ponerFechaHora();
   $("#acciones-vista").innerHTML = vista.boton
     ? `<button type="button" class="boton boton-primario" id="boton-nuevo">${icono("mas")} ${esc(vista.boton)}</button>`
     : "";
@@ -4468,6 +5138,7 @@ function pintarVista() {
   // Al cambiar de sección el contenido entra con una animación suave y los números suben
   const cambio = estado.vistaPintada !== estado.vista;
   estado.vistaPintada = estado.vista;
+  $("#vista").dataset.seccion = estado.vista;
   vista.pintar();
   if (cambio) {
     for (const elemento of [$("#vista"), $(".encabezado")]) {
@@ -4502,14 +5173,28 @@ function irSegunDireccion() {
 window.addEventListener("hashchange", irSegunDireccion);
 
 // ===================== Sesión =====================
+/** Adelanta el bucle de la escena al momento en que el auto baja, y lo acelera. */
+function sacarAuto() {
+  for (const animacion of $(".escena").getAnimations({ subtree: true })) {
+    const { duration } = animacion.effect.getTiming();
+    if (!(duration > 5000)) continue;
+    const vuelta = animacion.currentTime % duration;
+    if (vuelta < duration * 0.7) animacion.currentTime += duration * 0.7 - vuelta;
+    animacion.playbackRate = 2.6;
+  }
+}
+
 async function entrar(usuario, clave) {
   const respuesta = await api("/auth/login", { metodo: "POST", formulario: { username: usuario, password: clave } });
   estado.token = respuesta.access_token;
   guardar("taller-token", estado.token);
-  await mostrarApp();
+  // El auto baja y sale del taller mientras se cargan los datos
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!quieto) sacarAuto();
+  await mostrarApp(new Promise((listo) => setTimeout(listo, quieto ? 0 : 1100)));
 }
 
-async function mostrarApp() {
+async function mostrarApp(salida) {
   estado.yo = await api("/auth/yo");
   if (esMecanico()) {
     estado.vistas = VISTAS_MECANICO;
@@ -4520,7 +5205,7 @@ async function mostrarApp() {
       Object.entries(VISTAS_PERSONAL).filter(([, v]) => !v.soloAdministrador || estado.yo.rol === "administrador")
     );
   }
-  await cargarDatos();
+  await Promise.all([cargarDatos(), salida]);
   $("#vista-login").hidden = true;
   $("#vista-app").hidden = false;
   const nombre = esMecanico() ? estado.datos.perfil.nombre : estado.yo.nombre || estado.yo.username;
@@ -4543,20 +5228,132 @@ function cerrarSesion(mensaje = "") {
   if (confirmacion.open) confirmacion.close();
   $("#vista-app").hidden = true;
   $("#vista-login").hidden = false;
-  document.title = "Taller Mecánico";
+  ponerRelojLogin();
+  trazarLucesLogin();
+  document.title = "Taller Godoy";
   $("#mensaje-acceso").textContent = mensaje;
+  $("#mensaje-acceso").classList.remove("mensaje-exito");
   $("#formulario-acceso").reset();
+  mostrarPasoLogin("acceso");
+  mostrarClave(false);
   history.replaceState(null, "", location.pathname);
 }
 
+function mostrarClave(visible) {
+  $("#campo-clave").type = visible ? "text" : "password";
+  $("#ver-clave").textContent = visible ? "Ocultar" : "Mostrar";
+  $("#ver-clave").setAttribute("aria-label", visible ? "Ocultar la contraseña" : "Mostrar la contraseña");
+}
+$("#ver-clave").addEventListener("click", () => mostrarClave($("#campo-clave").type === "password"));
+
 $("#formulario-acceso").addEventListener("submit", async (evento) => {
   evento.preventDefault();
+  mostrarClave(false);
+  $("#vista-login").classList.remove("fallo");
   const boton = $("#boton-acceso");
   const mensaje = $("#mensaje-acceso");
   mensaje.textContent = "";
+  mensaje.classList.remove("mensaje-exito");
   boton.disabled = true;
   try {
     await entrar($("#campo-usuario").value.trim(), $("#campo-clave").value);
+  } catch (error) {
+    mensaje.textContent = error.message;
+    $("#vista-login").classList.add("fallo");
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+// ===================== Recuperar la contraseña: código al correo y contraseña nueva =====================
+const recuperacion = { usuario: "", espera: 0, reloj: null };
+
+function mostrarPasoLogin(paso) {
+  $("#paso-acceso").hidden = paso !== "acceso";
+  $("#paso-recuperar").hidden = paso === "acceso";
+  $("#formulario-codigo").hidden = paso !== "usuario";
+  $("#formulario-restablecer").hidden = paso !== "codigo";
+  $("#mensaje-recuperar").textContent = "";
+  const primero = { acceso: "#campo-usuario", usuario: "#recuperar-usuario", codigo: "#codigo-recuperar" }[paso];
+  if (!$("#vista-login").hidden) $(primero).focus();
+}
+
+/** Reenviar se habilita un minuto después de cada código, igual que en la API. */
+function esperarReenvio() {
+  recuperacion.espera = 60;
+  clearInterval(recuperacion.reloj);
+  const boton = $("#reenviar-codigo");
+  const pintar = () => {
+    boton.disabled = recuperacion.espera > 0;
+    boton.textContent = recuperacion.espera > 0 ? `Reenviar en ${recuperacion.espera} s` : "Reenviar código";
+  };
+  pintar();
+  recuperacion.reloj = setInterval(() => {
+    recuperacion.espera -= 1;
+    pintar();
+    if (recuperacion.espera <= 0) clearInterval(recuperacion.reloj);
+  }, 1000);
+}
+
+async function pedirCodigo(boton) {
+  const mensaje = $("#mensaje-recuperar");
+  mensaje.textContent = "";
+  boton.disabled = true;
+  try {
+    await api("/auth/recuperar", { metodo: "POST", datos: { username: recuperacion.usuario } });
+    $("#formulario-restablecer").reset();
+    mostrarPasoLogin("codigo");
+    esperarReenvio();
+  } catch (error) {
+    mensaje.textContent = error.message;
+  } finally {
+    if (boton.id !== "reenviar-codigo") boton.disabled = false;
+  }
+}
+
+$("#olvide-clave").addEventListener("click", () => {
+  $("#formulario-codigo").reset();
+  $("#recuperar-usuario").value = $("#campo-usuario").value.trim();
+  mostrarPasoLogin("usuario");
+});
+$("[data-volver-acceso]").addEventListener("click", () => mostrarPasoLogin("acceso"));
+
+$("#formulario-codigo").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const formulario = evento.currentTarget;
+  if (!formularioValido(formulario, $("#mensaje-recuperar"))) return;
+  recuperacion.usuario = $("#recuperar-usuario").value.trim();
+  await pedirCodigo(formulario.querySelector("[type=submit]"));
+});
+$("#reenviar-codigo").addEventListener("click", (evento) => pedirCodigo(evento.currentTarget));
+$("#codigo-recuperar").addEventListener("input", (evento) => {
+  evento.target.value = evento.target.value.replace(/\D/g, "").slice(0, 6);
+});
+
+$("#formulario-restablecer").addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const formulario = evento.currentTarget;
+  const mensaje = $("#mensaje-recuperar");
+  mensaje.textContent = "";
+  if (!formularioValido(formulario, mensaje)) return;
+  if ($("#clave-nueva").value !== $("#clave-repetida").value) {
+    mensaje.textContent = "Las contraseñas nuevas no coinciden";
+    return;
+  }
+  const boton = formulario.querySelector("[type=submit]");
+  boton.disabled = true;
+  try {
+    const respuesta = await api("/auth/restablecer", {
+      metodo: "POST",
+      datos: { username: recuperacion.usuario, codigo: $("#codigo-recuperar").value, password_nueva: $("#clave-nueva").value },
+    });
+    formulario.reset();
+    $("#formulario-acceso").reset();
+    $("#campo-usuario").value = recuperacion.usuario;
+    mostrarPasoLogin("acceso");
+    $("#campo-clave").focus();
+    $("#mensaje-acceso").textContent = respuesta.mensaje;
+    $("#mensaje-acceso").classList.add("mensaje-exito");
   } catch (error) {
     mensaje.textContent = error.message;
   } finally {
@@ -4595,11 +5392,14 @@ async function iniciar() {
   pintarIconos();
   pintarBotonesTema();
   if (estado.token) {
+    $("#carga").hidden = false;
     try {
       await mostrarApp();
       return;
     } catch {
       // El token guardado ya no sirve: se pide iniciar sesión otra vez
+    } finally {
+      $("#carga").hidden = true;
     }
   }
   cerrarSesion();
@@ -4610,16 +5410,92 @@ async function iniciar() {
 const panelAsistente = $("#asistente");
 const mensajesAsistente = $("#asistente-mensajes");
 const botonAsistente = $("#boton-asistente");
-let asistenteIniciado = false;
+
+// Tuerquita: el robot redondo del asistente. El mismo dibujo va en el botón y en la cabeza del chat.
+const ROBOT = `<svg class="tuerquita" viewBox="0 0 64 64" aria-hidden="true">
+  <path class="antena" d="M32 12V7"/><circle class="luz-antena" cx="32" cy="5" r="3"/>
+  <circle class="aro" cx="32" cy="37" r="24"/>
+  <rect class="visor" x="13" y="25" width="38" height="23" rx="11.5"/>
+  <g class="cara">
+    <g class="ojos-abiertos"><ellipse cx="25" cy="35" rx="3.2" ry="4.2"/><ellipse cx="39" cy="35" rx="3.2" ry="4.2"/></g>
+    <path class="trazo-cara ojos-felices" d="M21 36.5q4-6 8 0M35 36.5q4-6 8 0"/>
+    <path class="trazo-cara" d="M29 41.5q3 2.6 6 0"/>
+  </g></svg>`;
+document.querySelectorAll("[data-robot]").forEach((lugar) => { lugar.innerHTML = ROBOT; });
+const robots = [...document.querySelectorAll(".tuerquita")];
+
+// Los ojos siguen al puntero (o al dedo)
+let cuadroMirada = 0;
+let puntero = null;
+function mirarPuntero(evento) {
+  puntero = evento;
+  cuadroMirada ||= requestAnimationFrame(() => {
+    cuadroMirada = 0;
+    for (const robot of robots) {
+      const lugar = robot.parentElement.getBoundingClientRect();
+      if (!lugar.width) continue;
+      const x = puntero.clientX - lugar.left - lugar.width / 2, y = puntero.clientY - lugar.top - lugar.height / 2;
+      const distancia = Math.hypot(x, y) || 1, fuerza = Math.min(1, distancia / 60) / distancia;
+      robot.style.setProperty("--mira-x", `${(x * fuerza * 6).toFixed(2)}px`);
+      robot.style.setProperty("--mira-y", `${(y * fuerza * 4).toFixed(2)}px`);
+    }
+  });
+}
+document.addEventListener("pointermove", mirarPuntero, { passive: true });
+document.addEventListener("pointerdown", mirarPuntero, { passive: true });
+
+/** Salta de alegría, con los ojos felices. */
+let finAlegria;
+function alegrarRobot() {
+  for (const robot of robots) {
+    robot.classList.remove("feliz");
+    void robot.getBoundingClientRect(); // reinicia la animación
+    robot.classList.add("feliz");
+  }
+  clearTimeout(finAlegria);
+  finAlegria = setTimeout(() => robots.forEach((robot) => robot.classList.remove("feliz")), 1500);
+}
+botonAsistente.addEventListener("pointerenter", alegrarRobot);
+
+const SALUDOS = [
+  (n) => `¡Hola, ${n}! Soy Tuerquita. ¿En qué le ayudo hoy?`,
+  (n) => `¡Qué gusto verle, ${n}! Ya tengo las luces encendidas.`,
+  (n) => `¡Le doy la bienvenida al taller, ${n}! ¿Qué revisamos primero?`,
+  (n) => `¡${n}, aquí Tuerquita! Escríbame una placa y le cuento cómo va ese auto.`,
+  (n) => `¡Motores en marcha, ${n}! ¿Qué necesita saber?`,
+  (n) => `¡Hola de nuevo, ${n}! Estaba ajustando mis tornillos mientras le esperaba.`,
+  (n) => `¡A la orden, ${n}! Pregúnteme lo que quiera del taller.`,
+  (n) => `¡Saludos, ${n}! Vengo con la batería llena.`,
+  (n) => `¡Qué alegría, ${n}! Di un salto al verle entrar. ¿Por dónde empezamos?`,
+  (n) => `¡Aquí estoy, ${n}! Puedo buscar datos o explicarle cómo hacer algo.`,
+];
+let conversacionAsistente = 0; // cambia al cerrar sesión: una respuesta tardía no llega a la cuenta siguiente
+let burbujaSaludo = null;
+
+/** Cada vez que se abre el chat toca el saludo siguiente; ninguno se repite hasta pasar por los diez. */
+async function saludarAsistente() {
+  const turno = (Number(leerGuardado("taller-saludo", localStorage)) || 0) % SALUDOS.length;
+  guardar("taller-saludo", String((turno + 1) % SALUDOS.length), localStorage);
+  const nombre = (esMecanico() ? estado.datos.perfil.nombre : estado.yo.nombre || estado.yo.username).split(" ")[0];
+  const texto = SALUDOS[turno](nombre);
+  // Si no se conversó desde el último saludo, el nuevo lo reemplaza en vez de acumularse
+  if (burbujaSaludo && burbujaSaludo === mensajesAsistente.lastElementChild) burbujaSaludo.remove();
+  const burbuja = burbujaSaludo = burbujaAsistente("asistente", `<p>${esc(texto)}</p>`);
+  const conversacion = conversacionAsistente;
+  alegrarRobot();
+  try {
+    const r = await api("/asistente", { metodo: "POST", datos: { pregunta: "hola" } });
+    if (conversacion !== conversacionAsistente) return;
+    burbuja.innerHTML = htmlRespuesta({ ...r, texto });
+    if (burbuja === mensajesAsistente.lastElementChild) mensajesAsistente.scrollTop = mensajesAsistente.scrollHeight;
+  } catch { /* el saludo ya se ve; solo faltan las sugerencias */ }
+}
 
 function abrirAsistente() {
   panelAsistente.hidden = false;
   botonAsistente.setAttribute("aria-expanded", "true");
   botonAsistente.classList.add("abierto");
-  if (!asistenteIniciado) {
-    asistenteIniciado = true;
-    preguntarAsistente("hola", { mostrarPregunta: false });
-  }
+  saludarAsistente();
   $("#asistente-pregunta").focus();
 }
 
@@ -4633,7 +5509,8 @@ function cerrarAsistente() {
 function reiniciarAsistente() {
   cerrarAsistente();
   mensajesAsistente.innerHTML = "";
-  asistenteIniciado = false;
+  burbujaSaludo = null;
+  conversacionAsistente++;
 }
 
 function burbujaAsistente(lado, html) {
@@ -4666,6 +5543,7 @@ async function preguntarAsistente(pregunta, { mostrarPregunta = true } = {}) {
       new Promise((listo) => setTimeout(listo, 350)),  // una pausa corta para que se note que «piensa»
     ]);
     escribiendo.innerHTML = htmlRespuesta(r);
+    alegrarRobot();
   } catch (error) {
     if (error instanceof ErrorSilencioso) return;
     escribiendo.innerHTML = `<p>${esc(error.message)}</p>`;

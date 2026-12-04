@@ -29,15 +29,20 @@ def _celda(fila: int, columna: int, valor, negrita: bool = False) -> str:
     return f'<c r="{referencia}" t="inlineStr"{estilo}><is><t xml:space="preserve">{escape(str(valor))}</t></is></c>'
 
 
-def hoja_xlsx(nombre_hoja: str, columnas: list[str], filas: list[list]) -> bytes:
+def hoja_xlsx(nombre_hoja: str, columnas: list[str], filas: list[list], pie: list[list] | None = None) -> bytes:
+    """Hoja con encabezado; `pie` son filas en negrita al final (por ejemplo, los totales)."""
+    pie = [fila + [None] * (len(columnas) - len(fila)) for fila in (pie or [])]
+    todas = filas + pie
     anchos = [
-        min(60, max(10, len(str(titulo)) + 2, *(len(str(f[i] if f[i] is not None else "")) + 2 for f in filas)))
+        min(60, max(10, len(str(titulo)) + 2, *(len(str(f[i] if f[i] is not None else "")) + 2 for f in todas)))
         for i, titulo in enumerate(columnas)
     ]
     columnas_xml = "".join(f'<col min="{i + 1}" max="{i + 1}" width="{ancho}" customWidth="1"/>' for i, ancho in enumerate(anchos))
     renglones = [f'<row r="1">{"".join(_celda(1, i, t, negrita=True) for i, t in enumerate(columnas))}</row>']
     for n, fila in enumerate(filas, start=2):
         renglones.append(f'<row r="{n}">{"".join(_celda(n, i, v) for i, v in enumerate(fila))}</row>')
+    for n, fila in enumerate(pie, start=len(filas) + 2):
+        renglones.append(f'<row r="{n}">{"".join(_celda(n, i, v, negrita=True) for i, v in enumerate(fila))}</row>')
     hoja = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'

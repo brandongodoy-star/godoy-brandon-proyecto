@@ -250,7 +250,7 @@ def m_creditos(con, u):
         texto += f" Le faltan {nivel['siguiente']['minimo'] - creditos} para llegar a {nivel['siguiente']['nombre']}."
     else:
         texto += " Ya está en el nivel más alto."
-    return respuesta(texto, ["Los créditos suben o bajan según cómo califica recepción cada trabajo entregado.",
+    return respuesta(texto, ["Los créditos suben o bajan según cómo califica recepción cada trabajo terminado.",
                              "Los autos Premium y de Lujo valen más créditos."], [("Ver mi perfil", "perfil")])
 
 
@@ -328,7 +328,7 @@ GUIAS = {
           "Escriba el diagnóstico, la fecha límite y las indicaciones del cliente.", "Asigne el mecánico líder y, si quiere, su equipo."], "ordenes"),
         (("cobr", "pag", "anticipo", "factura", "abono"), "Cobrar un trabajo",
          ["Vaya a Cobros y busque el proyecto.", "Presione «Registrar pago» y escriba el monto y la forma de pago.",
-          "Antes de que el trabajo esté listo solo se aceptan anticipos.", "Cada pago guarda su comprobante en PDF."], "cobros"),
+          "Antes de que el trabajo esté listo solo se aceptan anticipos.", "Al terminar puede imprimir la factura; todas quedan en «Historial de cobros»."], "cobros"),
         (("caja", "cierr", "cuadr"), "Cerrar la caja",
          ["Vaya a Cierre de caja.", "Cuente el efectivo y escríbalo: el sistema dice si cuadra, sobra o falta.",
           "Presione «Cerrar caja del día»; queda un PDF en el historial.", "Con la caja cerrada no se registran más cobros ese día."], "caja"),
@@ -341,9 +341,12 @@ GUIAS = {
         (("peticion", "material", "bandeja"), "Atender una petición de material",
          ["Abra la Bandeja, pestaña «Peticiones de material».", "«Aceptar y enviar» descuenta el almacén y crea el traslado de la pieza.",
           "O rechácela escribiendo el motivo."], "bandeja"),
-        (("entreg", "calific"), "Entregar un vehículo",
-         ["Abra el proyecto en Proyectos cuando esté «Listo».", "Presione «Entregar» y califique el trabajo.",
-          "La calificación sube o baja los créditos del equipo."], "ordenes"),
+        (("entreg",), "Entregar un vehículo",
+         ["Abra el proyecto en Proyectos cuando esté «Listo».", "Presione «Entregar vehículo».",
+          "No hace falta calificar al mecánico para entregarlo."], "ordenes"),
+        (("calific", "puntu"), "Calificar a un líder",
+         ["Vaya a Puntuaciones, pestaña «Líderes por calificar».", "Elija Excelente, Bueno, Con fallas o Requiere retrabajo.",
+          "Se puede calificar antes o después de entregar; sube o baja los créditos del equipo."], "puntuaciones"),
         (("cuenta", "usuario", "contrasena", "clave"), "Crear una cuenta",
          ["Solo la administración entra a Cuentas.", "Presione «Nueva cuenta», elija el rol y escriba usuario y contraseña.",
           "Las cuentas de mecánico se vinculan con su ficha de mecánico."], "usuarios"),
@@ -422,7 +425,7 @@ def responder(con: sqlite3.Connection, usuario: dict, pregunta: str) -> dict:
     nombre = (nombre or usuario["username"]).split()[0]
 
     if not texto or re.fullmatch(r"(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|ayuda|que puedes hacer|que sabes hacer|quien eres)( .*)?", texto) and len(texto.split()) <= 4:
-        return respuesta(f"¡Hola, {nombre}! Soy el asistente del taller. Pregúnteme por los datos del sistema o cómo hacer algo.",
+        return respuesta(f"¡Hola, {nombre}! Soy Tuerquita, el asistente del taller. Pregúnteme por los datos del sistema o cómo hacer algo.",
                          sugerencias=sugerencias)
     if re.search(r"\b(gracias|muchas gracias|ok gracias|excelente|perfecto)\b", texto) and len(texto.split()) <= 4:
         return respuesta("¡Con gusto! Aquí estoy si necesita algo más.", sugerencias=sugerencias[:3])

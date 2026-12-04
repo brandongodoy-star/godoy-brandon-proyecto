@@ -4,8 +4,18 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from configuracion import correo_del_taller
-from pdf import cierre_pdf, comprobante_pdf, dano_pdf, factura_pdf, pedido_pdf, reporte_pdf
+from configuracion import NOMBRE_TALLER, correo_del_taller
+from excel import hoja_xlsx
+from pdf import (
+    cierre_pdf,
+    cobros_pdf,
+    comprobante_pdf,
+    dano_pdf,
+    factura_pdf,
+    pago_pedido_pdf,
+    pedido_pdf,
+    reporte_pdf,
+)
 
 from creditos import (
     NOMBRE_CALIFICACION,
@@ -189,6 +199,25 @@ class RepositorioMecanico(RepositorioBase):
         self.sumar_creditos(mecanico_id, orden_id, puntos, f"Ajuste de recepción{referencia}: {motivo}")
         return self.obtener_por_id(mecanico_id)
 
+    def puntuaciones(self) -> list[dict]:
+        """Historial general: cada vez que cambiaron los créditos de alguien, de lo más nuevo a lo más viejo."""
+        filas = self.con.execute(
+            """
+            SELECT h.id, h.fecha, h.puntos, h.motivo, h.orden_id, h.mecanico_id, m.nombre AS mecanico,
+                   v.placa, v.marca || ' ' || v.modelo AS vehiculo,
+                   CASE WHEN h.motivo LIKE 'Ajuste de recepción%' THEN 'ajuste'
+                        WHEN h.motivo LIKE 'Reporte de su líder%' THEN 'reporte'
+                        WHEN h.motivo LIKE 'Proyecto #%' OR h.motivo LIKE 'Orden #%' THEN 'calificacion'
+                        ELSE 'inicial' END AS tipo
+            FROM movimientos_credito h
+            JOIN mecanicos m ON m.id = h.mecanico_id
+            LEFT JOIN ordenes_servicio o ON o.id = h.orden_id
+            LEFT JOIN vehiculos v ON v.id = o.vehiculo_id
+            ORDER BY h.fecha DESC, h.id DESC
+            """
+        ).fetchall()
+        return [dict(fila) for fila in filas]
+
     def historial_creditos(self, mecanico_id: int) -> list[dict]:
         self.obtener_por_id(mecanico_id)
         filas = self.con.execute(
@@ -368,18 +397,26 @@ class RepositorioOrden(RepositorioBase):
     def avanzar_estado(self, orden_id: int, calificacion: str | None = None) -> dict:
         """Pasa la orden al siguiente estado: recibido → en reparacion → listo → entregado.
 
-        Para entregarla hay que calificar el trabajo, y eso suma o resta créditos al mecánico.
+        Entregar no depende de calificar: se puede calificar antes, al entregar o después.
         """
         orden = self.obtener_por_id(orden_id)
         posicion = ESTADOS_ORDEN.index(orden["estado"])
         if posicion == len(ESTADOS_ORDEN) - 1:
             raise HTTPException(status_code=400, detail="La orden ya fue entregada")
         siguiente = ESTADOS_ORDEN[posicion + 1]
-        if siguiente == "entregado":
-            if calificacion is None:
-                raise HTTPException(status_code=400, detail="Califique el trabajo para entregar la orden")
-            self._calificar(orden, calificacion)
+        if siguiente == "entregado" and calificacion is not None:
+            self.calificar(orden_id, calificacion)
         self.con.execute("UPDATE ordenes_servicio SET estado = ? WHERE id = ?", (siguiente, orden_id))
+        return self.obtener_por_id(orden_id)
+
+    def calificar(self, orden_id: int, calificacion: str) -> dict:
+        """Recepción califica una sola vez el trabajo terminado; eso suma o resta créditos al equipo."""
+        orden = self.obtener_por_id(orden_id)
+        if orden["estado"] not in ("listo", "entregado"):
+            raise HTTPException(status_code=400, detail="Solo se califica un trabajo listo o entregado")
+        if orden["calificacion"] is not None:
+            raise HTTPException(status_code=409, detail="Este trabajo ya fue calificado")
+        self._calificar(orden, calificacion)
         return self.obtener_por_id(orden_id)
 
     def _calificar(self, orden: dict, calificacion: str) -> None:
@@ -509,12 +546,17 @@ class RepositorioUsuario(RepositorioBase):
     def listar(self) -> list[dict]:
         filas = self.con.execute(
             """
-            SELECT u.id, u.username, u.rol, u.nombre, u.mecanico_id, m.nombre AS mecanico
+            SELECT u.id, u.username, u.rol, u.nombre, u.mecanico_id, m.nombre AS mecanico,
+                   u.correo, m.correo AS correo_ficha
             FROM usuarios u LEFT JOIN mecanicos m ON m.id = u.mecanico_id
             ORDER BY u.rol, u.username
             """
         ).fetchall()
         return [dict(fila) for fila in filas]
+
+    def cambiar_correo(self, usuario_id: int, correo: str | None) -> None:
+        self.obtener_por_id(usuario_id)
+        self.con.execute("UPDATE usuarios SET correo = ? WHERE id = ?", (correo, usuario_id))
 
 
 class RepositorioNotificacion(RepositorioBase):
@@ -1039,7 +1081,8 @@ class RepositorioPago(RepositorioBase):
 
     CONSULTA_COBROS = f"""
         SELECT o.id, o.estado, o.fecha_ingreso, o.fecha_limite, o.fecha_listo, v.placa, v.marca, v.modelo,
-               c.nombre AS cliente, c.telefono, {TOTAL_ORDEN} AS total, {PAGADO_ORDEN} AS pagado
+               c.nombre AS cliente, c.telefono, {TOTAL_ORDEN} AS total, {PAGADO_ORDEN} AS pagado,
+               (SELECT MAX(p.fecha) FROM pagos p WHERE p.orden_id = o.id) AS ultimo_pago
         FROM ordenes_servicio o
         JOIN vehiculos v ON v.id = o.vehiculo_id
         JOIN clientes c ON c.id = v.cliente_id
@@ -1102,22 +1145,19 @@ class RepositorioPago(RepositorioBase):
             f"· {datos['metodo']}",
             monto=monto, orden_id=orden_id, usuario=usuario, pago_id=pago["id"],
         )
-        # El comprobante en PDF se guarda junto al pago
-        self.guardar_pdf(pago["id"])
+        # La factura en PDF se guarda junto al pago
+        self.guardar_factura(pago["id"])
         return self.cobro(orden_id)
 
-    def guardar_pdf(self, pago_id: int) -> None:
+    def guardar_factura(self, pago_id: int) -> None:
         pago = self.obtener_por_id(pago_id)
         proyecto = self.con.execute(
             self.CONSULTA_COBROS + " WHERE o.id = ?", (pago["orden_id"],)
         ).fetchone()
-        # Lo pagado hasta este comprobante (incluido), para que el saldo no cambie con pagos posteriores
+        # Lo pagado hasta este cobro (incluido), para que el saldo no cambie con pagos posteriores
         pagado = self.con.execute(
             "SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE orden_id = ? AND id <= ?", (pago["orden_id"], pago_id)
         ).fetchone()[0]
-        nota = self.con.execute(
-            "SELECT descripcion FROM movimientos WHERE pago_id = ? ORDER BY id LIMIT 1", (pago_id,)
-        ).fetchone()
         es_anticipo = pago["tipo"] == "anticipo"
         contenido = comprobante_pdf({
             "tipo": pago["tipo"],
@@ -1132,6 +1172,11 @@ class RepositorioPago(RepositorioBase):
                 ("Cliente", proyecto["cliente"]),
                 ("Tipo de cobro", "Pago anticipado (antes de que el trabajo esté listo)" if es_anticipo else "Pago del trabajo de taller"),
             ],
+            "detalle": [
+                *([d["repuesto"], str(d["cantidad"]), dinero(d["precio"]), dinero(d["subtotal"])]
+                  for d in RepositorioDetalle(self.con).obtener_de_orden(pago["orden_id"])),
+                ["Mano de obra", "—", "—", dinero(RepositorioOrden(self.con).obtener_por_id(pago["orden_id"])["mano_obra"])],
+            ],
             "forma": forma_de_pago(pago),
             "totales": [
                 ("Total del proyecto", dinero(proyecto["total"])),
@@ -1139,15 +1184,14 @@ class RepositorioPago(RepositorioBase):
                 ("Saldo pendiente", dinero(max(0, round(proyecto["total"] - pagado, 2)))),
             ],
             "registrado_por": pago["registrado_por"],
-            "nota": nota["descripcion"] if nota else f"{'Anticipo' if es_anticipo else 'Pago'} del proyecto #{pago['orden_id']}",
         })
-        self.con.execute("UPDATE pagos SET pdf = ? WHERE id = ?", (contenido, pago_id))
+        self.con.execute("UPDATE pagos SET factura = ? WHERE id = ?", (contenido, pago_id))
 
     def pdf(self, pago_id: int) -> bytes:
-        """El comprobante del pago; si es de antes de que existieran, se genera la primera vez."""
-        if self.obtener_por_id(pago_id)["pdf"] is None:
-            self.guardar_pdf(pago_id)
-        return self.obtener_por_id(pago_id)["pdf"]
+        """La factura del pago; si el cobro es de antes de que existieran, se genera la primera vez."""
+        if self.obtener_por_id(pago_id)["factura"] is None:
+            self.guardar_factura(pago_id)
+        return self.obtener_por_id(pago_id)["factura"]
 
     def comprobantes(self) -> list[dict]:
         """Todos los cobros (pagos, anticipos y ventas) con su nota del sistema, del más reciente al más viejo."""
@@ -1156,14 +1200,15 @@ class RepositorioPago(RepositorioBase):
             SELECT 'pago' AS origen, p.id AS id, p.tipo AS tipo, p.fecha AS fecha, p.monto AS monto, p.metodo AS metodo,
                    p.pagador_nombres, p.pagador_apellidos, p.pagador_identidad AS identidad,
                    'Proyecto #' || p.orden_id || ' · ' || v.placa || ' · ' || v.marca || ' ' || v.modelo AS concepto,
-                   p.orden_id, p.registrado_por,
+                   p.orden_id, c.nombre AS cliente, p.registrado_por,
                    COALESCE((SELECT m.descripcion FROM movimientos m WHERE m.pago_id = p.id ORDER BY m.id LIMIT 1),
                             CASE p.tipo WHEN 'anticipo' THEN 'Anticipo' ELSE 'Pago' END || ' del proyecto #' || p.orden_id) AS nota
             FROM pagos p JOIN ordenes_servicio o ON o.id = p.orden_id JOIN vehiculos v ON v.id = o.vehiculo_id
+                 JOIN clientes c ON c.id = v.cliente_id
             UNION ALL
             SELECT 'venta', x.id, 'venta', x.fecha, x.total, x.metodo,
                    x.pagador_nombres, x.pagador_apellidos, x.pagador_identidad,
-                   r.nombre || ' × ' || x.cantidad, NULL, x.registrado_por,
+                   r.nombre || ' × ' || x.cantidad, NULL, NULL, x.registrado_por,
                    COALESCE((SELECT m.descripcion FROM movimientos m WHERE m.venta_id = x.id ORDER BY m.id LIMIT 1),
                             'Venta de ' || r.nombre || ' × ' || x.cantidad)
             FROM ventas x JOIN repuestos r ON r.id = x.repuesto_id
@@ -1316,14 +1361,11 @@ class RepositorioVenta(RepositorioBase):
             f"{datos['pagador_nombres']} {datos['pagador_apellidos']} · {datos['metodo']}",
             monto=total, cantidad=datos["cantidad"], repuesto_id=repuesto["id"], usuario=usuario, venta_id=venta["id"],
         )
-        self.guardar_pdf(venta["id"])
+        self.guardar_factura(venta["id"])
         return self.obtener_completa(venta["id"])
 
-    def guardar_pdf(self, venta_id: int) -> None:
+    def guardar_factura(self, venta_id: int) -> None:
         venta = self.obtener_completa(venta_id)
-        nota = self.con.execute(
-            "SELECT descripcion FROM movimientos WHERE venta_id = ? ORDER BY id LIMIT 1", (venta_id,)
-        ).fetchone()
         contenido = comprobante_pdf({
             "tipo": "venta",
             "numero": f"V-{venta_id:06d}",
@@ -1334,20 +1376,18 @@ class RepositorioVenta(RepositorioBase):
             "correo": venta["pagador_correo"],
             "concepto": [
                 ("Producto", venta["repuesto"]),
-                ("Cantidad", str(venta["cantidad"])),
-                ("Precio unitario", dinero(venta["precio_unitario"])),
-                ("Total", dinero(venta["total"])),
+                ("Tipo de cobro", "Venta de producto individual"),
             ],
+            "detalle": [[venta["repuesto"], str(venta["cantidad"]), dinero(venta["precio_unitario"]), dinero(venta["total"])]],
             "forma": forma_de_pago(venta),
             "registrado_por": venta["registrado_por"],
-            "nota": nota["descripcion"] if nota else f"Venta de {venta['repuesto']} × {venta['cantidad']}",
         })
-        self.con.execute("UPDATE ventas SET pdf = ? WHERE id = ?", (contenido, venta_id))
+        self.con.execute("UPDATE ventas SET factura = ? WHERE id = ?", (contenido, venta_id))
 
     def pdf(self, venta_id: int) -> bytes:
-        if self.obtener_por_id(venta_id)["pdf"] is None:
-            self.guardar_pdf(venta_id)
-        return self.obtener_por_id(venta_id)["pdf"]
+        if self.obtener_por_id(venta_id)["factura"] is None:
+            self.guardar_factura(venta_id)
+        return self.obtener_por_id(venta_id)["factura"]
 
     def listar(self) -> list[dict]:
         return [dict(fila) for fila in self.con.execute(self.CONSULTA_COMPLETA + " ORDER BY x.id DESC")]
@@ -1553,7 +1593,11 @@ class RepositorioProveedor(RepositorioBase):
 
 
 class RepositorioPedido(RepositorioBase):
-    """Pedidos de producto nuevo: pedido → en camino (con su camión) → recibido por la administración."""
+    """Pedidos de producto nuevo: pedido → en camino (con su camión) → recibido por la administración.
+
+    La tanda y el costo de cada producto los pone el proveedor en su factura: se registran una sola vez y
+    desde ahí no cambian. Con la factura, el pedido se paga y queda un comprobante para la firma de quien lo pidió.
+    """
 
     tabla = "pedidos"
     columnas = ("proveedor_id", "notas", "creado_por")
@@ -1562,9 +1606,13 @@ class RepositorioPedido(RepositorioBase):
     CONSULTA = """
         SELECT x.id, x.proveedor_id, x.estado, x.notas, x.creado_por, x.fecha, x.factura_proveedor, x.camion_placa,
                x.camion_descripcion, x.conductor, x.empresa_transporte, x.fecha_envio, x.fecha_estimada,
-               x.recibido_por, x.fecha_recibido, p.nombre AS proveedor, p.correo AS proveedor_correo,
-               p.contacto, p.telefono
+               x.recibido_por, x.fecha_recibido, x.factura_en, x.pagado_por, x.fecha_pago, x.metodo_pago,
+               p.nombre AS proveedor, p.correo AS proveedor_correo, p.contacto, p.telefono,
+               COALESCE(NULLIF(u.nombre, ''), x.creado_por) AS creado_por_nombre, u.rol AS creado_por_rol,
+               COALESCE(NULLIF(v.nombre, ''), x.pagado_por) AS pagado_por_nombre
         FROM pedidos x JOIN proveedores p ON p.id = x.proveedor_id
+        LEFT JOIN usuarios u ON u.username = x.creado_por
+        LEFT JOIN usuarios v ON v.username = x.pagado_por
     """
 
     @staticmethod
@@ -1589,8 +1637,11 @@ class RepositorioPedido(RepositorioBase):
             """,
             (pedido["id"],),
         )]
+        for d in pedido["productos"]:
+            d["total"] = round(d["costo_unitario"] * d["cantidad"], 2) if d["costo_unitario"] else None
         pedido["danos"] = self._danos("WHERE n.pedido_id = ?", (pedido["id"],))
-        pedido["total"] = round(sum((d["costo_unitario"] or 0) * d["cantidad"] for d in pedido["productos"]), 2)
+        pedido["total"] = round(sum(d["total"] or 0 for d in pedido["productos"]), 2)
+        pedido["pagado"] = pedido["fecha_pago"] is not None
         return pedido
 
     def _danos(self, donde: str, valores: tuple) -> list[dict]:
@@ -1608,43 +1659,129 @@ class RepositorioPedido(RepositorioBase):
         proveedor = RepositorioProveedor(self.con).obtener_por_id(datos["proveedor_id"])
         if not proveedor["activo"]:
             raise HTTPException(status_code=400, detail="Ese proveedor no está activo")
+        # El código sale del almacén; uno nuevo recibe el suyo (NVO-00001…) y lo conserva al llegar
         productos = []
         for producto in datos["productos"]:
             if producto["repuesto_id"] is not None:
                 repuesto = RepositorioRepuesto(self.con).obtener_por_id(producto["repuesto_id"])
-                producto = {**producto, "producto": producto["producto"] or repuesto["nombre"], "precio_venta": None}
+                producto = {**producto, "producto": repuesto["nombre"], "precio_venta": None,
+                            "codigo": repuesto["codigo"] or f"REP-{repuesto['id']:04d}"}
+            else:
+                producto = {**producto, "codigo": None}
             productos.append(producto)
         pedido = self.crear({"proveedor_id": proveedor["id"], "notas": datos.get("notas"), "creado_por": usuario})
         for producto in productos:
-            self.con.execute(
+            cursor = self.con.execute(
                 """
-                INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, tanda, cantidad, costo_unitario, precio_venta)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, cantidad, precio_venta)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (pedido["id"], producto["repuesto_id"], producto["producto"], producto["codigo"], producto["tanda"],
-                 producto["cantidad"], producto["costo_unitario"], producto["precio_venta"]),
+                (pedido["id"], producto["repuesto_id"], producto["producto"], producto["codigo"] or "",
+                 producto["cantidad"], producto["precio_venta"]),
             )
+            if producto["codigo"] is None:
+                self.con.execute("UPDATE detalle_pedido SET codigo = printf('NVO-%05d', id) WHERE id = ?", (cursor.lastrowid,))
         self.guardar_pdf(pedido["id"])
         return self.obtener_completo(pedido["id"])
 
     def en_camino(self, pedido_id: int, datos: dict) -> dict:
-        """El proveedor lo despachó: se anota el camión. Se puede corregir mientras viene en camino."""
+        """El proveedor lo despachó: se anota el camión (se puede corregir mientras viene en camino) y,
+        si ya vino, su factura. El número de factura ya no cambia cuando la factura está registrada."""
         pedido = self.obtener_por_id(pedido_id)
         if pedido["estado"] == "recibido":
             raise HTTPException(status_code=400, detail="Este pedido ya se recibió")
+        if datos.get("productos") and pedido["factura_en"]:
+            raise HTTPException(status_code=400, detail=FACTURA_CERRADA)
         fecha_estimada = datos["fecha_estimada"].isoformat() if datos.get("fecha_estimada") else None
         self.con.execute(
             """
             UPDATE pedidos SET estado = 'en_camino', camion_placa = ?, camion_descripcion = ?, conductor = ?,
-                   empresa_transporte = ?, factura_proveedor = ?, fecha_estimada = ?,
+                   empresa_transporte = ?, fecha_estimada = ?,
+                   factura_proveedor = CASE WHEN factura_en IS NULL THEN ? ELSE factura_proveedor END,
                    fecha_envio = COALESCE(fecha_envio, datetime('now', 'localtime'))
             WHERE id = ?
             """,
             (datos["camion_placa"].upper(), datos.get("camion_descripcion"), datos["conductor"],
-             datos.get("empresa_transporte"), datos.get("factura_proveedor"), fecha_estimada, pedido_id),
+             datos.get("empresa_transporte"), fecha_estimada, datos.get("factura_proveedor"), pedido_id),
+        )
+        if datos.get("productos"):
+            return self.registrar_factura(pedido_id, {"factura_proveedor": datos.get("factura_proveedor"), "productos": datos["productos"]})
+        self.guardar_pdf(pedido_id)
+        return self.obtener_completo(pedido_id)
+
+    def registrar_factura(self, pedido_id: int, datos: dict) -> dict:
+        """La factura del proveedor: la tanda (lote) y el costo de cada producto. Se registra una sola vez."""
+        pedido = self.obtener_completo(pedido_id)
+        if pedido["factura_en"]:
+            raise HTTPException(status_code=400, detail=FACTURA_CERRADA)
+        del_pedido = {d["id"] for d in pedido["productos"]}
+        en_factura = [p["detalle_id"] for p in datos["productos"]]
+        if sorted(en_factura) != sorted(del_pedido):
+            raise HTTPException(status_code=400, detail="La factura tiene que traer la tanda y el costo de cada producto del pedido, una vez cada uno")
+        for producto in datos["productos"]:
+            self.con.execute(
+                "UPDATE detalle_pedido SET tanda = ?, costo_unitario = ? WHERE id = ? AND pedido_id = ?",
+                (producto["tanda"], round(producto["costo_unitario"], 2), producto["detalle_id"], pedido_id),
+            )
+        self.con.execute(
+            """
+            UPDATE pedidos SET factura_en = datetime('now', 'localtime'),
+                   factura_proveedor = COALESCE(?, factura_proveedor) WHERE id = ?
+            """,
+            (datos.get("factura_proveedor"), pedido_id),
         )
         self.guardar_pdf(pedido_id)
         return self.obtener_completo(pedido_id)
+
+    def pagar(self, pedido_id: int, metodo: str, usuario: str) -> dict:
+        """Se le paga al proveedor lo de su factura y queda el comprobante para firmar."""
+        pedido = self.obtener_por_id(pedido_id)
+        if not pedido["factura_en"]:
+            raise HTTPException(status_code=400, detail="Antes de pagar registre la factura del proveedor: la tanda y el costo de cada producto")
+        if pedido["fecha_pago"]:
+            raise HTTPException(status_code=400, detail="Este pedido ya está pagado")
+        self.con.execute(
+            "UPDATE pedidos SET pagado_por = ?, fecha_pago = datetime('now', 'localtime'), metodo_pago = ? WHERE id = ?",
+            (usuario, metodo, pedido_id),
+        )
+        completo = self.obtener_completo(pedido_id)
+        self.con.execute(
+            "UPDATE pedidos SET comprobante_pago = ? WHERE id = ?",
+            (pago_pedido_pdf({**completo, "numero": self.numero_pago(pedido_id)}), pedido_id),
+        )
+        self.guardar_pdf(pedido_id)
+        return completo
+
+    @staticmethod
+    def numero_pago(pedido_id: int) -> str:
+        return f"PAG-{pedido_id:06d}"
+
+    def comprobante_de_pago(self, pedido_id: int) -> bytes:
+        pedido = self.obtener_por_id(pedido_id)
+        if not pedido["fecha_pago"]:
+            raise HTTPException(status_code=400, detail="Este pedido todavía no se ha pagado")
+        return pedido["comprobante_pago"]
+
+    def hoja_del_mes(self, mes: str) -> bytes:
+        """Todo lo comprado en el mes («2026-11»), producto por producto, con el total a pagar y lo pagado."""
+        pedidos = [self._completar(dict(f)) for f in self.con.execute(
+            self.CONSULTA + " WHERE substr(x.fecha, 1, 7) = ? ORDER BY x.fecha, x.id", (mes,))]
+        filas = [
+            [p["fecha"], p["codigo"], p["proveedor"], p["factura_proveedor"], d["producto"], d["codigo"], d["tanda"],
+             d["cantidad"], d["costo_unitario"], d["total"], ESTADOS_PEDIDO[p["estado"]],
+             p["fecha_pago"] or "Pendiente", METODOS_PAGO.get(p["metodo_pago"], ""), p["creado_por_nombre"]]
+            for p in pedidos for d in p["productos"]
+        ]
+        total = round(sum(p["total"] for p in pedidos), 2)
+        pagado = round(sum(p["total"] for p in pedidos if p["pagado"]), 2)
+        pie = [["", "", "", "", "", "", "", "", "Total del mes", total], ["", "", "", "", "", "", "", "", "Pagado", pagado],
+               ["", "", "", "", "", "", "", "", "Por pagar", round(total - pagado, 2)]]
+        return hoja_xlsx(
+            f"Compras {mes}",
+            ["Fecha", "Pedido", "Proveedor", "Factura", "Producto", "Código", "Tanda", "Cantidad", "Costo unitario (L)",
+             "Total (L)", "Estado", "Pagado el", "Forma de pago", "Pidió"],
+            filas, pie=pie,
+        )
 
     def recibir(self, pedido_id: int, usuario: str) -> dict:
         """La administración confirma que llegó: el producto entra al almacén (los nuevos se crean)."""
@@ -1668,6 +1805,9 @@ class RepositorioPedido(RepositorioBase):
                 self.con.execute(
                     "UPDATE detalle_pedido SET repuesto_id = ? WHERE id = ?", (nuevo_repuesto["id"], producto["id"])
                 )
+                # El producto nuevo se queda con el código con el que se pidió (si nadie más lo usa)
+                if not self.con.execute("SELECT 1 FROM repuestos WHERE codigo = ?", (producto["codigo"],)).fetchone():
+                    self.con.execute("UPDATE repuestos SET codigo = ? WHERE id = ?", (producto["codigo"], nuevo_repuesto["id"]))
         self.con.execute(
             "UPDATE pedidos SET estado = 'recibido', recibido_por = ?, fecha_recibido = datetime('now', 'localtime') WHERE id = ?",
             (usuario, pedido_id),
@@ -1736,24 +1876,24 @@ class RepositorioPedido(RepositorioBase):
         )
         saludo = f"Buen día{', ' + p['contacto'] if p['contacto'] else ''}:"
         if motivo == "pedido":
-            asunto = f"Pedido {p['codigo']} · Taller Mecánico"
+            asunto = f"Pedido {p['codigo']} · {NOMBRE_TALLER}"
             cuerpo = f"{saludo}\n\nLes hacemos el siguiente pedido:\n{lista}\n\n" + (f"Notas: {p['notas']}\n\n" if p["notas"] else "")
         elif motivo == "recibido":
             if p["estado"] != "recibido":
                 raise HTTPException(status_code=400, detail="El pedido todavía no se ha recibido")
-            asunto = f"Pedido {p['codigo']} recibido · Taller Mecánico"
+            asunto = f"Pedido {p['codigo']} recibido · {NOMBRE_TALLER}"
             cuerpo = (f"{saludo}\n\nLes confirmamos que el pedido {p['codigo']} (factura {p['factura_proveedor'] or '—'}) "
                       f"llegó al taller el {p['fecha_recibido']} en el camión {camion}.\n\nProductos recibidos:\n{lista}\n\n")
         else:
             dano = next((d for d in p["danos"] if d["id"] == dano_id), None)
             if dano is None:
                 raise HTTPException(status_code=404, detail="Reporte de daño no encontrado")
-            asunto = f"Producto dañado en el pedido {p['codigo']} · Taller Mecánico"
+            asunto = f"Producto dañado en el pedido {p['codigo']} · {NOMBRE_TALLER}"
             cuerpo = (f"{saludo}\n\nEn el pedido {p['codigo']} (factura {p['factura_proveedor'] or '—'}) llegó producto dañado:\n"
                       f"- Producto: {dano['producto']}\n- Código: {dano['codigo']}\n- Tanda: {dano['tanda'] or '—'}\n"
                       f"- Cantidad dañada: {dano['cantidad']}\n- Camión: {camion}\n- Recibido el: {p['fecha_recibido']}\n\n"
                       f"Qué pasó: {dano['descripcion']}\n\nAdjuntamos el reporte {dano['numero']} en PDF.\n\n")
-        cuerpo += "Saludos,\nTaller Mecánico"
+        cuerpo += f"Saludos,\n{NOMBRE_TALLER}"
         copia = correo_del_taller()
         parametros = "&".join(
             f"{clave}={quote(valor)}" for clave, valor in (("cc", copia), ("subject", asunto), ("body", cuerpo)) if valor
@@ -1764,6 +1904,9 @@ class RepositorioPedido(RepositorioBase):
         }
 
 
+FACTURA_CERRADA = "La factura del proveedor ya está registrada: la tanda y el costo no se pueden cambiar"
+ESTADOS_PEDIDO = {"pedido": "Pedido", "en_camino": "En camino", "recibido": "Recibido"}
+METODOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}
 NOMBRE_ESTADO = {"recibido": "Recibido", "en reparacion": "En reparación", "listo": "Listo", "entregado": "Entregado"}
 NOMBRE_TRANSMISION = {"mecanica": "Mecánico (de cambios)", "automatica": "Automático", "electrica": "Eléctrico", "hibrida": "Híbrido"}
 
@@ -1792,6 +1935,91 @@ def factura_del_proyecto(con: sqlite3.Connection, orden_id: int) -> bytes:
         "total": cobro["total"], "pagado": cobro["pagado"], "saldo": cobro["saldo"],
         "pagos": cobro["pagos"], "retraso": retraso,
     })
+
+
+MESES = ("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+TIPOS_COBRO = {"pago": "Pago", "anticipo": "Anticipo", "venta": "Venta"}
+
+
+def hoja_de_cobros(cobros: list[dict]) -> bytes:
+    """Los cobros en una hoja de Excel, con la nota del sistema."""
+    return hoja_xlsx(
+        "Cobros",
+        ["Factura", "Fecha", "Tipo", "Concepto", "Pagó", "Identidad", "Forma de pago", "Monto (L)", "Registró", "Nota del sistema"],
+        [[c["numero"], c["fecha"], TIPOS_COBRO[c["tipo"]], c["concepto"], c["pagador"], c["identidad"], c["metodo"], c["monto"],
+          c["registrado_por"], c["nota"]] for c in cobros],
+    )
+
+
+class RepositorioArchivoCobros:
+    """Archivo de cobros. Un período es un mes («2026-11») o un año («2026»): al terminar se guarda con
+    sus totales, su PDF y su Excel. El que está en curso se arma en el momento."""
+
+    COLUMNAS = ("periodo", "cobros", "total", "efectivo", "tarjeta", "transferencia", "archivado_en")
+
+    def __init__(self, con: sqlite3.Connection):
+        self.con = con
+
+    def archivar(self) -> None:
+        """Guarda los meses y los años que ya terminaron. Si un cobro archivado se anuló, rehace su mes y su año."""
+        hoy = date.today().isoformat()
+        periodos: dict[str, list[dict]] = {}
+        for cobro in RepositorioPago(self.con).comprobantes():
+            for periodo in (cobro["fecha"][:7], cobro["fecha"][:4]):
+                if periodo < hoy[:len(periodo)]:
+                    periodos.setdefault(periodo, []).append(cobro)
+        guardados = {p["periodo"]: (p["cobros"], p["total"]) for p in self._guardados()}
+        for periodo in guardados.keys() - periodos.keys():
+            self.con.execute("DELETE FROM archivo_cobros WHERE periodo = ?", (periodo,))
+        for periodo, cobros in periodos.items():
+            resumen = self._resumen(cobros)
+            if guardados.get(periodo) == (resumen["cobros"], resumen["total"]):
+                continue
+            self.con.execute(
+                "INSERT OR REPLACE INTO archivo_cobros (periodo, cobros, total, efectivo, tarjeta, transferencia, pdf, excel) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (periodo, *resumen.values(), self._pdf(periodo, cobros), hoja_de_cobros(cobros)),
+            )
+
+    def listar(self) -> list[dict]:
+        self.archivar()
+        return self._guardados()
+
+    def documento(self, periodo: str, formato: str) -> bytes:
+        """El PDF o el Excel de un período: el guardado si ya terminó, o uno al momento si sigue en curso."""
+        self.archivar()
+        columna = {"pdf": "pdf", "xlsx": "excel"}[formato]
+        fila = self.con.execute(f"SELECT {columna} FROM archivo_cobros WHERE periodo = ?", (periodo,)).fetchone()
+        if fila:
+            return fila[0]
+        cobros = [c for c in RepositorioPago(self.con).comprobantes() if c["fecha"].startswith(periodo)]
+        if not cobros:
+            raise HTTPException(status_code=404, detail="No hay cobros en ese período")
+        return self._pdf(periodo, cobros) if formato == "pdf" else hoja_de_cobros(cobros)
+
+    def _guardados(self) -> list[dict]:
+        filas = self.con.execute(f"SELECT {', '.join(self.COLUMNAS)} FROM archivo_cobros ORDER BY periodo DESC")
+        return [dict(fila) for fila in filas]
+
+    @staticmethod
+    def _resumen(cobros: list[dict]) -> dict:
+        def suma(metodo: str | None = None) -> float:
+            return round(sum(c["monto"] for c in cobros if metodo in (None, c["metodo"])), 2)
+
+        return {"cobros": len(cobros), "total": suma(), **{metodo: suma(metodo) for metodo in METODOS}}
+
+    def _pdf(self, periodo: str, cobros: list[dict]) -> bytes:
+        meses = []
+        if len(periodo) == 4:
+            titulo = periodo
+            for numero, nombre in enumerate(MESES, start=1):
+                del_mes = [c for c in cobros if c["fecha"].startswith(f"{periodo}-{numero:02d}")]
+                meses.append([nombre, str(len(del_mes)), dinero(sum(c["monto"] for c in del_mes))])
+        else:
+            titulo = f"{MESES[int(periodo[5:]) - 1]} {periodo[:4]}"
+        filas = [[c["numero"], c["fecha"][:16], c["concepto"], c["pagador"], METODOS[c["metodo"]], dinero(c["monto"])]
+                 for c in reversed(cobros)]
+        return cobros_pdf(titulo, self._resumen(cobros), meses, filas)
 
 
 class RepositorioCaja(RepositorioBase):

@@ -100,6 +100,7 @@ class RepuestoEntrada(Entrada):
 
 class RepuestoRespuesta(RepuestoEntrada):
     id: int
+    codigo: str | None = None
 
 
 # ---------- Órdenes de servicio ----------
@@ -137,9 +138,15 @@ class OrdenRespuesta(OrdenEntrada):
 
 
 class AvanceEntrada(Entrada):
-    """Al pasar una orden a «entregado», recepción califica el trabajo del mecánico."""
+    """Al entregar se puede calificar de una vez, pero no es obligatorio."""
 
     calificacion: Calificacion | None = None
+
+
+class CalificacionEntrada(Entrada):
+    """La calificación de recepción al líder de un trabajo terminado."""
+
+    calificacion: Calificacion
 
 
 class DetalleEntrada(Entrada):
@@ -171,6 +178,7 @@ class UsuarioEntrada(Entrada):
     rol: Rol
     nombre: str | None = Field(default=None, max_length=100)
     mecanico_id: int | None = Field(default=None, gt=0)
+    correo: str | None = Field(default=None, max_length=100, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class UsuarioRespuesta(BaseModel):
@@ -180,10 +188,25 @@ class UsuarioRespuesta(BaseModel):
     nombre: str | None = None
     mecanico_id: int | None = None
     mecanico: str | None = None
+    correo: str | None = None
+    correo_ficha: str | None = None  # el de la ficha del mecánico, que se usa si la cuenta no tiene uno
+
+
+class CorreoCuenta(Entrada):
+    correo: str | None = Field(default=None, max_length=100, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class CambioPassword(Entrada):
     password_actual: str = Field(min_length=1, max_length=72)
+    password_nueva: str = Field(min_length=6, max_length=72)
+
+
+class RecuperarEntrada(Entrada):
+    username: str = Field(min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
+
+
+class RestablecerEntrada(RecuperarEntrada):
+    codigo: str = Field(pattern=r"^\d{6}$")
     password_nueva: str = Field(min_length=6, max_length=72)
 
 
@@ -262,6 +285,17 @@ class MovimientoCredito(BaseModel):
     puntos: int
     motivo: str
     orden_id: int | None = None
+
+
+class PuntuacionRespuesta(MovimientoCredito):
+    """Una línea del historial general de puntuaciones."""
+
+    id: int
+    tipo: Literal["calificacion", "ajuste", "reporte", "inicial"]
+    mecanico_id: int
+    mecanico: str
+    placa: str | None = None
+    vehiculo: str | None = None
 
 
 class EstadisticasMecanico(BaseModel):
@@ -540,7 +574,7 @@ class MovimientoRespuesta(BaseModel):
 
 
 class ComprobanteRespuesta(BaseModel):
-    """Archivo de la administración: cada cobro con su comprobante en PDF y la nota del sistema."""
+    """Un cobro (pago, anticipo o venta) con su factura en PDF y la nota del sistema."""
 
     tipo: Literal["pago", "anticipo", "venta"]
     id: int
@@ -552,9 +586,22 @@ class ComprobanteRespuesta(BaseModel):
     identidad: str | None = None
     concepto: str
     orden_id: int | None = None
+    cliente: str | None = None
     registrado_por: str | None = None
     nota: str
     pdf: str
+
+
+class ArchivoCobrosRespuesta(BaseModel):
+    """Un mes («2026-11») o un año («2026») que ya terminó y quedó archivado."""
+
+    periodo: str
+    cobros: int
+    total: float
+    efectivo: float
+    tarjeta: float
+    transferencia: float
+    archivado_en: str
 
 
 class CobroProyecto(BaseModel):
@@ -570,6 +617,7 @@ class CobroProyecto(BaseModel):
     pagado: float
     saldo: float
     estado_pago: EstadoPago
+    ultimo_pago: str | None = None  # fecha y hora del último pago o anticipo
     # Deuda: corre desde que el trabajo quedó listo. Cada mes completo sin pagar es un mes de retraso.
     fecha_listo: date | None = None
     deuda_desde: date | None = None
@@ -760,14 +808,14 @@ class ProveedorRespuesta(ProveedorEntrada):
 
 
 class ProductoPedidoEntrada(Entrada):
-    """Un producto del pedido: uno que ya está en el almacén o uno nuevo (con su precio de venta)."""
+    """Un producto del pedido: uno del almacén (su código sale solo) o uno nuevo (con su precio de venta).
+
+    La tanda y el costo no se piden aquí: los pone el proveedor en su factura.
+    """
 
     repuesto_id: int | None = Field(default=None, gt=0)
     producto: str | None = Field(default=None, min_length=2, max_length=100)
-    codigo: str = Field(min_length=1, max_length=40)
-    tanda: str | None = Field(default=None, max_length=40)
     cantidad: int = Field(gt=0, le=10000)
-    costo_unitario: float | None = Field(default=None, gt=0)
     precio_venta: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
@@ -783,8 +831,27 @@ class PedidoEntrada(Entrada):
     productos: list[ProductoPedidoEntrada] = Field(min_length=1, max_length=30)
 
 
+class FacturaProductoEntrada(Entrada):
+    """Lo que dice la factura del proveedor de un producto: su tanda (lote) y su costo."""
+
+    detalle_id: int = Field(gt=0)
+    tanda: str = Field(min_length=1, max_length=40)
+    costo_unitario: float = Field(gt=0, le=10_000_000)
+
+
+class FacturaPedidoEntrada(Entrada):
+    """La factura del proveedor: tanda y costo de cada producto. Una vez guardada ya no se cambia."""
+
+    factura_proveedor: str | None = Field(default=None, max_length=40)
+    productos: list[FacturaProductoEntrada] = Field(min_length=1, max_length=30)
+
+
+class PagoPedidoEntrada(Entrada):
+    metodo: MetodoPago
+
+
 class EnCaminoEntrada(Entrada):
-    """El proveedor ya lo despachó: el camión que lo trae y cuándo llega."""
+    """El proveedor ya lo despachó: el camión que lo trae, cuándo llega y, si ya vino, su factura."""
 
     camion_placa: str = Field(min_length=3, max_length=15)
     camion_descripcion: str | None = Field(default=None, max_length=60)
@@ -792,6 +859,7 @@ class EnCaminoEntrada(Entrada):
     empresa_transporte: str | None = Field(default=None, max_length=100)
     factura_proveedor: str | None = Field(default=None, max_length=40)
     fecha_estimada: date | None = None
+    productos: list[FacturaProductoEntrada] | None = Field(default=None, max_length=30)
 
 
 class DanoEntrada(Entrada):
@@ -809,6 +877,7 @@ class ProductoPedidoRespuesta(BaseModel):
     cantidad: int
     costo_unitario: float | None = None
     precio_venta: float | None = None
+    total: float | None = None  # cantidad × costo, cuando ya está la factura
     danados: int = 0
 
 
@@ -835,8 +904,10 @@ class PedidoRespuesta(BaseModel):
     estado: EstadoPedido
     notas: str | None = None
     creado_por: str | None = None
+    creado_por_nombre: str | None = None
     fecha: str
     factura_proveedor: str | None = None
+    factura_en: str | None = None
     camion_placa: str | None = None
     camion_descripcion: str | None = None
     conductor: str | None = None
@@ -845,6 +916,10 @@ class PedidoRespuesta(BaseModel):
     fecha_estimada: str | None = None
     recibido_por: str | None = None
     fecha_recibido: str | None = None
+    pagado: bool = False
+    pagado_por: str | None = None
+    fecha_pago: str | None = None
+    metodo_pago: MetodoPago | None = None
     total: float
     productos: list[ProductoPedidoRespuesta]
     danos: list[DanoRespuesta]

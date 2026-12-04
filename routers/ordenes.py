@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Response, status
 from database import obtener_conexion
 from modelos import (
     AvanceEntrada,
+    CalificacionEntrada,
     DetalleEntrada,
     DetalleRespuesta,
     EstadoOrden,
@@ -59,6 +60,13 @@ def avanzar_estado(orden_id: int, datos: AvanceEntrada | None = None):
     calificacion = datos.calificacion if datos else None
     with obtener_conexion() as con:
         return RepositorioOrden(con).avanzar_estado(orden_id, calificacion)
+
+
+@router.post("/{orden_id}/calificar", response_model=OrdenRespuesta)
+def calificar_orden(orden_id: int, datos: CalificacionEntrada):
+    """Califica al líder de un trabajo listo o ya entregado. No cambia el estado del proyecto."""
+    with obtener_conexion() as con:
+        return RepositorioOrden(con).calificar(orden_id, datos.calificacion)
 
 
 @router.get("/{orden_id}/total", response_model=TotalOrden)

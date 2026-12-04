@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from configuracion import NOMBRE_TALLER
 from database import inicializar_bd
 from routers import (
     asistente,
@@ -41,7 +42,7 @@ async def ciclo_de_vida(app: FastAPI):
 
 
 app = FastAPI(
-    title="API Taller Mecánico",
+    title=f"API {NOMBRE_TALLER}",
     description="Órdenes de reparación de vehículos, repuestos y mecánicos.",
     version="1.0.0",
     lifespan=ciclo_de_vida,

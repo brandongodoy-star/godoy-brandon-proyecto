@@ -1,4 +1,6 @@
+import io
 import sqlite3
+import zipfile
 from datetime import date, timedelta
 from itertools import count
 from urllib.parse import unquote
@@ -103,15 +105,16 @@ def test_proveedores(cliente, recepcion, admin):
     assert cliente.delete("/proveedores/1", headers=admin).status_code == 400
 
 
-# ---------- Pedidos: pedido → en camino → recibido → daño ----------
+# ---------- Pedidos: pedido → factura del proveedor y en camino → recibido → pago → daño ----------
 @pytest.fixture
 def pedido(cliente, recepcion):
+    # Solo se elige el producto y la cantidad: el código sale solo; la tanda y el costo los pone el proveedor
     datos = {
         "proveedor_id": 1,
         "notas": "Urgente para la semana",
         "productos": [
-            {"repuesto_id": 6, "codigo": "FIL-AIR-09", "tanda": "L-77", "cantidad": 10, "costo_unitario": 150},
-            {"producto": "Refrigerante verde 1 galón", "codigo": "REF-VER-1G", "tanda": "R-12", "cantidad": 5, "costo_unitario": 200, "precio_venta": 320},
+            {"repuesto_id": 6, "cantidad": 10},
+            {"producto": "Refrigerante verde 1 galón", "cantidad": 5, "precio_venta": 320},
         ],
     }
     return crear(cliente, recepcion, "/pedidos", datos)
@@ -121,43 +124,87 @@ def existencia(cliente, encabezado, repuesto_id):
     return cliente.get(f"/repuestos/{repuesto_id}", headers=encabezado).json()["existencia"]
 
 
+def factura(pedido, *costos):
+    """Tanda y costo de cada producto del pedido, como los trae la factura del proveedor."""
+    return [{"detalle_id": d["id"], "tanda": tanda, "costo_unitario": costo}
+            for d, (tanda, costo) in zip(pedido["productos"], costos)]
+
+
+def hoja(contenido: bytes) -> str:
+    with zipfile.ZipFile(io.BytesIO(contenido)) as libro:
+        return libro.read("xl/worksheets/sheet1.xml").decode("utf-8")
+
+
 def test_pedido_de_principio_a_fin(cliente, recepcion, admin, pedido):
     assert pedido["codigo"] == f"PED-{pedido['id']:06d}" and pedido["estado"] == "pedido"
-    assert pedido["productos"][0]["producto"] == "Filtro de aire" and pedido["total"] == 2500
+    filtro, refrigerante = pedido["productos"]
+    assert (filtro["producto"], filtro["codigo"], filtro["tanda"], filtro["costo_unitario"]) == ("Filtro de aire", "FIL-AIR-09", None, None)
+    assert refrigerante["codigo"] == f"NVO-{refrigerante['id']:05d}"
+    assert (pedido["total"], pedido["factura_en"], pedido["pagado"]) == (0, None, False)
+    assert pedido["creado_por_nombre"] == "Recepción"
     ruta = f"/pedidos/{pedido['id']}"
 
-    # El proveedor lo despacha: se anota el camión, y aparece en el comprobante
+    # Sin factura no se paga
+    assert cliente.post(f"{ruta}/pago", json={"metodo": "efectivo"}, headers=recepcion).status_code == 400
+
+    # El proveedor lo despacha con su factura: tanda y costo de cada producto, y el total a pagar
     camion = {"camion_placa": "c 777888", "camion_descripcion": "Isuzu ELF gris", "conductor": "Pedro Ramos",
-              "empresa_transporte": "Fletes Unidos", "factura_proveedor": "FAC-1001", "fecha_estimada": "2026-12-03"}
+              "empresa_transporte": "Fletes Unidos", "factura_proveedor": "FAC-1001", "fecha_estimada": "2026-12-03",
+              "productos": factura(pedido, ("L-77", 150), ("R-12", 200))}
     en_camino = cliente.post(f"{ruta}/en-camino", json=camion, headers=recepcion).json()
     assert (en_camino["estado"], en_camino["camion_placa"]) == ("en_camino", "C 777888") and en_camino["fecha_envio"]
+    assert en_camino["factura_en"] and en_camino["total"] == 2500
+    assert [(d["tanda"], d["costo_unitario"], d["total"]) for d in en_camino["productos"]] == [("L-77", 150, 1500), ("R-12", 200, 1000)]
     contenido = cliente.get(f"{ruta}/pdf", headers=recepcion).content
-    for texto in ("C 777888", "Isuzu ELF gris", "Pedro Ramos", "FIL-AIR-09", "L-77", "Refrigerante verde 1 gal"):
+    for texto in ("C 777888", "Isuzu ELF gris", "Pedro Ramos", "FIL-AIR-09", "L-77", "Refrigerante verde 1 gal", "L 2,500.00"):
         assert texto.encode("cp1252") in contenido
 
-    # Solo la administración lo recibe: entra al almacén y el producto nuevo se crea
+    # La factura ya no se cambia: ni la tanda, ni el costo, ni su número
+    otra = {"productos": factura(pedido, ("X-1", 1), ("X-2", 1))}
+    r = cliente.post(f"{ruta}/factura", json=otra, headers=recepcion)
+    assert r.status_code == 400 and "no se pueden cambiar" in r.json()["detail"]
+    assert cliente.post(f"{ruta}/en-camino", json={**camion, **otra}, headers=recepcion).status_code == 400
+    corregido = cliente.post(f"{ruta}/en-camino", json={**camion, "productos": None, "conductor": "Pedro Ramos Hijo",
+                                                        "factura_proveedor": "OTRA-9"}, headers=recepcion).json()
+    assert (corregido["conductor"], corregido["factura_proveedor"], corregido["total"]) == ("Pedro Ramos Hijo", "FAC-1001", 2500)
+
+    # Solo la administración lo recibe: entra al almacén y el producto nuevo se crea con su código
     antes = existencia(cliente, admin, 6)
     assert cliente.post(f"{ruta}/recibido", headers=recepcion).status_code == 403
     recibido = cliente.post(f"{ruta}/recibido", headers=admin).json()
     assert (recibido["estado"], recibido["recibido_por"]) == ("recibido", "admin")
     assert existencia(cliente, admin, 6) == antes + 10
     nuevo = recibido["productos"][1]
-    assert nuevo["repuesto_id"] is not None
     repuesto_nuevo = cliente.get(f"/repuestos/{nuevo['repuesto_id']}", headers=admin).json()
-    assert (repuesto_nuevo["nombre"], repuesto_nuevo["precio"], repuesto_nuevo["existencia"]) == ("Refrigerante verde 1 galón", 320, 5)
+    assert (repuesto_nuevo["nombre"], repuesto_nuevo["precio"], repuesto_nuevo["existencia"], repuesto_nuevo["codigo"]) == (
+        "Refrigerante verde 1 galón", 320, 5, nuevo["codigo"])
     assert cliente.post(f"{ruta}/recibido", headers=admin).status_code == 400
+
+    # Se paga: queda el comprobante con la firma de quien hizo el pedido
+    pagado = cliente.post(f"{ruta}/pago", json={"metodo": "transferencia"}, headers=admin).json()
+    assert (pagado["pagado"], pagado["pagado_por"], pagado["metodo_pago"]) == (True, "admin", "transferencia") and pagado["fecha_pago"]
+    assert cliente.post(f"{ruta}/pago", json={"metodo": "efectivo"}, headers=admin).status_code == 400
+    comprobante = cliente.get(f"{ruta}/comprobante-pago", headers=recepcion)
+    assert comprobante.headers["content-type"] == "application/pdf"
+    for texto in (f"PAG-{pedido['id']:06d}", "L 2,500.00", "FAC-1001", "Transferencia", "Recepción", "hizo el pedido"):
+        assert texto.encode("cp1252") in comprobante.content
 
     # Llegaron 2 dañados: se descuentan y queda el reporte (con el camión) para el proveedor
     con_dano = crear(cliente, admin, f"{ruta}/danos", {"detalle_id": nuevo["id"], "cantidad": 2, "descripcion": "Dos galones llegaron rotos y vacíos."})
     dano = con_dano["danos"][0]
     assert (dano["numero"], dano["producto"], dano["codigo"], dano["tanda"], dano["cantidad"]) == (
-        f"DAN-{dano['id']:06d}", "Refrigerante verde 1 galón", "REF-VER-1G", "R-12", 2)
+        f"DAN-{dano['id']:06d}", "Refrigerante verde 1 galón", nuevo["codigo"], "R-12", 2)
     assert existencia(cliente, admin, nuevo["repuesto_id"]) == 3
     reporte = cliente.get(f"/danos/{dano['id']}/pdf", headers=admin).content
-    for texto in ("REF-VER-1G", "R-12", "C 777888", "Pedro Ramos", "rotos"):
+    for texto in (nuevo["codigo"], "R-12", "C 777888", "Pedro Ramos", "rotos"):
         assert texto.encode("cp1252") in reporte
     r = cliente.post(f"{ruta}/danos", json={"detalle_id": nuevo["id"], "cantidad": 4, "descripcion": "Más dañados"}, headers=admin)
     assert r.status_code == 400 and "quedan 3" in r.json()["detail"]
+
+    # El reporte del mes en Excel: producto por producto y los totales
+    xml = hoja(cliente.get(f"/compras/{pedido['fecha'][:7]}/xlsx", headers=recepcion).content)
+    for texto in (pedido["codigo"], "Filtro de aire", "L-77", "FAC-1001", "Total del mes", "Pagado", "Por pagar"):
+        assert texto in xml
 
 
 def test_correo_para_el_proveedor(cliente, recepcion, admin, pedido):
@@ -166,22 +213,43 @@ def test_correo_para_el_proveedor(cliente, recepcion, admin, pedido):
     assert (correo["para"], correo["copia"]) == ("ventas@repuestos-del-norte.example", "taller@pruebas.example")
     assert pedido["codigo"] in correo["asunto"] and "FIL-AIR-09" in correo["cuerpo"]
     assert correo["enlace"].startswith("mailto:ventas%40repuestos-del-norte.example?cc=taller%40pruebas.example")
-    assert "REF-VER-1G" in unquote(correo["enlace"])
+    assert pedido["productos"][1]["codigo"] in unquote(correo["enlace"])
     # «Recibido» solo cuando ya llegó
     assert cliente.get(f"{ruta}/correo?motivo=recibido", headers=recepcion).status_code == 400
 
 
 def test_reglas_del_pedido(cliente, recepcion, admin, pedido):
     ruta = f"/pedidos/{pedido['id']}"
-    # Antes de recibirlo no se reportan daños; un pedido sin despachar se puede cancelar
+    # Antes de recibirlo no se reportan daños
     r = cliente.post(f"{ruta}/danos", json={"detalle_id": pedido["productos"][0]["id"], "cantidad": 1, "descripcion": "Roto"}, headers=admin)
     assert r.status_code == 400
+    # La factura trae cada producto del pedido, una sola vez
+    solo_uno = {"productos": factura(pedido, ("L-1", 10))}
+    assert cliente.post(f"{ruta}/factura", json=solo_uno, headers=recepcion).status_code == 400
+    repetido = {"productos": factura(pedido, ("L-1", 10)) * 2}
+    assert cliente.post(f"{ruta}/factura", json=repetido, headers=recepcion).status_code == 400
+    sin_costo = {"productos": [{**p, "costo_unitario": 0} for p in factura(pedido, ("L-1", 10), ("L-2", 10))]}
+    assert cliente.post(f"{ruta}/factura", json=sin_costo, headers=recepcion).status_code in (400, 422)
+    con_factura = cliente.post(f"{ruta}/factura", json={"factura_proveedor": "F-9", "productos": factura(pedido, ("L-1", 10), ("L-2", 20.5))},
+                               headers=recepcion).json()
+    assert (con_factura["estado"], con_factura["total"], con_factura["factura_proveedor"]) == ("pedido", 202.5, "F-9")
+    # Un pedido sin despachar se puede cancelar
     assert cliente.delete(ruta, headers=recepcion).status_code == 200
     assert cliente.get(ruta, headers=recepcion).status_code == 404
 
-    nuevo_sin_precio = {"proveedor_id": 1, "productos": [{"producto": "Algo nuevo", "codigo": "X-1", "cantidad": 1}]}
+    nuevo_sin_precio = {"proveedor_id": 1, "productos": [{"producto": "Algo nuevo", "cantidad": 1}]}
     assert cliente.post("/pedidos", json=nuevo_sin_precio, headers=recepcion).status_code == 400
     assert cliente.post("/pedidos", json={"proveedor_id": 1, "productos": []}, headers=recepcion).status_code == 400
+    assert cliente.get("/compras/2026-13/xlsx", headers=recepcion).status_code in (400, 422)
+    assert cliente.get("/pedidos/999999/comprobante-pago", headers=recepcion).status_code == 404
+
+
+def test_cada_producto_del_almacen_tiene_su_codigo(cliente, admin):
+    repuestos = cliente.get("/repuestos", headers=admin).json()
+    codigos = [r["codigo"] for r in repuestos]
+    assert all(codigos) and len(set(codigos)) == len(codigos)
+    nuevo = crear(cliente, admin, "/repuestos", {"nombre": "Líquido de frenos", "precio": 180, "existencia": 4})
+    assert nuevo["codigo"] == f"REP-{nuevo['id']:04d}"
 
 
 def test_historial_de_pedidos(cliente, recepcion, entrar):

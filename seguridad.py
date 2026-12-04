@@ -83,7 +83,8 @@ def buscar_usuario(username: str):
 
 
 def registrar_usuario(
-    username: str, password: str, rol: str, nombre: str | None = None, mecanico_id: int | None = None
+    username: str, password: str, rol: str, nombre: str | None = None, mecanico_id: int | None = None,
+    correo: str | None = None,
 ) -> dict:
     """Crea una cuenta. Las de mecánico deben quedar vinculadas a una ficha de mecánico libre."""
     if buscar_usuario(username):
@@ -100,11 +101,11 @@ def registrar_usuario(
             if con.execute("SELECT 1 FROM usuarios WHERE mecanico_id = ?", (mecanico_id,)).fetchone():
                 raise HTTPException(status_code=400, detail="Ese mecánico ya tiene una cuenta")
         cursor = con.execute(
-            "INSERT INTO usuarios (username, password_hash, rol, nombre, mecanico_id) VALUES (?, ?, ?, ?, ?)",
-            (username, encriptar_password(password), rol, nombre, mecanico_id),
+            "INSERT INTO usuarios (username, password_hash, rol, nombre, mecanico_id, correo) VALUES (?, ?, ?, ?, ?, ?)",
+            (username, encriptar_password(password), rol, nombre, mecanico_id, correo),
         )
         nuevo_id = cursor.lastrowid
-    return {"id": nuevo_id, "username": username, "rol": rol, "nombre": nombre, "mecanico_id": mecanico_id}
+    return {"id": nuevo_id, "username": username, "rol": rol, "nombre": nombre, "mecanico_id": mecanico_id, "correo": correo}
 
 
 def crear_cuentas_iniciales() -> None:
@@ -138,6 +139,77 @@ def cambiar_password(usuario_id: int, actual: str, nueva: str) -> None:
         con.execute(
             "UPDATE usuarios SET password_hash = ? WHERE id = ?", (encriptar_password(nueva), usuario_id)
         )
+
+
+# ---------- Recuperar la contraseña ----------
+MINUTOS_CODIGO = 15
+INTENTOS_CODIGO = 5
+SEGUNDOS_ENTRE_CODIGOS = 60
+CODIGO_INVALIDO = "El código no es correcto o ya venció. Pida uno nuevo."
+
+
+def _cifrar_codigo(usuario_id: int, codigo: str) -> str:
+    return hmac.new(CLAVE_SECRETA.encode(), f"{usuario_id}:{codigo}".encode(), hashlib.sha256).hexdigest()
+
+
+def _ahora() -> datetime:
+    return datetime.now().replace(microsecond=0)
+
+
+def pedir_codigo(username: str) -> dict | None:
+    """Crea un código de 6 dígitos para la cuenta y devuelve a quién mandarlo.
+
+    Devuelve None si la cuenta no existe, no tiene correo o acaba de pedir uno: quien pregunta
+    recibe siempre la misma respuesta, así no se puede averiguar qué cuentas existen.
+    """
+    with obtener_conexion() as con:
+        cuenta = con.execute(
+            """
+            SELECT u.id, u.username, u.nombre, COALESCE(NULLIF(u.correo, ''), m.correo) AS correo, m.nombre AS mecanico
+            FROM usuarios u LEFT JOIN mecanicos m ON m.id = u.mecanico_id WHERE u.username = ?
+            """,
+            (username,),
+        ).fetchone()
+        if cuenta is None or not cuenta["correo"]:
+            return None
+        ultimo = con.execute("SELECT MAX(creada) FROM recuperaciones WHERE usuario_id = ?", (cuenta["id"],)).fetchone()[0]
+        if ultimo and _ahora() - datetime.fromisoformat(ultimo) < timedelta(seconds=SEGUNDOS_ENTRE_CODIGOS):
+            return None
+        codigo = f"{secrets.randbelow(1_000_000):06d}"
+        con.execute("UPDATE recuperaciones SET usada = 1 WHERE usuario_id = ? AND usada = 0", (cuenta["id"],))
+        con.execute(
+            "INSERT INTO recuperaciones (usuario_id, codigo_hash, expira, creada) VALUES (?, ?, ?, ?)",
+            (cuenta["id"], _cifrar_codigo(cuenta["id"], codigo),
+             (_ahora() + timedelta(minutes=MINUTOS_CODIGO)).isoformat(" "), _ahora().isoformat(" ")),
+        )
+    return {"correo": cuenta["correo"], "nombre": cuenta["mecanico"] or cuenta["nombre"] or cuenta["username"],
+            "username": cuenta["username"], "codigo": codigo}
+
+
+def restablecer_password(username: str, codigo: str, nueva: str) -> None:
+    """Cambia la contraseña si el código es el último que se pidió, no ha vencido y no se ha usado."""
+    error = HTTPException(status_code=400, detail=CODIGO_INVALIDO)
+    with obtener_conexion() as con:
+        fila = con.execute(
+            """
+            SELECT r.id, r.usuario_id, r.codigo_hash, r.intentos FROM recuperaciones r
+            JOIN usuarios u ON u.id = r.usuario_id
+            WHERE u.username = ? AND r.usada = 0 AND r.expira > ? ORDER BY r.id DESC LIMIT 1
+            """,
+            (username, _ahora().isoformat(" ")),
+        ).fetchone()
+        if fila is None:
+            raise error
+        if not hmac.compare_digest(fila["codigo_hash"], _cifrar_codigo(fila["usuario_id"], codigo)):
+            # Con varios intentos fallidos el código deja de servir
+            con.execute(
+                "UPDATE recuperaciones SET intentos = intentos + 1, usada = (intentos + 1 >= ?) WHERE id = ?",
+                (INTENTOS_CODIGO, fila["id"]),
+            )
+            con.commit()
+            raise error
+        con.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?", (encriptar_password(nueva), fila["usuario_id"]))
+        con.execute("UPDATE recuperaciones SET usada = 1 WHERE usuario_id = ?", (fila["usuario_id"],))
 
 
 def autenticar(username: str, password: str):

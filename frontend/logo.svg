@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Logo del taller: una tuerca en forma de G. Lo usan la página y los PDF -->
+  <rect width="64" height="64" rx="14" fill="#f76707"/>
+  <g fill="#1c1008" transform="translate(9.4 9.4) scale(.706)"><path id="marca" fill-rule="evenodd" d="M55.59 15.80L32.00 2.24L6.13 17.11L6.13 46.89L32.00 61.76L57.87 46.89L57.87 27.47L34.67 27.47L34.67 36.53L48.80 36.53L48.80 41.64L32.00 51.30L15.20 41.64L15.20 22.36L32.00 12.70L51.07 23.66Z"/></g>
+</svg>

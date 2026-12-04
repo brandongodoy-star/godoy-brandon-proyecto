@@ -7,6 +7,11 @@ import pytest
 os.environ["TALLER_BD"] = os.path.join(tempfile.mkdtemp(), "prueba.db")
 os.environ["TALLER_CLAVE_SECRETA"] = "clave-solo-para-las-pruebas-automaticas-del-taller"
 os.environ["TALLER_CORREO"] = "taller@pruebas.example"
+# Las pruebas nunca mandan correos de verdad: quedan en una carpeta temporal
+os.environ["TALLER_ARCHIVO_SMTP"] = os.path.join(tempfile.mkdtemp(), "sin-servidor")
+os.environ["TALLER_CARPETA_CORREOS"] = tempfile.mkdtemp()
+for dato in ("SERVIDOR", "PUERTO", "USUARIO", "CLAVE", "REMITENTE"):
+    os.environ.pop(f"TALLER_SMTP_{dato}", None)
 
 from seguridad import CUENTAS_INICIALES  # noqa: E402
 

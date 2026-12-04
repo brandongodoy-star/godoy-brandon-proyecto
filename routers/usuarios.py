@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from database import obtener_conexion
-from modelos import MensajeRespuesta, UsuarioEntrada, UsuarioRespuesta
+from modelos import CorreoCuenta, MensajeRespuesta, UsuarioEntrada, UsuarioRespuesta
 from repositorios import RepositorioUsuario
 from seguridad import registrar_usuario, solo_administrador
 
@@ -17,6 +17,14 @@ def listar_usuarios(_: dict = Depends(solo_administrador)):
 @router.post("", response_model=UsuarioRespuesta, status_code=status.HTTP_201_CREATED)
 def crear_usuario(datos: UsuarioEntrada, _: dict = Depends(solo_administrador)):
     return registrar_usuario(**datos.model_dump())
+
+
+@router.put("/{usuario_id}/correo", response_model=MensajeRespuesta)
+def cambiar_correo(usuario_id: int, datos: CorreoCuenta, _: dict = Depends(solo_administrador)):
+    """El correo al que llega el código para recuperar la contraseña."""
+    with obtener_conexion() as con:
+        RepositorioUsuario(con).cambiar_correo(usuario_id, datos.correo)
+    return {"mensaje": "Correo guardado"}
 
 
 @router.delete("/{usuario_id}", response_model=MensajeRespuesta)

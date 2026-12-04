@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Path, Response, status
 
 from database import obtener_conexion
 from modelos import (
@@ -8,14 +8,16 @@ from modelos import (
     DanoEntrada,
     EnCaminoEntrada,
     EstadoPedido,
+    FacturaPedidoEntrada,
     MensajeRespuesta,
+    PagoPedidoEntrada,
     PedidoEntrada,
     PedidoRespuesta,
     ProveedorEntrada,
     ProveedorRespuesta,
 )
 from repositorios import RepositorioPedido, RepositorioProveedor
-from routers.reportes import respuesta_pdf
+from routers.reportes import respuesta_excel, respuesta_pdf
 from seguridad import solo_administrador, solo_personal
 
 # Proveedores y pedidos de producto nuevo. Recepción y administración piden y siguen el envío;
@@ -75,6 +77,33 @@ def pedido_en_camino(pedido_id: int, datos: EnCaminoEntrada):
     """El proveedor lo despachó: el camión que lo trae, el conductor y cuándo llega."""
     with obtener_conexion() as con:
         return RepositorioPedido(con).en_camino(pedido_id, datos.model_dump())
+
+
+@router.post("/pedidos/{pedido_id}/factura", response_model=PedidoRespuesta)
+def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada):
+    """La tanda (lote) y el costo de cada producto, como vienen en la factura del proveedor. Una sola vez."""
+    with obtener_conexion() as con:
+        return RepositorioPedido(con).registrar_factura(pedido_id, datos.model_dump())
+
+
+@router.post("/pedidos/{pedido_id}/pago", response_model=PedidoRespuesta)
+def pagar_pedido(pedido_id: int, datos: PagoPedidoEntrada, usuario: dict = Depends(solo_personal)):
+    """Se le paga al proveedor el total de su factura; queda el comprobante para la firma de quien pidió."""
+    with obtener_conexion() as con:
+        return RepositorioPedido(con).pagar(pedido_id, datos.metodo, usuario["username"])
+
+
+@router.get("/pedidos/{pedido_id}/comprobante-pago", response_class=Response)
+def comprobante_de_pago(pedido_id: int):
+    with obtener_conexion() as con:
+        return respuesta_pdf(RepositorioPedido(con).comprobante_de_pago(pedido_id), f"pago-{RepositorioPedido.numero_pago(pedido_id)}.pdf")
+
+
+@router.get("/compras/{mes}/xlsx", response_class=Response)
+def compras_del_mes(mes: Annotated[str, Path(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]):
+    """Reporte en Excel de todo lo comprado en el mes («2026-11»): producto por producto y los totales."""
+    with obtener_conexion() as con:
+        return respuesta_excel(RepositorioPedido(con).hoja_del_mes(mes), f"compras-{mes}.xlsx")
 
 
 @router.post("/pedidos/{pedido_id}/recibido", response_model=PedidoRespuesta)

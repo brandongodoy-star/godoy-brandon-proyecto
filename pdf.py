@@ -4,13 +4,21 @@ Escribe un PDF 1.4 sencillo a mano: páginas tamaño carta, fuentes Helvetica (q
 trae incluidas) y texto en WinAnsi, que cubre las tildes y la ñ del español.
 """
 
+import os
+import re
 from datetime import datetime
+
+from configuracion import CARPETA, NOMBRE_TALLER
 
 ANCHO, ALTO = 612, 792  # carta, en puntos
 MARGEN = 56
 NARANJA = (0.91, 0.35, 0.05)
 GRIS = (0.42, 0.45, 0.49)
 NEGRO = (0.11, 0.13, 0.14)
+
+# El mismo dibujo que usa la página: solo tiene M, L, C y Z, que en PDF son m, l, c y h
+with open(os.path.join(CARPETA, "frontend", "logo.svg"), encoding="utf-8") as _archivo:
+    LOGO = re.search(r'id="marca"[^>]* d="([^"]+)"', _archivo.read()).group(1)
 
 TIPOS_REPORTE = {
     "equipo": "Falla de equipo o herramienta",
@@ -71,6 +79,14 @@ class _Documento:
 
     def rectangulo(self, x: float, y: float, ancho: float, alto: float, color) -> None:
         self.ops.append(f"{color[0]} {color[1]} {color[2]} rg {x:.1f} {y:.1f} {ancho:.1f} {alto:.1f} re f")
+
+    def membrete(self, subtitulo: str) -> None:
+        """Banda de color con el logo (una tuerca en forma de G) y el nombre del taller."""
+        self.rectangulo(0, ALTO - 88, ANCHO, 88, NARANJA)
+        trazos = " ".join(f"{numeros} {orden.lower().replace('z', 'h')}" for orden, numeros in re.findall(r"([MLCZ])([^MLCZ]*)", LOGO))
+        self.ops.append(f"q 1 1 1 rg 0.6375 0 0 -0.6375 {MARGEN - 6} {ALTO - 31} cm {trazos} f* Q")
+        self.texto(MARGEN + 44, ALTO - 46, NOMBRE_TALLER, 20, negrita=True, color=(1, 1, 1))
+        self.texto(MARGEN + 44, ALTO - 66, subtitulo, 10.5, color=(1, 0.93, 0.88))
 
     def linea(self, y: float) -> None:
         self.ops.append(f"0.85 0.84 0.81 RG 0.8 w {MARGEN} {y:.1f} m {ANCHO - MARGEN} {y:.1f} l S")
@@ -157,12 +173,9 @@ class _Documento:
 def reporte_pdf(reporte: dict) -> bytes:
     """Copia en PDF de un reporte tal como se envió: datos, a quién se refiere y su descripción."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · Copia del reporte #{reporte['id']} generada el {generado}")
+    doc = _Documento(f"{NOMBRE_TALLER} · Copia del reporte #{reporte['id']} generada el {generado}")
 
-    # Banda de color con el nombre del taller
-    doc.rectangulo(0, ALTO - 88, ANCHO, 88, NARANJA)
-    doc.texto(MARGEN, ALTO - 46, "Taller Mecánico", 20, negrita=True, color=(1, 1, 1))
-    doc.texto(MARGEN, ALTO - 66, "Copia oficial de un reporte enviado a recepción", 10.5, color=(1, 0.93, 0.88))
+    doc.membrete("Copia oficial de un reporte enviado a recepción")
     doc.texto(ANCHO - MARGEN - 110, ALTO - 50, f"Reporte #{reporte['id']}", 15, negrita=True, color=(1, 1, 1))
     doc.y = ALTO - 128
 
@@ -206,19 +219,17 @@ def _dinero(valor: float) -> str:
 
 
 def comprobante_pdf(c: dict) -> bytes:
-    """Comprobante en PDF de un pago, un anticipo o una venta de repuesto.
+    """Factura en PDF de un pago, un anticipo o una venta de repuesto.
 
     `c` trae: tipo («pago», «anticipo» o «venta»), numero, fecha, los datos de quien pagó,
-    concepto (lista de (etiqueta, valor)), forma de pago, monto, totales del proyecto si los hay,
-    quién lo registró y la nota del sistema (lo que quedó en el historial de movimientos).
+    concepto (lista de (etiqueta, valor)), detalle (filas de concepto, cantidad, precio y subtotal),
+    forma de pago, monto, totales del proyecto si los hay y quién lo registró.
     """
-    titulos = {"pago": "Comprobante de pago", "anticipo": "Comprobante de pago anticipado", "venta": "Comprobante de venta"}
+    titulos = {"pago": "Factura de pago", "anticipo": "Factura de pago anticipado", "venta": "Factura de venta"}
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · {titulos[c['tipo']]} {c['numero']} generado el {generado}")
+    doc = _Documento(f"{NOMBRE_TALLER} · {titulos[c['tipo']]} {c['numero']} generada el {generado}")
 
-    doc.rectangulo(0, ALTO - 88, ANCHO, 88, NARANJA)
-    doc.texto(MARGEN, ALTO - 46, "Taller Mecánico", 20, negrita=True, color=(1, 1, 1))
-    doc.texto(MARGEN, ALTO - 66, titulos[c["tipo"]], 10.5, color=(1, 0.93, 0.88))
+    doc.membrete(titulos[c["tipo"]])
     doc.texto(ANCHO - MARGEN - 120, ALTO - 50, c["numero"], 15, negrita=True, color=(1, 1, 1))
     doc.y = ALTO - 122
 
@@ -238,33 +249,35 @@ def comprobante_pdf(c: dict) -> bytes:
         doc.y -= 18
         for etiqueta, valor in filas:
             renglones = _partir(valor, 11, ANCHO - 2 * MARGEN - 160)
-            doc.espacio(15 * len(renglones) + 6)
+            doc.espacio(15 * len(renglones) + 2)
             doc.texto(MARGEN, doc.y, etiqueta.upper(), 8.5, negrita=True, color=GRIS)
             for i, renglon in enumerate(renglones):
                 doc.texto(MARGEN + 160, doc.y - i * 15, renglon, 11)
-            doc.y -= 15 * len(renglones) + 6
+            doc.y -= 15 * len(renglones) + 2
         doc.y -= 10
 
     pagador = [("Nombre", c["pagador"]), ("Identidad", c.get("identidad") or "—")]
     if c.get("correo"):
         pagador.append(("Correo", c["correo"]))
     seccion("Datos de quien paga", pagador)
-    seccion("Concepto", c["concepto"])
+    seccion("Concepto", [*c["concepto"], ("Registrado por", c.get("registrado_por") or "—")])
+    if c.get("detalle"):
+        doc.espacio(60)
+        doc.texto(MARGEN, doc.y, "Detalle", 12, negrita=True)
+        doc.y -= 22
+        doc.tabla([("Concepto", 230), ("Cantidad", 70), ("Precio", 100), ("Subtotal", 100)], c["detalle"])
+        doc.y -= 10
     seccion("Forma de pago", c["forma"])
     if c.get("totales"):
         seccion("Estado de la cuenta", c["totales"])
-    seccion("Registro", [("Registrado por", c.get("registrado_por") or "—"), ("Nota del sistema", c.get("nota") or "—")])
 
-    doc.espacio(30)
-    doc.parrafo("Este comprobante lo generó el sistema del taller al registrar el cobro. "
-                "De la tarjeta solo se guardan la marca y los últimos 4 dígitos.", 9)
+    doc.espacio(14)
+    doc.parrafo("Documento interno del taller: no sustituye a la factura fiscal autorizada por el SAR.", 9)
     return doc.bytes()
 
 
-def _encabezado(doc: _Documento, titulo: str, subtitulo: str, numero: str) -> None:
-    doc.rectangulo(0, ALTO - 88, ANCHO, 88, NARANJA)
-    doc.texto(MARGEN, ALTO - 46, titulo, 20, negrita=True, color=(1, 1, 1))
-    doc.texto(MARGEN, ALTO - 66, subtitulo, 10.5, color=(1, 0.93, 0.88))
+def _encabezado(doc: _Documento, subtitulo: str, numero: str) -> None:
+    doc.membrete(subtitulo)
     doc.texto(ANCHO - MARGEN - 120, ALTO - 50, numero, 15, negrita=True, color=(1, 1, 1))
     doc.y = ALTO - 122
 
@@ -291,8 +304,8 @@ ESTADOS_PEDIDO = {"pedido": "Pedido al proveedor", "en_camino": "En camino al ta
 def pedido_pdf(p: dict) -> bytes:
     """«Factura» o comprobante del pedido: proveedor, productos con código y tanda, y el camión que lo trae."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · Pedido {p['codigo']} generado el {generado}")
-    _encabezado(doc, "Taller Mecánico", "Comprobante de pedido a proveedor", p["codigo"])
+    doc = _Documento(f"{NOMBRE_TALLER} · Pedido {p['codigo']} generado el {generado}")
+    _encabezado(doc, "Comprobante de pedido a proveedor", p["codigo"])
 
     doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
     doc.texto(MARGEN + 16, doc.y - 14, "ESTADO", 8.5, negrita=True, color=GRIS)
@@ -307,19 +320,11 @@ def pedido_pdf(p: dict) -> bytes:
     ])
     doc.espacio(40)
     doc.texto(MARGEN, doc.y, "Productos", 12, negrita=True)
+    if not p.get("factura_en"):
+        doc.texto(MARGEN + 80, doc.y, "La tanda y el costo llegan en la factura del proveedor", 9, color=GRIS)
     doc.y -= 22
-    total = 0.0
-    filas = []
-    for d in p["productos"]:
-        costo = d.get("costo_unitario")
-        subtotal = costo * d["cantidad"] if costo else None
-        total += subtotal or 0
-        filas.append([d["producto"], d["codigo"], d.get("tanda") or "—", str(d["cantidad"]),
-                      f"L {costo:,.2f}" if costo else "—", f"L {subtotal:,.2f}" if subtotal else "—"])
-    doc.tabla([("Producto", 150), ("Código", 80), ("Tanda", 75), ("Cantidad", 55), ("Costo", 70), ("Subtotal", 70)], filas)
-    if total:
-        doc.texto(ANCHO - MARGEN - 160, doc.y, f"Total del pedido: L {total:,.2f}", 11, negrita=True)
-        doc.y -= 26
+    _tabla_productos(doc, p)
+
 
     _seccion(doc, "Transporte", [
         ("Camión (placa)", p.get("camion_placa") or "Todavía no se asigna"),
@@ -331,9 +336,11 @@ def pedido_pdf(p: dict) -> bytes:
         ("Llegada estimada", p.get("fecha_estimada") or "—"),
     ])
     registro = [
-        ("Pedido por", p.get("creado_por") or "—"),
+        ("Pedido por", p.get("creado_por_nombre") or p.get("creado_por") or "—"),
         ("Recibido por", p.get("recibido_por") or "—"),
         ("Fecha de recibido", p.get("fecha_recibido") or "—"),
+        ("Pago", f"{p['fecha_pago']} · {METODOS_PAGO.get(p.get('metodo_pago'), '—')} · {p.get('pagado_por_nombre') or p.get('pagado_por')}"
+         if p.get("fecha_pago") else "Pendiente"),
     ]
     if p.get("notas"):
         registro.append(("Notas", p["notas"]))
@@ -341,11 +348,67 @@ def pedido_pdf(p: dict) -> bytes:
     return doc.bytes()
 
 
+METODOS_PAGO = {"efectivo": "Efectivo", "tarjeta": "Tarjeta", "transferencia": "Transferencia"}
+NOMBRE_ROL = {"administrador": "Administración", "recepcion": "Recepción"}
+
+
+def _tabla_productos(doc: _Documento, p: dict) -> None:
+    """Producto por producto con su tanda, costo y total; abajo, el total a pagar de todo el pedido."""
+    filas = [[d["producto"], d["codigo"], d.get("tanda") or "—", str(d["cantidad"]),
+              _dinero(d["costo_unitario"]) if d.get("costo_unitario") else "—",
+              _dinero(d["costo_unitario"] * d["cantidad"]) if d.get("costo_unitario") else "—"] for d in p["productos"]]
+    doc.tabla([("Producto", 150), ("Código", 80), ("Tanda", 70), ("Cantidad", 55), ("Costo unit.", 72), ("Total", 73)], filas)
+    doc.espacio(40)
+    doc.rectangulo(ANCHO - MARGEN - 230, doc.y - 12, 230, 30, (0.99, 0.94, 0.90))
+    doc.texto(ANCHO - MARGEN - 220, doc.y, "TOTAL A PAGAR", 8.5, negrita=True, color=GRIS)
+    total = sum(d["costo_unitario"] * d["cantidad"] for d in p["productos"] if d.get("costo_unitario"))
+    doc.texto(ANCHO - MARGEN - 120, doc.y - 2, _dinero(total) if p.get("factura_en") else "Pendiente", 13, negrita=True, color=NARANJA)
+    doc.y -= 40
+
+
+def pago_pedido_pdf(p: dict) -> bytes:
+    """Comprobante del pago al proveedor: lo comprado, el total pagado y la firma de quien hizo el pedido."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"{NOMBRE_TALLER} · Comprobante de pago {p['numero']} generado el {generado}")
+    _encabezado(doc, "Comprobante de pago a proveedor", p["numero"])
+
+    doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
+    doc.texto(MARGEN + 16, doc.y - 14, "TOTAL PAGADO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 16, doc.y - 36, _dinero(p["total"]), 20, negrita=True, color=NARANJA)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 14, "FECHA DEL PAGO", 8.5, negrita=True, color=GRIS)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 32, p["fecha_pago"], 11.5)
+    doc.y -= 74
+
+    _seccion(doc, "Pago", [
+        ("Proveedor", p["proveedor"]),
+        ("Pedido", p["codigo"]),
+        ("Factura del proveedor", p.get("factura_proveedor") or "—"),
+        ("Forma de pago", METODOS_PAGO.get(p.get("metodo_pago"), "—")),
+        ("Registró el pago", p.get("pagado_por_nombre") or p.get("pagado_por") or "—"),
+    ])
+    doc.espacio(40)
+    doc.texto(MARGEN, doc.y, "Productos comprados", 12, negrita=True)
+    doc.y -= 22
+    _tabla_productos(doc, p)
+
+    # Firma: la de quien hizo el pedido (su nombre sale de su cuenta)
+    doc.espacio(110)
+    doc.y -= 50
+    x = (ANCHO - 240) / 2
+    doc.ops.append(f"0.2 0.2 0.2 RG 0.8 w {x:.1f} {doc.y:.1f} m {x + 240:.1f} {doc.y:.1f} l S")
+    nombre = p.get("creado_por_nombre") or p.get("creado_por") or "—"
+    doc.texto(x, doc.y - 16, nombre, 11, negrita=True)
+    doc.texto(x, doc.y - 30, f"{NOMBRE_ROL.get(p.get('creado_por_rol'), 'Personal del taller')} · hizo el pedido", 9, color=GRIS)
+    doc.y -= 56
+    doc.parrafo("Documento interno del taller: no sustituye a la factura fiscal del proveedor.", 9)
+    return doc.bytes()
+
+
 def dano_pdf(d: dict) -> bytes:
     """Reporte al proveedor de un producto que llegó dañado, con su código, tanda y el camión que lo trajo."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · Reporte de daño {d['numero']} generado el {generado}")
-    _encabezado(doc, "Taller Mecánico", "Reporte de producto dañado al proveedor", d["numero"])
+    doc = _Documento(f"{NOMBRE_TALLER} · Reporte de daño {d['numero']} generado el {generado}")
+    _encabezado(doc, "Reporte de producto dañado al proveedor", d["numero"])
     _seccion(doc, "Producto dañado", [
         ("Producto", d["producto"]), ("Código", d["codigo"]), ("Tanda", d.get("tanda") or "—"),
         ("Cantidad dañada", f"{d['cantidad']} de {d['cantidad_pedida']}"),
@@ -372,8 +435,8 @@ def dano_pdf(d: dict) -> bytes:
 def listado_pdf(titulo: str, subtitulo: str, columnas: list[tuple[str, float]], filas: list[list[str]]) -> bytes:
     """Listado en tabla (por ejemplo, todos los reportes) para archivar o imprimir."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · {titulo} generado el {generado}")
-    _encabezado(doc, "Taller Mecánico", subtitulo, f"{len(filas)} registros")
+    doc = _Documento(f"{NOMBRE_TALLER} · {titulo} generado el {generado}")
+    _encabezado(doc, subtitulo, f"{len(filas)} registros")
     doc.texto(MARGEN, doc.y, titulo, 17, negrita=True)
     doc.y -= 26
     doc.tabla(columnas, filas, tamano=8.5)
@@ -385,8 +448,8 @@ def factura_pdf(f: dict) -> bytes:
     """Factura del proyecto: todo lo que se hizo y se gastó (diagnóstico, equipo, repuestos,
     mano de obra) y lo que se ha pagado."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · Factura {f['numero']} generada el {generado}")
-    _encabezado(doc, "Taller Mecánico", "Factura y detalle del proyecto", f["numero"])
+    doc = _Documento(f"{NOMBRE_TALLER} · Factura {f['numero']} generada el {generado}")
+    _encabezado(doc, "Factura y detalle del proyecto", f["numero"])
 
     doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
     doc.texto(MARGEN + 16, doc.y - 14, "TOTAL DEL PROYECTO", 8.5, negrita=True, color=GRIS)
@@ -445,11 +508,37 @@ def factura_pdf(f: dict) -> bytes:
     return doc.bytes()
 
 
+def cobros_pdf(titulo: str, r: dict, meses: list[list[str]], filas: list[list[str]]) -> bytes:
+    """Archivo de cobros de un mes o de un año: los totales, el resumen por mes (si es un año) y cada cobro."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"{NOMBRE_TALLER} · Cobros de {titulo} generado el {generado}")
+    _encabezado(doc, "Archivo de cobros", titulo)
+    doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
+    doc.texto(MARGEN + 16, doc.y - 14, "TOTAL COBRADO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 16, doc.y - 36, _dinero(r["total"]), 20, negrita=True, color=NARANJA)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 14, "COBROS", 8.5, negrita=True, color=GRIS)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 34, str(r["cobros"]), 14, negrita=True)
+    doc.y -= 74
+    _seccion(doc, "Por forma de pago", [("Efectivo", _dinero(r["efectivo"])), ("Tarjeta", _dinero(r["tarjeta"])),
+                                        ("Transferencia", _dinero(r["transferencia"]))])
+    if meses:
+        doc.espacio(60)
+        doc.texto(MARGEN, doc.y, "Por mes", 12, negrita=True)
+        doc.y -= 22
+        doc.tabla([("Mes", 230), ("Cobros", 100), ("Total", 170)], meses)
+        doc.y -= 10
+    doc.espacio(60)
+    doc.texto(MARGEN, doc.y, "Cobros", 12, negrita=True)
+    doc.y -= 22
+    doc.tabla([("Factura", 55), ("Fecha", 85), ("Concepto", 122), ("Pagó", 95), ("Forma", 75), ("Monto", 68)], filas, tamano=8.5)
+    return doc.bytes()
+
+
 def cierre_pdf(c: dict) -> bytes:
     """Cierre de caja del día: lo cobrado por forma de pago y el efectivo contado."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
-    doc = _Documento(f"Taller Mecánico · Cierre de caja {c['fecha']} generado el {generado}")
-    _encabezado(doc, "Taller Mecánico", "Cierre de caja del día", c["fecha"])
+    doc = _Documento(f"{NOMBRE_TALLER} · Cierre de caja {c['fecha']} generado el {generado}")
+    _encabezado(doc, "Cierre de caja del día", c["fecha"])
     _seccion(doc, "Resumen del día", [
         ("Cobros del día", str(c["cobros"])),
         ("Total cobrado", _dinero(c["total"])),

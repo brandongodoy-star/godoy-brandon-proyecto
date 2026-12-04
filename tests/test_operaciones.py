@@ -230,11 +230,11 @@ def test_cada_cobro_guarda_su_comprobante(cliente, recepcion, admin, proyecto):
 
     pdf = cliente.get(f"/pagos/{pago_id}/pdf", headers=recepcion)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-1.4")
-    assert f"comprobante-P-{pago_id:06d}.pdf" in pdf.headers["content-disposition"]
-    for texto in ("Comprobante de pago anticipado", "Visa terminada en 4821", "Sofía Núñez", proyecto["vehiculo"]["placa"]):
+    assert f"factura-P-{pago_id:06d}.pdf" in pdf.headers["content-disposition"]
+    for texto in ("Factura de pago anticipado", "Visa terminada en 4821", "Sofía Núñez", proyecto["vehiculo"]["placa"]):
         assert texto.encode("cp1252") in pdf.content
     assert b"4111" not in pdf.content
-    assert "Comprobante de venta".encode("cp1252") in cliente.get(f"/ventas/{venta['id']}/pdf", headers=recepcion).content
+    assert "Factura de venta".encode("cp1252") in cliente.get(f"/ventas/{venta['id']}/pdf", headers=recepcion).content
 
     # El historial de movimientos apunta a cada comprobante
     movimientos = cliente.get("/movimientos?tipo=anticipo&tipo=venta", headers=recepcion).json()

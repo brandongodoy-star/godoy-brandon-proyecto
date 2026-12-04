@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends, Response, status
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 
 from database import obtener_conexion
 from modelos import (
     AnticipoRespuesta,
+    ArchivoCobrosRespuesta,
     CobroDetalle,
     ComprobanteRespuesta,
     CobroProyecto,
@@ -12,8 +15,7 @@ from modelos import (
     VentaEntrada,
     VentaRespuesta,
 )
-from repositorios import RepositorioPago, RepositorioVenta
-from excel import hoja_xlsx
+from repositorios import RepositorioArchivoCobros, RepositorioPago, RepositorioVenta, hoja_de_cobros
 from routers.reportes import respuesta_excel, respuesta_pdf
 from seguridad import solo_administrador, solo_personal
 
@@ -32,6 +34,26 @@ def historial_de_cobros():
     """Todos los cobros (pagos, anticipos y ventas) con su fecha, para agruparlos por año y mes."""
     with obtener_conexion() as con:
         return RepositorioPago(con).comprobantes()
+
+
+@router.get("/cobros/archivo", response_model=list[ArchivoCobrosRespuesta], dependencies=[Depends(solo_personal)])
+def archivo_de_cobros():
+    """Los meses y los años que ya terminaron. Se guardan solos la primera vez que se piden."""
+    with obtener_conexion() as con:
+        return RepositorioArchivoCobros(con).listar()
+
+
+@router.get("/cobros/archivo/{periodo}/{formato}", response_class=Response)
+def descargar_archivo_de_cobros(
+    periodo: Annotated[str, Path(pattern=r"^\d{4}(-(0[1-9]|1[0-2]))?$")], formato: Literal["pdf", "xlsx"],
+    usuario: dict = Depends(solo_personal),
+):
+    """Todos los cobros de un mes («2026-11») o de un año («2026»), en PDF o en Excel (solo administración)."""
+    if formato == "xlsx" and usuario["rol"] != "administrador":
+        raise HTTPException(status_code=403, detail="Las hojas de Excel son solo para la administración")
+    with obtener_conexion() as con:
+        contenido = RepositorioArchivoCobros(con).documento(periodo, formato)
+    return (respuesta_pdf if formato == "pdf" else respuesta_excel)(contenido, f"cobros-{periodo}.{formato}")
 
 
 @router.get("/ordenes/{orden_id}/cobro", response_model=CobroDetalle, dependencies=[Depends(solo_personal)])
@@ -55,21 +77,21 @@ def listar_anticipos():
 
 
 @router.get("/pagos/{pago_id}/pdf", response_class=Response, dependencies=[Depends(solo_personal)])
-def comprobante_de_pago(pago_id: int):
-    """Comprobante en PDF que se guardó al registrar el pago o el anticipo."""
+def factura_de_pago(pago_id: int):
+    """Factura en PDF que se guardó al registrar el pago o el anticipo."""
     with obtener_conexion() as con:
-        return respuesta_pdf(RepositorioPago(con).pdf(pago_id), f"comprobante-P-{pago_id:06d}.pdf")
+        return respuesta_pdf(RepositorioPago(con).pdf(pago_id), f"factura-P-{pago_id:06d}.pdf")
 
 
 @router.get("/ventas/{venta_id}/pdf", response_class=Response, dependencies=[Depends(solo_personal)])
-def comprobante_de_venta(venta_id: int):
+def factura_de_venta(venta_id: int):
     with obtener_conexion() as con:
-        return respuesta_pdf(RepositorioVenta(con).pdf(venta_id), f"comprobante-V-{venta_id:06d}.pdf")
+        return respuesta_pdf(RepositorioVenta(con).pdf(venta_id), f"factura-V-{venta_id:06d}.pdf")
 
 
 @router.get("/comprobantes", response_model=list[ComprobanteRespuesta], dependencies=[Depends(solo_administrador)])
 def archivo_de_comprobantes():
-    """Archivo de la administración: cada cobro con su comprobante en PDF y la nota del sistema."""
+    """Archivo de la administración: cada cobro con su factura en PDF y la nota del sistema."""
     with obtener_conexion() as con:
         return RepositorioPago(con).comprobantes()
 
@@ -99,9 +121,4 @@ def vender_repuesto(datos: VentaEntrada, usuario: dict = Depends(solo_personal))
 def comprobantes_en_excel():
     """Todos los cobros en una hoja de Excel, con la nota del sistema (solo administración)."""
     with obtener_conexion() as con:
-        cobros = RepositorioPago(con).comprobantes()
-    nombres = {"pago": "Pago", "anticipo": "Anticipo", "venta": "Venta"}
-    filas = [[c["numero"], c["fecha"], nombres[c["tipo"]], c["concepto"], c["pagador"], c["identidad"], c["metodo"], c["monto"],
-              c["registrado_por"], c["nota"]] for c in cobros]
-    columnas = ["Comprobante", "Fecha", "Tipo", "Concepto", "Pagó", "Identidad", "Forma de pago", "Monto (L)", "Registró", "Nota del sistema"]
-    return respuesta_excel(hoja_xlsx("Cobros", columnas, filas), "cobros.xlsx")
+        return respuesta_excel(hoja_de_cobros(RepositorioPago(con).comprobantes()), "cobros.xlsx")

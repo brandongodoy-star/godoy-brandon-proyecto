@@ -6,3 +6,5 @@ __pycache__/
 .env
 .clave_secreta
 .correo_taller
+.correo_smtp
+correos_salientes/

@@ -1,7 +1,9 @@
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS recuperaciones;
 DROP TABLE IF EXISTS mensajes_auxiliar;
 DROP TABLE IF EXISTS avisos_auxiliar;
+DROP TABLE IF EXISTS archivo_cobros;
 DROP TABLE IF EXISTS cierres_caja;
 DROP TABLE IF EXISTS danos_pedido;
 DROP TABLE IF EXISTS detalle_pedido;
@@ -76,8 +78,15 @@ CREATE TABLE repuestos (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre     TEXT NOT NULL,
     precio     REAL NOT NULL CHECK (precio > 0),
-    existencia INTEGER NOT NULL DEFAULT 0 CHECK (existencia >= 0)
+    existencia INTEGER NOT NULL DEFAULT 0 CHECK (existencia >= 0),
+    codigo     TEXT  -- código del producto (el del proveedor o uno del taller, REP-0001…)
 );
+CREATE UNIQUE INDEX idx_repuestos_codigo ON repuestos(codigo);
+-- Los productos nuevos del almacén reciben su código solos
+CREATE TRIGGER codigo_repuesto AFTER INSERT ON repuestos WHEN NEW.codigo IS NULL
+BEGIN
+    UPDATE repuestos SET codigo = printf('REP-%04d', NEW.id) WHERE id = NEW.id;
+END;
 
 CREATE TABLE ordenes_servicio (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -119,9 +128,22 @@ CREATE TABLE usuarios (
     password_hash TEXT NOT NULL,
     rol           TEXT NOT NULL CHECK (rol IN ('administrador', 'recepcion', 'mecanico', 'auxiliar')),
     nombre        TEXT,
-    mecanico_id   INTEGER REFERENCES mecanicos(id)
+    mecanico_id   INTEGER REFERENCES mecanicos(id),
+    correo        TEXT  -- para recuperar la contraseña; en las de mecánico, si falta, se usa el de su ficha
 );
 CREATE UNIQUE INDEX idx_usuarios_mecanico ON usuarios(mecanico_id);
+
+-- Códigos para recuperar la contraseña: llegan al correo de la cuenta y se guardan cifrados
+CREATE TABLE recuperaciones (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    codigo_hash TEXT NOT NULL,
+    expira      TEXT NOT NULL,
+    intentos    INTEGER NOT NULL DEFAULT 0,
+    usada       INTEGER NOT NULL DEFAULT 0 CHECK (usada IN (0, 1)),
+    creada      TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX idx_recuperaciones_usuario ON recuperaciones(usuario_id);
 
 -- Cada vez que los créditos de un mecánico suben o bajan queda una línea aquí
 CREATE TABLE movimientos_credito (
@@ -207,7 +229,8 @@ CREATE TABLE pagos (
     tarjeta_titular   TEXT,
     autorizacion      TEXT,
     banco             TEXT,
-    pdf               BLOB  -- comprobante en PDF que se guarda al registrar el pago
+    pdf               BLOB,  -- comprobante de los cobros anteriores a la factura
+    factura           BLOB   -- factura en PDF que se guarda al registrar el pago
 );
 
 -- Venta de un repuesto suelto (producto individual), sin proyecto de taller
@@ -230,7 +253,8 @@ CREATE TABLE ventas (
     banco             TEXT,
     registrado_por    TEXT,
     fecha             TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    pdf               BLOB  -- comprobante en PDF de la venta
+    pdf               BLOB,  -- comprobante de las ventas anteriores a la factura
+    factura           BLOB   -- factura en PDF de la venta
 );
 
 -- Historial de movimientos: pagos, ventas, solicitudes aceptadas y repuestos usados o devueltos
@@ -318,7 +342,12 @@ CREATE TABLE pedidos (
     fecha_estimada     TEXT,  -- cuándo debería llegar al taller
     recibido_por       TEXT,
     fecha_recibido     TEXT,
-    pdf                BLOB
+    pdf                BLOB,
+    factura_en         TEXT,  -- cuándo se registró la factura del proveedor: desde ahí la tanda y el costo no cambian
+    pagado_por         TEXT,
+    fecha_pago         TEXT,
+    metodo_pago        TEXT CHECK (metodo_pago IS NULL OR metodo_pago IN ('efectivo', 'tarjeta', 'transferencia')),
+    comprobante_pago   BLOB   -- comprobante del pago, para la firma de quien hizo el pedido
 );
 
 -- Productos de cada pedido. Si ya existe en el almacén se enlaza; si es nuevo, al recibirlo se crea.
@@ -349,6 +378,19 @@ CREATE TABLE cierres_caja (
     cerrado_por      TEXT,
     cerrado_en       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     pdf              BLOB
+);
+
+-- Archivo de cobros: al terminar cada mes se guarda solo, y al terminar diciembre se guarda el año completo
+CREATE TABLE archivo_cobros (
+    periodo       TEXT PRIMARY KEY,  -- el mes («2026-11») o el año («2026»)
+    cobros        INTEGER NOT NULL,
+    total         REAL NOT NULL,
+    efectivo      REAL NOT NULL,
+    tarjeta       REAL NOT NULL,
+    transferencia REAL NOT NULL,
+    pdf           BLOB NOT NULL,     -- listado de todos los cobros del período
+    excel         BLOB NOT NULL,
+    archivado_en  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- Reportes y avisos que los ayudantes (auxiliares) mandan a la administración
@@ -437,17 +479,17 @@ INSERT INTO mecanicos (nombre, especialidad, activo, telefono, correo, fecha_con
 ('Josué Martínez','Suspensión',          1, '9877-8807', 'josue.martinez@taller.hn','2021-09-13', 140, 2),
 ('Ramón Pineda',  'Motor y diagnóstico', 1, '9888-9908', 'ramon.pineda@taller.hn',  '2014-06-30', 270, 1);
 
-INSERT INTO repuestos (nombre, precio, existencia) VALUES
-('Filtro de aceite',      120.00, 40),
-('Aceite de motor 1L',    180.00, 100),
-('Pastillas de freno',    650.00, 20),
-('Bujía',                  95.00, 60),
-('Batería 12V',          2200.00, 8),
-('Filtro de aire',        250.00, 30),
-('Banda de distribución', 900.00, 12),
-('Amortiguador',         1500.00, 10),
-('Bomba de agua',        1200.00, 6),
-('Faja serpentina',       450.00, 15);
+INSERT INTO repuestos (nombre, precio, existencia, codigo) VALUES
+('Filtro de aceite',      120.00, 40,  'FIL-ACE-001'),
+('Aceite de motor 1L',    180.00, 100, 'ACE-1L-20W'),
+('Pastillas de freno',    650.00, 20,  'PAS-DEL-77'),
+('Bujía',                  95.00, 60,  'BUJ-IRI-04'),
+('Batería 12V',          2200.00, 8,   'BAT-12V-60'),
+('Filtro de aire',        250.00, 30,  'FIL-AIR-09'),
+('Banda de distribución', 900.00, 12,  'BAN-DIS-21'),
+('Amortiguador',         1500.00, 10,  'AMO-TRA-15'),
+('Bomba de agua',        1200.00, 6,   'BOM-AGU-11'),
+('Faja serpentina',       450.00, 15,  'FAJ-SER-06');
 
 INSERT INTO ordenes_servicio (vehiculo_id, mecanico_id, fecha_ingreso, diagnostico, estado, mano_obra, calificacion) VALUES
 (1,  1, '2026-10-01', 'Cambio de aceite y filtros',   'entregado',     300.00,  'excelente'),
@@ -567,6 +609,9 @@ INSERT INTO detalle_pedido (pedido_id, repuesto_id, producto, codigo, tanda, can
 (1, 2, 'Aceite de motor 1L', 'ACE-1L-20W', 'L-2026-09C', 48, 110.00),
 (2, 3, 'Pastillas de freno', 'PAS-DEL-77',  'T-4410',     10, 420.00),
 (2, 8, 'Amortiguador',       'AMO-TRA-15',  'T-4398',      6, 980.00);
+-- Los dos ya traen la factura del proveedor; el de octubre ya se pagó
+UPDATE pedidos SET factura_en = fecha_envio;
+UPDATE pedidos SET pagado_por = 'admin', fecha_pago = '2026-10-12 11:00:00', metodo_pago = 'transferencia' WHERE id = 1;
 
 -- Tareas de traslado de ejemplo para los auxiliares
 INSERT INTO tareas (tipo, titulo, detalle, taller_id, orden_id, vehiculo_id, creada_por, fecha) VALUES
@@ -576,4 +621,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 11;
+PRAGMA user_version = 14;

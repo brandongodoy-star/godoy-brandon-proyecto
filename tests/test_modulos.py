@@ -231,14 +231,34 @@ def test_avanzar_estado_hasta_entregar(api):
     estados = [api.post(ruta).json()["estado"] for _ in range(2)]
     assert estados == ["en reparacion", "listo"]
 
-    # Para entregar hay que calificar el trabajo
-    r = api.post(ruta)
-    assert r.status_code == 400
-    assert "Califique" in r.json()["detail"]
-    entregada = api.post(ruta, json={"calificacion": "bien"}).json()
-    assert entregada["estado"] == "entregado"
-    assert entregada["calificacion"] == "bien"
-    assert api.post(ruta, json={"calificacion": "bien"}).status_code == 400
+    # Se entrega aunque no se haya calificado
+    entregada = api.post(ruta).json()
+    assert (entregada["estado"], entregada["calificacion"]) == ("entregado", None)
+    assert api.post(ruta).status_code == 400
+
+    # La calificación va aparte, después de entregar, y solo una vez
+    calificar = f"/ordenes/{orden['id']}/calificar"
+    calificada = api.post(calificar, json={"calificacion": "bien"}).json()
+    assert (calificada["estado"], calificada["calificacion"]) == ("entregado", "bien")
+    assert api.post(calificar, json={"calificacion": "excelente"}).status_code == 409
+
+
+def test_calificar_antes_de_entregar_no_entrega(api):
+    orden = nueva_orden(api)
+    avanzar, calificar = f"/ordenes/{orden['id']}/avanzar", f"/ordenes/{orden['id']}/calificar"
+    assert api.post(calificar, json={"calificacion": "bien"}).status_code == 400  # todavía no está listo
+    api.post(avanzar)
+    api.post(avanzar)
+    creditos = api.get(f"/mecanicos/{orden['mecanico_id']}").json()["creditos"]
+    assert api.post(calificar, json={"calificacion": "excelente"}).json()["estado"] == "listo"
+    despues = api.get(f"/mecanicos/{orden['mecanico_id']}").json()["creditos"]
+    assert despues > creditos
+
+    # Ya calificado, entregar no vuelve a sumar ni deja calificar otra vez
+    assert api.post(avanzar, json={"calificacion": "excelente"}).status_code == 409
+    assert api.get(f"/ordenes/{orden['id']}").json()["estado"] == "listo"
+    assert api.post(avanzar).json()["estado"] == "entregado"
+    assert api.get(f"/mecanicos/{orden['mecanico_id']}").json()["creditos"] == despues
 
 
 def test_orden_lista_o_entregada_no_se_modifica(api):
