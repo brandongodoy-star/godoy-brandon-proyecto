@@ -103,6 +103,7 @@ CREATE TABLE ordenes_servicio (
     indicaciones  TEXT,  -- lo que pidió o avisó el cliente; los mecánicos también lo ven
     fecha_limite  TEXT,  -- cuándo quiere el cliente su vehículo; NULL si no lo especificó
     fecha_listo   TEXT,  -- cuándo quedó listo: desde ahí se cuenta el retraso del pago
+    fecha_entrega TEXT,  -- cuándo se entregó: pasada esa semana el proyecto va al historial
     FOREIGN KEY (vehiculo_id) REFERENCES vehiculos(id),
     FOREIGN KEY (mecanico_id) REFERENCES mecanicos(id)
 );
@@ -112,6 +113,13 @@ CREATE TRIGGER orden_lista AFTER UPDATE OF estado ON ordenes_servicio
 WHEN NEW.estado = 'listo' AND OLD.estado <> 'listo'
 BEGIN
     UPDATE ordenes_servicio SET fecha_listo = date('now', 'localtime') WHERE id = NEW.id;
+END;
+
+-- Al entregarlo se anota el día: el tablero muestra los entregados de la semana
+CREATE TRIGGER orden_entregada AFTER UPDATE OF estado ON ordenes_servicio
+WHEN NEW.estado = 'entregado' AND OLD.estado <> 'entregado'
+BEGIN
+    UPDATE ordenes_servicio SET fecha_entrega = date('now', 'localtime') WHERE id = NEW.id;
 END;
 
 CREATE TABLE detalle_orden (
@@ -593,6 +601,7 @@ UPDATE ordenes_servicio SET fecha_listo = '2026-10-04' WHERE id = 2;
 UPDATE ordenes_servicio SET fecha_listo = '2026-10-07' WHERE id = 3;
 UPDATE ordenes_servicio SET fecha_listo = '2026-10-21' WHERE id = 8;
 UPDATE ordenes_servicio SET fecha_listo = '2026-10-21' WHERE id = 9;
+UPDATE ordenes_servicio SET fecha_entrega = COALESCE(fecha_listo, fecha_ingreso) WHERE estado = 'entregado';
 
 -- Proveedores y pedidos de ejemplo: uno ya recibido y otro en camino
 INSERT INTO proveedores (nombre, contacto, correo, telefono, direccion, productos) VALUES
@@ -623,4 +632,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 15;
+PRAGMA user_version = 16;

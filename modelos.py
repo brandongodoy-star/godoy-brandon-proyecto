@@ -138,6 +138,7 @@ class OrdenRespuesta(OrdenEntrada):
     id: int
     estado: EstadoOrden
     calificacion: Calificacion | None = None
+    fecha_entrega: date | None = None
 
 
 class AvanceEntrada(Entrada):

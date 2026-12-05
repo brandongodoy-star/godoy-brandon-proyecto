@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=99#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=101#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -80,6 +80,11 @@ const ICONOS = {
   bandeja: '<path d="M3 13l2.5-7.5A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.9 1.5L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
   dinero: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
   reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  // Estados del tablero: lista con lápiz, tuerca con llave inglesa, lista con cheque y llave entregada
+  recibido: '<path d="M4 5h10M4 10h10M4 15h5"/><path d="M13 21l.8-3.6 6-6a1.8 1.8 0 0 1 2.6 2.6l-6 6z"/><path d="M18.4 12.8l2.6 2.6"/>',
+  reparacion: '<path d="M7.5 2.8l4 2.3v4.6l-4 2.3-4-2.3V5.1z"/><circle cx="7.5" cy="7.4" r="1.5"/><path d="M21 13.6a3.3 3.3 0 0 1-4.3 3.9l-3.9 3.9a1.4 1.4 0 0 1-2-2l3.9-3.9a3.3 3.3 0 0 1 3.9-4.3l-2 2 .5 1.9 1.9.5z"/>',
+  listo: '<path d="M4 5h10M4 10h10M4 15h5"/><path d="M12.5 17l3 3 6-6.5"/>',
+  entregado: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
 };
 const icono = (nombre) => `<svg class="icono" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[nombre] ?? ""}</svg>`;
 
@@ -91,10 +96,10 @@ function pintarIconos(raiz = document) {
 
 // ===================== Reglas del taller =====================
 const ESTADOS = [
-  { clave: "recibido", nombre: "Recibido", color: "var(--recibido)" },
-  { clave: "en reparacion", nombre: "En reparación", color: "var(--reparacion)" },
-  { clave: "listo", nombre: "Listo", color: "var(--listo)" },
-  { clave: "entregado", nombre: "Entregado", color: "var(--entregado)" },
+  { clave: "recibido", nombre: "Recibido", color: "var(--recibido)", icono: "recibido" },
+  { clave: "en reparacion", nombre: "En reparación", color: "var(--reparacion)", icono: "reparacion" },
+  { clave: "listo", nombre: "Listo", color: "var(--listo)", icono: "listo" },
+  { clave: "entregado", nombre: "Entregado", color: "var(--entregado)", icono: "entregado" },
 ];
 const ESTADOS_EDITABLES = ["recibido", "en reparacion"];
 const POCA_EXISTENCIA = 5;
@@ -931,34 +936,200 @@ function textoOrden(orden) {
   return `#${orden.id} ${vehiculo?.placa} ${textoVehiculo(vehiculo)} ${cliente?.nombre} ${mecanico?.nombre} ${orden.diagnostico}`.toLowerCase();
 }
 
+// ===================== Proyectos: tablero de la semana e historial =====================
+const MAXIMO_COLUMNA = 3;
+const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Lunes de la semana en curso (AAAA-MM-DD). */
+function inicioSemana() {
+  const d = new Date(`${hoy()}T00:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return isoLocal(d);
+}
+const entregadaEn = (o) => o.fecha_entrega ?? o.fecha_ingreso;
+/** En el tablero: lo que sigue en el taller y lo entregado esta semana. Lo demás vive en el historial. */
+const enTablero = (o) => o.estado !== "entregado" || entregadaEn(o) >= inicioSemana();
+/** Primero lo que hay que entregar antes; sin fecha límite, el que lleva más tiempo esperando. */
+function porUrgencia(a, b) {
+  if (a.estado === "entregado") return entregadaEn(b).localeCompare(entregadaEn(a)) || b.id - a.id;
+  if (a.fecha_limite && b.fecha_limite) return a.fecha_limite.localeCompare(b.fecha_limite) || a.id - b.id;
+  if (a.fecha_limite || b.fecha_limite) return a.fecha_limite ? -1 : 1;
+  return a.fecha_ingreso.localeCompare(b.fecha_ingreso) || a.id - b.id;
+}
+
 function pintarOrdenes() {
   const termino = estado.busqueda.toLowerCase();
-  const ordenes = estado.datos.ordenes
-    .filter((o) => textoOrden(o).includes(termino))
-    .sort((a, b) => b.fecha_ingreso.localeCompare(a.fecha_ingreso) || b.id - a.id);
+  const todas = estado.datos.ordenes.filter((o) => textoOrden(o).includes(termino));
+  const tablero = todas.filter(enTablero);
+  const historial = todas.filter((o) => !enTablero(o));
+  const vista = estado.vistaProyectos === "historial" ? "historial" : "tablero";
+  const abierta = vista === "tablero" && ESTADOS.find((e) => e.clave === estado.columnaProyectos);
+
+  const pestanas = `<div class="pestanas-filtro" role="tablist" aria-label="Proyectos">
+      <button type="button" class="pestana-filtro ${vista === "tablero" ? "activa" : ""}" data-vista-proyectos="tablero">${icono("calendario")}Esta semana <span class="cuenta-pestana">${tablero.length}</span></button>
+      <button type="button" class="pestana-filtro ${vista === "historial" ? "activa" : ""}" data-vista-proyectos="historial">${icono("reloj")}Historial <span class="cuenta-pestana">${historial.length}</span></button>
+    </div>`;
+  const cuerpo = vista === "historial" ? historialProyectos(historial, Boolean(termino))
+    : abierta ? pantallaColumna(abierta, tablero.filter((o) => o.estado === abierta.clave).sort(porUrgencia))
+    : `<div class="tablero">${ESTADOS.map((e) => columnaTablero(e, tablero.filter((o) => o.estado === e.clave).sort(porUrgencia), historial.length)).join("")}</div>`;
 
   $("#vista").innerHTML = `
     <div class="filtros-ordenes">
+      ${pestanas}
       <label class="buscador">${icono("buscar")}
-        <input id="busqueda" type="search" placeholder="Buscar por placa, cliente, mecánico…" value="${esc(estado.busqueda)}" aria-label="Buscar orden" />
+        <input id="busqueda" type="search" placeholder="Buscar por placa, cliente, mecánico…" value="${esc(estado.busqueda)}" aria-label="Buscar proyecto" />
       </label>
-      <span class="conteo">${ordenes.length} órdenes</span>
     </div>
-    <div class="tablero">
-      ${ESTADOS.map((e) => {
-        const columna = ordenes.filter((o) => o.estado === e.clave);
-        return `
-        <section class="columna-tablero">
-          <header><h2><span class="punto" style="background:${e.color}"></span>${e.nombre}</h2><span class="cuenta">${columna.length}</span></header>
-          ${!columna.length ? `<p class="vacio-chico">Sin órdenes</p>`
-            : e.clave === "entregado" ? porAnioYMes("ordenes", columna, { fechaDe: (o) => o.fecha_ingreso, resumen: (items) => items.length, buscando: Boolean(termino), contenido: (items) => items.map(tarjetaOrden).join("") })
-            : columna.map(tarjetaOrden).join("")}
-        </section>`;
-      }).join("")}
-    </div>`;
+    ${cuerpo}`;
 
   conectarBusqueda();
   conectarTarjetasOrden();
+  const raiz = $("#vista");
+  raiz.querySelectorAll("[data-vista-proyectos]").forEach((b) => b.addEventListener("click", () => {
+    estado.vistaProyectos = b.dataset.vistaProyectos;
+    estado.columnaProyectos = null;
+    pintarOrdenes();
+  }));
+  raiz.querySelectorAll("[data-abrir-columna]").forEach((b) => b.addEventListener("click", () => {
+    estado.columnaProyectos = b.dataset.abrirColumna;
+    estado.cartaProyectos = 0;
+    pintarOrdenes();
+    $("#vista").scrollIntoView({ block: "start", behavior: "smooth" });
+  }));
+  raiz.querySelector("[data-cerrar-columna]")?.addEventListener("click", () => { estado.columnaProyectos = null; pintarOrdenes(); });
+  if (abierta) conectarCinta();
+}
+
+function cabezaColumna(e, n) {
+  return `<header class="cabeza-columna"><span class="icono-columna">${icono(e.icono)}</span><h2>${e.nombre}</h2><span class="cuenta">${n}</span></header>`;
+}
+
+function columnaTablero(e, lista, enHistorial) {
+  const resto = lista.length - MAXIMO_COLUMNA;
+  const paraHistorial = e.clave === "entregado" && enHistorial
+    ? `<button type="button" class="ir-historial" data-vista-proyectos="historial">${icono("reloj")}Semanas anteriores <span>${enHistorial}</span></button>` : "";
+  return `
+    <section class="columna-tablero" style="--tono:${e.color}">
+      ${cabezaColumna(e, lista.length)}
+      ${!lista.length ? `<p class="vacio-chico">${e.clave === "entregado" ? "Nada entregado esta semana" : "Sin proyectos"}</p>` : lista.slice(0, MAXIMO_COLUMNA).map(tarjetaOrden).join("")}
+      ${resto > 0 ? `<button type="button" class="mas-proyectos" data-abrir-columna="${esc(e.clave)}" aria-label="Ver los ${lista.length} proyectos de ${e.nombre}">
+          <span class="pila-mas" aria-hidden="true"></span><strong>+${resto} ${resto === 1 ? "proyecto" : "proyectos"}</strong>${icono("flecha")}</button>` : ""}
+      ${paraHistorial}
+    </section>`;
+}
+
+/** Tarjeta grande para la baraja de una columna abierta. */
+function tarjetaProyecto(o) {
+  const v = porId(estado.datos.vehiculos, o.vehiculo_id);
+  const cliente = v && porId(estado.datos.clientes, v.cliente_id);
+  const lider = porId(estado.datos.mecanicos, o.mecanico_id);
+  const dato = (titulo, valor) => `<div class="dato-proyecto"><small>${titulo}</small>${valor}</div>`;
+  return `
+    <article class="panel tarjeta-proyecto">
+      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${v ? insigniaCategoria(v.categoria) : ""}<span class="numero-orden">#${o.id}</span></div>
+      <strong class="vehiculo">${esc(textoVehiculo(v))}</strong>
+      <span class="texto-tenue">${esc(cliente?.nombre ?? "Cliente sin registrar")}</span>
+      <p class="diagnostico-proyecto">${esc(o.diagnostico || "Sin diagnóstico")}</p>
+      ${o.indicaciones ? `<p class="indicaciones-proyecto">${icono("info")}<span>${esc(o.indicaciones)}</span></p>` : ""}
+      <div class="datos-proyecto">
+        ${dato("Ingresó", `<strong>${fecha(o.fecha_ingreso)}</strong>`)}
+        ${dato(o.estado === "entregado" ? "Entregado" : "Entrega", o.estado === "entregado" ? `<strong>${fecha(entregadaEn(o))}</strong>` : insigniaLimite(o.fecha_limite, o.estado))}
+        ${o.calificacion ? dato("Calificación", insigniaCalificacion(o.calificacion)) : ""}
+      </div>
+      <div class="lider-culminado"><span class="avatar">${esc(iniciales(lider?.nombre))}</span>
+        <div class="principal"><small>Líder</small><strong>${esc(lider?.nombre ?? "—")}</strong></div>
+        ${o.equipo.length ? `<span class="mas-equipo">+${o.equipo.length}</span>` : ""}</div>
+      <button type="button" class="boton boton-primario abrir-proyecto" data-orden="${o.id}">${icono("ordenes")} Abrir proyecto</button>
+    </article>`;
+}
+
+/** Una columna a pantalla completa: baraja de cartas y, abajo, la cinta para subir cualquiera al frente. */
+function pantallaColumna(e, lista) {
+  const tono = (o) => {
+    if (o.estado === "entregado" || !o.fecha_limite) return "var(--texto-tenue)";
+    const dias = diasPara(o.fecha_limite);
+    return dias <= 0 ? "var(--peligro)" : dias <= 2 ? "var(--oro)" : "var(--listo)";
+  };
+  return `
+    <section class="pantalla-columna" style="--tono:${e.color}">
+      <div class="encabezado-columna">
+        <button type="button" class="boton boton-secundario" data-cerrar-columna>${icono("flecha")} Tablero</button>
+        ${cabezaColumna(e, lista.length)}
+      </div>
+      ${!lista.length ? `<p class="vacio-chico">Sin proyectos</p>` : `
+      <div class="baraja baraja-proyectos" id="baraja-proyectos" role="group" aria-label="Proyectos de ${e.nombre}">
+        <button type="button" class="flecha-baraja anterior" data-mover-baraja="-1" aria-label="Proyecto anterior">${icono("flecha")}</button>
+        <div class="cartas-baraja">${lista.map((o, i) => `<div class="carta-baraja" data-carta="${i}" style="--orden:${Math.min(i, 6)}">${tarjetaProyecto(o)}</div>`).join("")}</div>
+        <button type="button" class="flecha-baraja siguiente" data-mover-baraja="1" aria-label="Proyecto siguiente">${icono("flecha")}</button>
+        <p class="cuenta-baraja" aria-live="polite"></p>
+      </div>
+      <div class="cinta-proyectos" role="list" aria-label="Subir un proyecto al frente">${lista.map((o, i) => {
+        const v = porId(estado.datos.vehiculos, o.vehiculo_id);
+        const cuando = o.estado === "entregado" ? fecha(entregadaEn(o)) : o.fecha_limite ? fecha(o.fecha_limite) : "Sin fecha";
+        return `<button type="button" role="listitem" class="linea-cinta" data-subir-carta="${i}" style="--linea:${tono(o)}">
+          <span class="placa">${esc(v?.placa ?? "—")}</span><span class="numero-orden">#${o.id}</span><span class="cuando">${cuando}</span></button>`;
+      }).join("")}</div>`}
+    </section>`;
+}
+
+function conectarCinta() {
+  const baraja = $("#baraja-proyectos");
+  if (!baraja) return;
+  const lineas = [...$("#vista").querySelectorAll("[data-subir-carta]")];
+  const mostrar = conectarBaraja(baraja, {
+    clave: "cartaProyectos",
+    alCambiar: (desde, frente) => lineas.forEach((l, i) => l.classList.toggle("en-frente", i >= desde && i < desde + frente)),
+  });
+  lineas.forEach((linea) => linea.addEventListener("click", () => {
+    const i = Number(linea.dataset.subirCarta);
+    const carta = baraja.querySelector(`[data-carta="${i}"]`);
+    if (!carta.classList.contains("activa")) mostrar(i);
+    carta.classList.remove("subiendo");
+    void carta.offsetWidth;
+    carta.classList.add("subiendo");
+    carta.querySelector(".abrir-proyecto")?.focus({ preventScroll: true });
+  }));
+}
+
+/** Historial: los entregados de semanas anteriores, por año y mes (y por década cuando ya hay diez años). */
+function historialProyectos(lista, buscando) {
+  if (!lista.length) return `<section class="panel vacio">${icono("reloj")}<p>${buscando ? "Nada coincide con la búsqueda" : "Todavía no hay proyectos de semanas anteriores"}</p></section>`;
+  const fila = (o) => {
+    const v = porId(estado.datos.vehiculos, o.vehiculo_id);
+    const lider = porId(estado.datos.mecanicos, o.mecanico_id);
+    return `<button type="button" class="fila-historial-proyecto" data-orden="${o.id}">
+      <span class="placa">${esc(v?.placa ?? "—")}</span>
+      <span class="celda-doble"><strong>${esc(textoVehiculo(v))}</strong><span>${esc(o.diagnostico || "Sin diagnóstico")}</span></span>
+      <span class="mecanico-mini"><span class="avatar">${esc(iniciales(lider?.nombre))}</span><span>${esc(lider?.nombre ?? "—")}</span></span>
+      ${o.calificacion ? insigniaCalificacion(o.calificacion) : `<span class="insignia insignia-neutra">Sin calificar</span>`}
+      <span class="fecha-historial">${fecha(entregadaEn(o))}</span>
+      <span class="numero-orden">#${o.id}</span></button>`;
+  };
+  const ordenada = [...lista].sort(porUrgencia);
+  return `<section class="panel historial-proyectos">${porDecadas("historial-proyectos", ordenada, {
+    fechaDe: entregadaEn, nombres: ["proyecto", "proyectos"], buscando,
+    contenido: (items) => `<div class="lista-historial-proyectos">${items.map(fila).join("")}</div>`,
+  })}</section>`;
+}
+
+/** Como porAnioYMes, pero cuando ya hay diez años o más los agrupa primero por década. */
+function porDecadas(clave, lista, opciones) {
+  const fechaDe = opciones.fechaDe ?? ((x) => x.fecha);
+  const anios = new Set(lista.map((x) => fechaDe(x).slice(0, 4)));
+  if (anios.size < 10) return porAnioYMes(clave, lista, opciones);
+  const decadas = new Map();
+  for (const item of lista) {
+    const decada = Math.floor(Number(fechaDe(item).slice(0, 4)) / 10) * 10;
+    if (!decadas.has(decada)) decadas.set(decada, []);
+    decadas.get(decada).push(item);
+  }
+  const nombres = opciones.nombres ?? ["registro", "registros"];
+  return `<div class="historial-anios">${[...decadas.entries()].sort(([a], [b]) => b - a).map(([decada, items], i) => {
+    const llave = `${clave}|decada-${decada}`;
+    const abierta = opciones.buscando || (periodosAbiertos.get(llave) ?? i === 0);
+    return `<details class="anio-cobros decada" data-periodo="${esc(llave)}" ${abierta ? "open" : ""}>
+      <summary>${icono("flecha")}<strong class="anio">${decada}–${decada + 9}</strong><span class="texto-tenue">${plural(items.length, ...nombres)}</span></summary>
+      <div class="meses-cobros">${porAnioYMes(`${clave}|${decada}`, items, opciones)}</div></details>`;
+  }).join("")}</div>`;
 }
 
 function conectarTarjetasOrden() {
@@ -2347,8 +2518,7 @@ function barajaLideres(culminados) {
   </div>`;
 }
 
-function conectarBaraja() {
-  const baraja = $("#baraja");
+function conectarBaraja(baraja = $("#baraja"), { clave = "cartaBaraja", alCambiar } = {}) {
   if (!baraja) return;
   const mesa = baraja.querySelector(".cartas-baraja");
   const cartas = [...baraja.querySelectorAll(".carta-baraja")];
@@ -2362,7 +2532,7 @@ function conectarBaraja() {
   const mostrar = (primera) => {
     const frente = cuantasCaben();
     const desde = Math.max(0, Math.min(n - frente, primera));
-    estado.cartaBaraja = desde;
+    estado[clave] = desde;
     const total = mesa.clientWidth;
     const antes = desde, despues = n - frente - desde;
     // El espacio de las asomadas se reparte entre los lados que tienen cartas: nunca queda un hueco
@@ -2392,8 +2562,9 @@ function conectarBaraja() {
     if (enfocada?.hidden) (enfocada === siguiente ? anterior : siguiente).focus();
     baraja.querySelector(".cuenta-baraja").textContent = n <= frente ? "" : frente === 1 ? `${desde + 1} de ${n}` : `${desde + 1} a ${desde + frente} de ${n}`;
     baraja.classList.toggle("sin-flechas", n <= frente);
+    alCambiar?.(desde, frente);
   };
-  const mover = (paso) => mostrar(estado.cartaBaraja + paso);
+  const mover = (paso) => mostrar(estado[clave] + paso);
   baraja.addEventListener("click", (evento) => {
     const flecha = evento.target.closest("[data-mover-baraja]");
     if (flecha) return mover(Number(flecha.dataset.moverBaraja));
@@ -2401,7 +2572,7 @@ function conectarBaraja() {
     const carta = evento.target.closest(".carta-baraja:not(.activa)");
     if (!carta) return;
     const indice = Number(carta.dataset.carta);
-    mostrar(indice < estado.cartaBaraja ? indice : indice - cuantasCaben() + 1);
+    mostrar(indice < estado[clave] ? indice : indice - cuantasCaben() + 1);
   });
   baraja.addEventListener("keydown", (evento) => {
     const paso = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
@@ -2418,13 +2589,14 @@ function conectarBaraja() {
   }, { passive: true });
   // La primera vez se colocan en su lugar sin deslizarse
   baraja.classList.add("quieta");
-  mostrar(estado.cartaBaraja ?? 0);
+  mostrar(estado[clave] ?? 0);
   void baraja.offsetWidth;
   baraja.classList.remove("quieta");
   new ResizeObserver((_, observador) => {
     if (!mesa.isConnected) return observador.disconnect(); // la pantalla ya se volvió a pintar
-    mostrar(estado.cartaBaraja);
+    mostrar(estado[clave]);
   }).observe(mesa);
+  return mostrar;
 }
 
 const TIPOS_PUNTUACION = {
@@ -3325,7 +3497,7 @@ const AYUDA_PERSONAL = {
     notas: ["Los números se actualizan cada vez que entra a la sección."],
   },
   ordenes: {
-    para: "Tablero de los proyectos de trabajo, ordenados por estado: Recibido, En reparación, Listo y Entregado.",
+    para: "Tablero de la semana: los proyectos por estado (Recibido, En reparación, Listo y Entregado) y, aparte, el historial.",
     pasos: [
       "Use «Nuevo proyecto» y elija el vehículo: la escala del trabajo (Estándar, Premium o Lujo) se marca sola.",
       "Elija al líder y a los acompañantes. Los que ya están en otro proyecto aparecen como «No disponible».",
@@ -3336,6 +3508,9 @@ const AYUDA_PERSONAL = {
       "El líder necesita nivel para la escala: Técnico para Premium y Maestro para Lujo.",
       "Las tarjetas avisan si la entrega está cerca o vencida.",
       "Un proyecto solo se edita mientras está «Recibido» o «En reparación».",
+      "Cada columna muestra 3 proyectos, primero los que hay que entregar antes. «+X proyectos» abre la columna completa como baraja de cartas.",
+      "En la columna completa, la cinta de abajo tiene una línea por proyecto: tóquela para subir ese proyecto al frente. El color de la línea avisa si la entrega está vencida o cerca.",
+      "Los entregados se quedan en el tablero hasta el domingo; el lunes pasan a «Historial», ordenados por año y mes (y por década cuando ya haya diez años).",
     ],
   },
   bandeja: {

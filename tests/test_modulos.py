@@ -230,10 +230,13 @@ def test_avanzar_estado_hasta_entregar(api):
     ruta = f"/ordenes/{orden['id']}/avanzar"
     estados = [api.post(ruta).json()["estado"] for _ in range(2)]
     assert estados == ["en reparacion", "listo"]
+    assert api.get(f"/ordenes/{orden['id']}").json()["fecha_entrega"] is None
 
     # Se entrega aunque no se haya calificado
     entregada = api.post(ruta).json()
     assert (entregada["estado"], entregada["calificacion"]) == ("entregado", None)
+    # Se anota el día de la entrega: con eso el tablero sabe si es de esta semana o va al historial
+    assert entregada["fecha_entrega"] == date.today().isoformat()
     assert api.post(ruta).status_code == 400
 
     # La calificación va aparte, después de entregar, y solo una vez
