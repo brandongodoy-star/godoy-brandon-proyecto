@@ -1856,7 +1856,7 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 .aviso-codigo { background: color-mix(in srgb, var(--neon) 7%, var(--fondo-acceso, var(--superficie))); }
 .reloj-login { background: var(--fondo-acceso, var(--superficie)); }
 /* Paleta de la escena: el neón del auto, el naranja del taller y violeta para lo del fondo */
-.tablero { stroke: var(--neon); opacity: 0.6; }
+g.tablero { stroke: var(--neon); opacity: 0.6; } /* el tablero de herramientas del dibujo, no el de Proyectos */
 
 /* ===================== Estilo espejo: superficies de vidrio sobre un fondo de luces suaves ===================== */
 :root {
@@ -2177,3 +2177,28 @@ body::before {
 .grupo-urgente .tarjeta-orden:hover { transform: translateY(-2px); box-shadow: inset 3px 0 0 var(--tono), 0 0 0 1px color-mix(in srgb, var(--tono) 45%, transparent), 0 10px 24px color-mix(in srgb, var(--tono) 20%, transparent); }
 .seccion-urgentes .vacio-chico { display: flex; align-items: center; gap: 8px; padding: 4px 0 0; color: var(--texto-suave); }
 .seccion-urgentes .vacio-chico .icono { width: 18px; height: 18px; color: var(--listo); }
+
+/* Cobrar y entregar: lo que se debe, a la vista */
+.resumen-entrega { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.resumen-entrega > div { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radio-chico); border: 1px solid var(--borde); background: var(--superficie-2); }
+.resumen-entrega small { font-size: 12px; color: var(--texto-tenue); }
+.resumen-entrega strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.resumen-entrega .por-cobrar { border-color: color-mix(in srgb, var(--acento) 55%, var(--borde)); background: color-mix(in srgb, var(--acento) 12%, var(--superficie)); }
+.resumen-entrega .por-cobrar strong { font-size: 20px; color: var(--acento-texto); }
+@media (max-width: 560px) { .resumen-entrega { grid-template-columns: 1fr 1fr; } .resumen-entrega .por-cobrar { grid-column: 1 / -1; } }
+
+/* Tablero más vivo: columnas que se hunden y tarjetas que resaltan */
+:root { --tarjeta-tablero: #ffffff; --texto-tarjeta: #3f3f44; }
+:root[data-theme="dark"] { --tarjeta-tablero: #26262b; --texto-tarjeta: #c9c9cf; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tarjeta-tablero: #26262b; --texto-tarjeta: #c9c9cf; } }
+.columna-tablero { background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 16%, transparent) 0, color-mix(in srgb, var(--tono) 4%, transparent) 220px), color-mix(in srgb, var(--fondo) 70%, var(--superficie)); }
+.columna-tablero .tarjeta-orden, .grupo-urgente .tarjeta-orden {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 7%, var(--tarjeta-tablero)), var(--tarjeta-tablero) 60%);
+  border-color: color-mix(in srgb, var(--tono) 30%, var(--borde));
+  box-shadow: inset 3px 0 0 var(--tono), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+:is(.columna-tablero, .grupo-urgente) .tarjeta-orden .vehiculo { font-size: 15px; color: var(--texto); }
+:is(.columna-tablero, .grupo-urgente) .tarjeta-orden .diagnostico { color: var(--texto-tarjeta); }
+:is(.columna-tablero, .grupo-urgente) .tarjeta-orden .abajo { color: var(--texto-suave); border-top-color: color-mix(in srgb, var(--tono) 22%, var(--borde)); }
+:is(.columna-tablero, .grupo-urgente) .tarjeta-orden .numero-orden { color: color-mix(in srgb, var(--tono) 60%, var(--texto)); }
+:is(.columna-tablero, .grupo-urgente) .tarjeta-orden .mecanico-mini .avatar { background: color-mix(in srgb, var(--tono) 22%, var(--superficie-2)); color: color-mix(in srgb, var(--tono) 55%, var(--texto)); }

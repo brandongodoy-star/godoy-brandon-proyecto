@@ -9,6 +9,7 @@ from modelos import (
     CobroDetalle,
     ComprobanteRespuesta,
     CobroProyecto,
+    EntregaEntrada,
     EstadoPago,
     MensajeRespuesta,
     PagoEntrada,
@@ -67,6 +68,14 @@ def registrar_pago(orden_id: int, datos: PagoEntrada, usuario: dict = Depends(so
     """Pago o anticipo de un trabajo de taller, con los datos de quien paga."""
     with obtener_conexion() as con:
         return RepositorioPago(con).registrar(orden_id, datos.model_dump(), usuario["username"])
+
+
+@router.post("/ordenes/{orden_id}/entregar", response_model=CobroDetalle)
+def entregar_vehiculo(orden_id: int, datos: EntregaEntrada | None = None, usuario: dict = Depends(solo_personal)):
+    """Entrega un trabajo listo. Si el cliente todavía debe, el saldo completo se cobra en ese momento."""
+    with obtener_conexion() as con:
+        pago = datos.pago.model_dump() if datos and datos.pago else None
+        return RepositorioPago(con).entregar(orden_id, pago, usuario["username"])
 
 
 @router.get("/anticipos", response_model=list[AnticipoRespuesta], dependencies=[Depends(solo_personal)])

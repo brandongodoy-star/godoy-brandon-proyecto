@@ -517,6 +517,12 @@ class PagoEntrada(DatosDePago):
     tipo: Literal["pago", "anticipo"] = "pago"
 
 
+class EntregaEntrada(Entrada):
+    """Entregar el vehículo: si queda saldo, se cobra todo en ese momento."""
+
+    pago: PagoEntrada | None = None
+
+
 class VentaEntrada(DatosDePago):
     """Venta de un repuesto suelto, sin proyecto de taller."""
 

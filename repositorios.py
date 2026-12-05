@@ -405,6 +405,11 @@ class RepositorioOrden(RepositorioBase):
         if posicion == len(ESTADOS_ORDEN) - 1:
             raise HTTPException(status_code=400, detail="La orden ya fue entregada")
         siguiente = ESTADOS_ORDEN[posicion + 1]
+        # El vehículo no sale con saldo pendiente: se cobra al entregar (ver RepositorioPago.entregar)
+        if siguiente == "entregado":
+            saldo = RepositorioPago(self.con).cobro(orden_id)["saldo"]
+            if saldo > 0:
+                raise HTTPException(status_code=400, detail=f"Falta cobrar L {saldo:,.2f}: el saldo se cobra al entregar")
         if siguiente == "entregado" and calificacion is not None:
             self.calificar(orden_id, calificacion)
         self.con.execute("UPDATE ordenes_servicio SET estado = ? WHERE id = ?", (siguiente, orden_id))
@@ -1148,6 +1153,22 @@ class RepositorioPago(RepositorioBase):
         )
         # La factura en PDF se guarda junto al pago
         self.guardar_factura(pago["id"])
+        return self.cobro(orden_id)
+
+    def entregar(self, orden_id: int, pago: dict | None, usuario: str) -> dict:
+        """Entrega el vehículo. Ya pagado: solo se entrega. Con abonos o sin pagos: se cobra todo lo que falta."""
+        cobro = self.cobro(orden_id)
+        if cobro["estado"] != "listo":
+            raise HTTPException(status_code=400, detail="Solo se entrega un trabajo que está listo")
+        if cobro["saldo"] > 0:
+            if pago is None:
+                raise HTTPException(status_code=400, detail=f"Falta cobrar L {cobro['saldo']:,.2f}: el saldo se cobra al entregar")
+            if round(pago["monto"], 2) != cobro["saldo"]:
+                raise HTTPException(status_code=400, detail=f"Al entregar se cobra todo el saldo: L {cobro['saldo']:,.2f}")
+            self.registrar(orden_id, {**pago, "tipo": "pago"}, usuario)
+        elif pago is not None:
+            raise HTTPException(status_code=400, detail="Este proyecto ya está pagado: solo se entrega")
+        RepositorioOrden(self.con).avanzar_estado(orden_id)
         return self.cobro(orden_id)
 
     def guardar_factura(self, pago_id: int) -> None:

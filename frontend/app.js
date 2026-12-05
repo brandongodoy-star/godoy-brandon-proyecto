@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=102#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=104#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -428,6 +428,110 @@ function formularioValido(formulario, error) {
   return false;
 }
 
+// ===================== Llenado rápido: cada campo lleva al siguiente =====================
+// Quien atiende solo escribe: al completar un campo (o con Enter) el cursor pasa al siguiente,
+// y en el último Enter envía el formulario.
+const CAMPO_LLENO = {
+  pagador_identidad: /^\d{4}-\d{4}-\d{5}$/,
+  identidad: /^\d{4}-\d{4}-\d{5}$/,
+  telefono: /^\d{4}-?\d{4}$/,
+  placa: /^[A-Za-z]{3}-?\d{4}$/,
+  anio: /^\d{4}$/,
+};
+const TEXTO_ESCRIBIBLE = /^(text|search|email|tel|number|password|url)$/;
+
+/** Controles a los que se puede saltar, en orden; de cada grupo de opciones cuenta uno solo. */
+function camposDe(formulario) {
+  const vistos = new Set();
+  return [...formulario.querySelectorAll("input, select, textarea")].filter((c) => {
+    if (c.disabled || c.readOnly || c.tabIndex < 0 || /^(hidden|submit|button|reset|file)$/.test(c.type)) return false;
+    if (c.classList.contains("buscar-opciones") || c.closest("[data-sin-salto]") || !c.getClientRects().length) return false;
+    if (c.type === "radio") {
+      if (vistos.has(c.name)) return false;
+      vistos.add(c.name);
+    }
+    return true;
+  });
+}
+
+const vacio = (c, formulario) => c.type === "radio" ? !formulario.querySelector(`input[name="${CSS.escape(c.name)}"]:checked`)
+  : c.type === "checkbox" ? false : !c.value.trim();
+
+function enfocar(control) {
+  const formulario = control.form ?? control.closest("form");
+  if (control.type === "radio") {
+    const fieldset = control.closest("fieldset");
+    const marcado = formulario.querySelector(`input[name="${CSS.escape(control.name)}"]:checked`);
+    // Una lista larga sin elegir: se empieza por su buscador
+    const buscador = !marcado && fieldset?.querySelector(".buscar-opciones");
+    return (buscador || marcado || control).focus();
+  }
+  control.focus();
+  if (control.value && TEXTO_ESCRIBIBLE.test(control.type)) try { control.select(); } catch { /* number en algunos navegadores */ }
+}
+
+/** Primer campo vacío del formulario (o el primero, si todo viene lleno). */
+function enfocarPrimerVacio(formulario) {
+  const lista = camposDe(formulario);
+  const primero = lista.find((c) => vacio(c, formulario)) ?? lista[0];
+  if (primero) enfocar(primero);
+}
+
+function irAlSiguiente(control, { enviar = false } = {}) {
+  const formulario = control.form ?? control.closest("form");
+  if (!formulario || formulario.dataset.sinSalto !== undefined) return;
+  const lista = camposDe(formulario);
+  const nombreGrupo = control.type === "radio" ? control.name : control.classList.contains("buscar-opciones")
+    ? control.closest("fieldset")?.querySelector('input[type="radio"]')?.name : null;
+  const i = lista.findIndex((c) => c === control || (nombreGrupo && c.type === "radio" && c.name === nombreGrupo));
+  const siguiente = lista[i + 1];
+  if (siguiente) enfocar(siguiente);
+  else if (enviar) formulario.requestSubmit();
+}
+
+let ultimaTecla = { control: null, tecla: "", cuando: 0 };
+const fueConFlechas = (control) => ultimaTecla.control === control && /^Arrow/.test(ultimaTecla.tecla) && Date.now() - ultimaTecla.cuando < 300;
+
+document.addEventListener("keydown", (evento) => {
+  const control = evento.target;
+  if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
+  ultimaTecla = { control, tecla: evento.key, cuando: Date.now() };
+  if (evento.key !== "Enter" || evento.defaultPrevented || evento.isComposing || !control.closest("form")) return;
+  evento.preventDefault();
+  if (control.classList.contains("buscar-opciones")) {
+    // Enter en el buscador elige la primera opción que se ve
+    const opcion = [...control.closest("fieldset").querySelectorAll('.opcion:not([hidden]) input[type="radio"]:not(:disabled)')][0];
+    if (!opcion) return;
+    opcion.click();
+    return irAlSiguiente(opcion);
+  }
+  if (control.type === "radio" && !control.checked) control.click();
+  irAlSiguiente(control, { enviar: true });
+});
+
+document.addEventListener("input", (evento) => {
+  const control = evento.target;
+  if (!(control instanceof HTMLInputElement) || !TEXTO_ESCRIBIBLE.test(control.type) || !control.form) return;
+  if (evento.inputType?.startsWith("delete")) return;
+  const regla = CAMPO_LLENO[control.name];
+  const largo = control.maxLength > 0 && control.maxLength <= 6 && control.value.length === control.maxLength;
+  if ((regla ? regla.test(control.value) : largo) && control.checkValidity()) irAlSiguiente(control);
+});
+
+document.addEventListener("change", (evento) => {
+  const control = evento.target;
+  if (!control.form || fueConFlechas(control)) return;
+  if (control instanceof HTMLSelectElement && !control.multiple && control.value) {
+    requestAnimationFrame(() => irAlSiguiente(control));
+  } else if (control.type === "radio") {
+    // Después de que se muestren los campos que dependen de la opción (por ejemplo, los de la tarjeta)
+    requestAnimationFrame(() => irAlSiguiente(control));
+  } else if (control.type === "date" && control.value && !control.dataset.lleno) {
+    control.dataset.lleno = "1";
+    irAlSiguiente(control);
+  }
+});
+
 /** Abre un formulario en el diálogo; al guardar llama a enviar(datos) y recarga la vista. */
 function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton = "Guardar", enviar, alTerminar }) {
   abrirDialogo(`
@@ -443,10 +547,9 @@ function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton =
       </div>
     </form>`, (raiz) => {
     const formulario = $("#formulario-dialogo", raiz);
-    formulario.querySelector("input, select, textarea")?.focus();
+    enfocarPrimerVacio(formulario);
     // Buscadores de las listas de opciones: ocultan lo que no coincide (Enter no envía el formulario)
     formulario.querySelectorAll(".buscar-opciones").forEach((buscador) => {
-      buscador.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
       buscador.addEventListener("input", () => {
         const termino = buscador.value.trim().toLowerCase();
         buscador.closest("fieldset").querySelectorAll(".opcion").forEach((opcion) => {
@@ -1397,7 +1500,7 @@ async function abrirOrden(id) {
       ${editable ? `
         <button type="button" class="boton boton-peligro separar" id="eliminar-orden">${icono("borrar")} Eliminar</button>
         <button type="button" class="boton boton-secundario" id="editar-orden">${icono("editar")} Editar</button>` : `<span class="texto-tenue separar">${orden.estado === "entregado" ? "Proyecto cerrado" : "Ya no se puede modificar"}</span>`}
-      ${siguiente ? `<button type="button" class="boton boton-primario" id="avanzar-orden">${siguiente.clave === "entregado" ? "Entregar vehículo" : `Pasar a «${siguiente.nombre}»`} ${icono("flecha")}</button>` : ""}
+      ${siguiente ? `<button type="button" class="boton boton-primario" id="avanzar-orden">${siguiente.clave === "entregado" ? (cobro.saldo > 0 ? `Cobrar ${dinero(cobro.saldo)} y entregar` : "Entregar vehículo") : `Pasar a «${siguiente.nombre}»`} ${icono("flecha")}</button>` : ""}
     </div>`, (raiz) => {
     $("#cobrar-orden", raiz)?.addEventListener("click", (e) => registrarPago(cobro, e.currentTarget.dataset.tipo));
     $("#cobrar-orden", raiz)?.insertAdjacentHTML("beforebegin", botonPdf(`/ordenes/${orden.id}/factura`, "Factura"));
@@ -1405,14 +1508,9 @@ async function abrirOrden(id) {
       nuevoMensaje({ mecanico_ids: [orden.mecanico_id, ...orden.equipo], orden_id: orden.id })
     );
     $("#avanzar-orden", raiz)?.addEventListener("click", async () => {
-      const entrega = siguiente.clave === "entregado";
-      if (entrega && !(await confirmar({
-        titulo: `¿Entregar el proyecto #${id}?`,
-        texto: `${textoVehiculo(vehiculo)} · ${cliente?.nombre ?? "—"}.${cobro.saldo > 0 ? ` El cliente todavía debe ${dinero(cobro.saldo)}.` : ""}`,
-        boton: "Entregar vehículo", clase: "boton-primario",
-      }))) return;
+      if (siguiente.clave === "entregado") return entregarVehiculo(orden, cobro);
       if (await intentar(() => api(`/ordenes/${id}/avanzar`, { metodo: "POST" }))) {
-        aviso(entrega ? `Proyecto #${id} entregado${orden.calificacion ? "" : " · falta calificar al líder"}` : `Proyecto #${id}: ${siguiente.nombre}`);
+        aviso(`Proyecto #${id}: ${siguiente.nombre}`);
         await refrescar();
         abrirOrden(id);
       }
@@ -1542,6 +1640,53 @@ function detalleMetodo(p) {
 const quienPago = (p) => p.pagador_nombres
   ? `<div class="celda-doble"><strong>${esc(p.pagador_nombres)} ${esc(p.pagador_apellidos ?? "")}</strong><span class="mono">${esc(p.pagador_identidad ?? "")}</span>${p.pagador_correo ? `<span>${esc(p.pagador_correo)}</span>` : ""}</div>`
   : `<span class="texto-tenue">—</span>`;
+
+/** Entregar el vehículo: ya pagado, solo se entrega; con abonos, se cobra lo que falta; sin pagos, se cobra todo. */
+async function entregarVehiculo(orden, cobro) {
+  const v = porId(estado.datos.vehiculos, orden.vehiculo_id);
+  const detalle = `${textoVehiculo(v)} · ${cobro.cliente}`;
+  const avisoEntregado = () => aviso(`Proyecto #${orden.id} entregado${orden.calificacion ? "" : " · falta calificar al líder"}`);
+  if (cobro.saldo <= 0) {
+    if (!(await confirmar({
+      titulo: `¿Entregar el proyecto #${orden.id}?`,
+      texto: `${detalle}. Pagado: ${dinero(cobro.total)}.`,
+      boton: "Entregar vehículo", clase: "boton-primario",
+    }))) return;
+    if (await intentar(() => api(`/ordenes/${orden.id}/entregar`, { metodo: "POST" }))) {
+      avisoEntregado();
+      await refrescar();
+      abrirOrden(orden.id);
+    }
+    return;
+  }
+  const abonado = cobro.pagado > 0;
+  abrirFormulario({
+    titulo: `Cobrar y entregar · proyecto #${orden.id}`,
+    subtitulo: detalle,
+    campos: [...camposPagador(), ...camposMetodo()],
+    valores: separarNombre(cobro.cliente),
+    textoBoton: `Cobrar ${dinero(cobro.saldo)} y entregar`,
+    enviar: async (datos) => {
+      const resultado = await api(`/ordenes/${orden.id}/entregar`, { metodo: "POST", datos: { pago: { ...datos, monto: cobro.saldo, tipo: "pago" } } });
+      const pago = resultado.pagos.reduce((a, b) => (b.id > a.id ? b : a));
+      return {
+        titulo: "Cobrado y entregado",
+        numero: `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
+        pagador: `${pago.pagador_nombres} ${pago.pagador_apellidos}`,
+        concepto: `Proyecto #${resultado.id} · ${resultado.placa} · ${resultado.marca} ${resultado.modelo}`,
+      };
+    },
+    alTerminar: (resultado) => { avisoEntregado(); ventanaCobrado(resultado); },
+  });
+  conectarMetodoDePago(dialogo);
+  $(".rejilla-campos", dialogo).insertAdjacentHTML("beforebegin", `
+    <div class="resumen-entrega ${abonado ? "con-abono" : "sin-pago"}">
+      <div><small>Total</small><strong>${dinero(cobro.total)}</strong></div>
+      <div><small>${abonado ? "Abonado" : "Pagado"}</small><strong>${dinero(cobro.pagado)}</strong></div>
+      <div class="por-cobrar"><small>${abonado ? "Falta" : "Se cobra todo"}</small><strong>${dinero(cobro.saldo)}</strong></div>
+    </div>`);
+  enfocarPrimerVacio($("#formulario-dialogo", dialogo));
+}
 
 /** Ventana de cobro: primero se elige si se paga un producto suelto o un trabajo del taller. */
 async function elegirTipoDePago() {
@@ -3531,6 +3676,8 @@ const AYUDA_PERSONAL = {
       "Un proyecto solo se edita mientras está «Recibido» o «En reparación».",
       "Cada columna muestra 3 proyectos, primero los que hay que entregar antes. «+X proyectos» abre la columna completa como baraja de cartas.",
       "En la columna completa, la cinta de abajo tiene una línea por proyecto: tóquela para subir ese proyecto al frente. El color de la línea avisa si la entrega está vencida o cerca.",
+      "«Entregar vehículo» cobra en ese momento: si ya está pagado solo se entrega; si dio abonos se cobra lo que falta; si no ha pagado nada se cobra todo.",
+      "En cualquier formulario solo escriba: al completar un campo, o con Enter, el cursor pasa al siguiente; en el último, Enter guarda.",
       "Debajo del tablero, «Retrasados e importantes» junta los proyectos con la fecha límite vencida y los que vencen en los próximos dos días.",
       "Los entregados se quedan en el tablero hasta el domingo; el lunes pasan a «Historial», ordenados por año y mes (y por década cuando ya haya diez años).",
     ],
