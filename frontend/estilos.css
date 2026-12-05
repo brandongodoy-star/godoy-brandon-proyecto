@@ -2156,3 +2156,24 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .pantalla-columna, .carta-baraja.subiendo > .panel { animation: none; }
 }
+
+/* Columnas del mismo alto: sin huecos disparejos; «+X proyectos» y el historial quedan al fondo */
+.tablero { align-items: stretch; }
+.columna-tablero > .mas-proyectos { margin-top: auto; }
+.columna-tablero > .mas-proyectos + .ir-historial, .columna-tablero > .tarjeta-orden:last-of-type + .ir-historial { margin-top: auto; }
+.columna-tablero > .vacio-chico { flex: 1; display: grid; place-items: center; }
+/* Retrasados e importantes, debajo del tablero */
+.seccion-urgentes { --tono: var(--peligro); display: grid; gap: 16px; margin-top: 20px; padding: 16px 18px 20px; border-color: color-mix(in srgb, var(--peligro) 28%, var(--borde)); }
+.seccion-urgentes.sin-urgentes { --tono: var(--listo); border-color: var(--borde); }
+.cabeza-urgentes { display: flex; align-items: center; gap: 10px; }
+.cabeza-urgentes h2 { font-size: 16px; font-weight: 700; }
+.cabeza-urgentes .cuenta { margin-left: auto; min-width: 28px; padding: 2px 10px; border-radius: 99px; text-align: center; font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--tono) 75%, var(--texto)); background: color-mix(in srgb, var(--tono) 14%, transparent); }
+.grupo-urgente { display: grid; gap: 10px; }
+.grupo-urgente h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--tono) 70%, var(--texto)); }
+.grupo-urgente h3 .icono { width: 16px; height: 16px; }
+.grupo-urgente h3 .cuenta { font-size: 12px; color: var(--texto-tenue); }
+.rejilla-urgentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.grupo-urgente .tarjeta-orden { background: var(--superficie); border-color: color-mix(in srgb, var(--tono) 25%, var(--borde)); box-shadow: inset 3px 0 0 var(--tono), var(--sombra); }
+.grupo-urgente .tarjeta-orden:hover { transform: translateY(-2px); box-shadow: inset 3px 0 0 var(--tono), 0 0 0 1px color-mix(in srgb, var(--tono) 45%, transparent), 0 10px 24px color-mix(in srgb, var(--tono) 20%, transparent); }
+.seccion-urgentes .vacio-chico { display: flex; align-items: center; gap: 8px; padding: 4px 0 0; color: var(--texto-suave); }
+.seccion-urgentes .vacio-chico .icono { width: 18px; height: 18px; color: var(--listo); }

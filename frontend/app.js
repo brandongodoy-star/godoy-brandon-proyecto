@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=101#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=102#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -970,7 +970,8 @@ function pintarOrdenes() {
     </div>`;
   const cuerpo = vista === "historial" ? historialProyectos(historial, Boolean(termino))
     : abierta ? pantallaColumna(abierta, tablero.filter((o) => o.estado === abierta.clave).sort(porUrgencia))
-    : `<div class="tablero">${ESTADOS.map((e) => columnaTablero(e, tablero.filter((o) => o.estado === e.clave).sort(porUrgencia), historial.length)).join("")}</div>`;
+    : `<div class="tablero">${ESTADOS.map((e) => columnaTablero(e, tablero.filter((o) => o.estado === e.clave).sort(porUrgencia), historial.length)).join("")}</div>
+      ${seccionUrgentes(tablero)}`;
 
   $("#vista").innerHTML = `
     <div class="filtros-ordenes">
@@ -1014,6 +1015,26 @@ function columnaTablero(e, lista, enHistorial) {
       ${resto > 0 ? `<button type="button" class="mas-proyectos" data-abrir-columna="${esc(e.clave)}" aria-label="Ver los ${lista.length} proyectos de ${e.nombre}">
           <span class="pila-mas" aria-hidden="true"></span><strong>+${resto} ${resto === 1 ? "proyecto" : "proyectos"}</strong>${icono("flecha")}</button>` : ""}
       ${paraHistorial}
+    </section>`;
+}
+
+/** Debajo del tablero: lo que ya se pasó de su fecha límite y lo que vence en los próximos dos días. */
+function seccionUrgentes(lista) {
+  const activos = lista.filter((o) => o.estado !== "entregado" && o.fecha_limite).sort(porUrgencia);
+  const retrasados = activos.filter(estaVencido);
+  const porVencer = activos.filter((o) => !estaVencido(o) && diasPara(o.fecha_limite) <= 2);
+  const grupo = (titulo, icon, tono, items) => !items.length ? "" : `
+    <div class="grupo-urgente" style="--tono:${tono}">
+      <h3>${icono(icon)}${titulo}<span class="cuenta">${items.length}</span></h3>
+      <div class="rejilla-urgentes">${items.map(tarjetaOrden).join("")}</div>
+    </div>`;
+  return `
+    <section class="panel seccion-urgentes ${retrasados.length + porVencer.length ? "" : "sin-urgentes"}">
+      <header class="cabeza-urgentes"><span class="icono-columna">${icono("alerta")}</span><h2>Retrasados e importantes</h2>
+        <span class="cuenta">${retrasados.length + porVencer.length}</span></header>
+      ${retrasados.length + porVencer.length
+        ? grupo("Retrasados", "reloj", "var(--peligro)", retrasados) + grupo("Por vencer", "calendario", "var(--oro)", porVencer)
+        : `<p class="vacio-chico">${icono("check")}Todo va a tiempo</p>`}
     </section>`;
 }
 
@@ -3510,6 +3531,7 @@ const AYUDA_PERSONAL = {
       "Un proyecto solo se edita mientras está «Recibido» o «En reparación».",
       "Cada columna muestra 3 proyectos, primero los que hay que entregar antes. «+X proyectos» abre la columna completa como baraja de cartas.",
       "En la columna completa, la cinta de abajo tiene una línea por proyecto: tóquela para subir ese proyecto al frente. El color de la línea avisa si la entrega está vencida o cerca.",
+      "Debajo del tablero, «Retrasados e importantes» junta los proyectos con la fecha límite vencida y los que vencen en los próximos dos días.",
       "Los entregados se quedan en el tablero hasta el domingo; el lunes pasan a «Historial», ordenados por año y mes (y por década cuando ya haya diez años).",
     ],
   },
