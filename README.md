@@ -15,6 +15,7 @@ API de un taller mecánico hecha con FastAPI y SQLite.
 | SQLite | Base de datos (`taller.db`), con `crear_bd.sql` y las migraciones de la carpeta `migraciones` |
 | PyJWT 2.15 | Tokens de inicio de sesión |
 | python-multipart 0.0.33 | Leer el formulario de inicio de sesión |
+| anthropic 2.17 | Conectar a Tuerquita con la IA (opcional) |
 | Biblioteca estándar de Python | Contraseñas cifradas (`hashlib`, `hmac`), correo (`smtplib`), PDF y Excel hechos a mano (`zipfile`, `xml`) |
 
 **Interfaz web**
@@ -230,6 +231,14 @@ Reglas del taller:
 - El total usa el precio actual de cada repuesto.
 
 La lógica sigue el diagrama UML: `repositorios.py` tiene `RepositorioBase` con las operaciones comunes y un repositorio por tabla. Los datos que se reciben se validan con los modelos de `modelos.py`.
+
+## Tuerquita con IA
+
+Tuerquita, el asistente del chat, puede usar inteligencia artificial (Claude, de Anthropic) para entender preguntas escritas con cualquier palabra y recordar de qué se venía hablando. Los datos siguen saliendo de las consultas del sistema, y cada cuenta solo puede consultar lo que ya ve en su área. Tuerquita solo consulta: no registra, cobra ni borra nada.
+
+Para encenderla, crea una clave en https://console.anthropic.com y guárdala en un archivo `.clave_ia` junto a `main.py` (una sola línea). Git ignora ese archivo para que la clave nunca se suba. También sirve la variable `ANTHROPIC_API_KEY`. Cada pregunta respondida con IA tiene un costo pequeño en la cuenta de Anthropic.
+
+Sin clave, sin internet o si la IA falla, Tuerquita responde como siempre, con sus respuestas por palabras clave. Para apagarla aunque haya clave, usa la variable `TALLER_IA=0`.
 
 ## Correo del taller
 

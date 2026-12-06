@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=107#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=108#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -5876,6 +5876,7 @@ const SALUDOS = [
   (n) => `¡Aquí estoy, ${n}! Puedo buscar datos o explicarle cómo hacer algo.`,
 ];
 let conversacionAsistente = 0; // cambia al cerrar sesión: una respuesta tardía no llega a la cuenta siguiente
+let historialAsistente = [];  // lo último que se habló, para que Tuerquita recuerde el tema
 let burbujaSaludo = null;
 
 /** Cada vez que se abre el chat toca el saludo siguiente; ninguno se repite hasta pasar por los diez. */
@@ -5916,6 +5917,7 @@ function reiniciarAsistente() {
   cerrarAsistente();
   mensajesAsistente.innerHTML = "";
   burbujaSaludo = null;
+  historialAsistente = [];
   conversacionAsistente++;
 }
 
@@ -5943,11 +5945,16 @@ function htmlRespuesta(r) {
 async function preguntarAsistente(pregunta, { mostrarPregunta = true } = {}) {
   if (mostrarPregunta) burbujaAsistente("usuario", `<p>${esc(pregunta)}</p>`);
   const escribiendo = burbujaAsistente("asistente", `<span class="escribiendo" aria-label="Escribiendo"><i></i><i></i><i></i></span>`);
+  const conversacion = conversacionAsistente;
   try {
     const [r] = await Promise.all([
-      api("/asistente", { metodo: "POST", datos: { pregunta } }),
+      api("/asistente", { metodo: "POST", datos: { pregunta, historial: historialAsistente.slice(-10) } }),
       new Promise((listo) => setTimeout(listo, 350)),  // una pausa corta para que se note que «piensa»
     ]);
+    if (conversacion !== conversacionAsistente) return;
+    historialAsistente.push({ rol: "usuario", texto: pregunta },
+      { rol: "tuerquita", texto: [r.texto, ...r.lineas].join("\n").slice(0, 2000) });
+    historialAsistente = historialAsistente.slice(-10);
     escribiendo.innerHTML = htmlRespuesta(r);
     alegrarRobot();
   } catch (error) {
