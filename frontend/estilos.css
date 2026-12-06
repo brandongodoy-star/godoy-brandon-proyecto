@@ -2202,3 +2202,22 @@ body::before {
 :is(.columna-tablero, .grupo-urgente) .tarjeta-orden .abajo { color: var(--texto-suave); border-top-color: color-mix(in srgb, var(--tono) 22%, var(--borde)); }
 :is(.columna-tablero, .grupo-urgente) .tarjeta-orden .numero-orden { color: color-mix(in srgb, var(--tono) 60%, var(--texto)); }
 :is(.columna-tablero, .grupo-urgente) .tarjeta-orden .mecanico-mini .avatar { background: color-mix(in srgb, var(--tono) 22%, var(--superficie-2)); color: color-mix(in srgb, var(--tono) 55%, var(--texto)); }
+
+/* Bandeja: en cada apartado, «Por atender» arriba y el «Historial» (solo lo procesado) abajo */
+.cuerpo-bandeja { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cuerpo-bandeja > .selector-mensajes { margin: 0; }
+.seccion-bandeja { overflow: hidden; }
+.seccion-bandeja > .panel-encabezado h2 { display: flex; align-items: center; gap: 10px; }
+.seccion-bandeja > .panel-encabezado h2 > .icono {
+  box-sizing: content-box; width: 18px; height: 18px; padding: 7px; border-radius: 10px;
+  color: var(--seccion, var(--acento-texto)); background: color-mix(in srgb, var(--seccion, var(--acento)) 14%, transparent);
+}
+.seccion-bandeja:first-of-type { border-color: color-mix(in srgb, var(--seccion, var(--acento)) 35%, var(--borde)); }
+.seccion-bandeja > .rejilla-bandeja { margin: 0; padding: 16px 20px 20px; }
+.seccion-bandeja > .vacio-chico { display: flex; align-items: center; gap: 8px; padding: 16px 20px 18px; color: var(--texto-suave); }
+.seccion-bandeja > .vacio-chico .icono { width: 18px; height: 18px; color: var(--listo); }
+.seccion-bandeja > .historial-anios { padding: 16px 20px 20px; }
+.seccion-bandeja > .barra-herramientas { padding-top: 0; }
+.lista-plegables { display: grid; gap: 8px; padding: 12px 16px 16px; }
+.lista-plegables .cabeza-plegable { gap: 10px; }
+.lista-plegables .cuerpo-plegable p { margin: 0; }
