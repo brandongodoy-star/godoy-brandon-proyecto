@@ -145,3 +145,32 @@ def test_cada_solicitud_confirmada_se_entiende_sin_dudar():
             texto = ampliar(normalizar(sugerencia))
             segura, _ = elegir(guias, texto) if PIDE_PASOS.search(texto) else elegir(intenciones, texto)
             assert segura, sugerencia
+
+
+@pytest.mark.parametrize("pregunta, vista", [
+    ("¿Cuánto se cobró este mes?", "historial"),
+    ("¿Quién es el mejor mecánico?", "puntuaciones"),
+    ("¿Qué cliente debe más?", "cobros"),
+    ("¿Qué repuestos se usan más?", "repuestos"),
+    ("¿Quiénes son los mejores clientes?", "clientes"),
+    ("¿Cuánto tarda una reparación?", "ordenes"),
+    ("¿Cómo van las calificaciones?", "puntuaciones"),
+    ("¿Qué marcas atendemos más?", "vehiculos"),
+])
+def test_preguntas_avanzadas(cliente, admin, pregunta, vista):
+    r = preguntar(cliente, admin, pregunta)
+    assert vista in vistas(r) and r["texto"] and not r["texto"].endswith("¿Es esto lo que busca?")
+
+
+def test_avanzadas_con_datos(cliente, admin):
+    assert "L " in preguntar(cliente, admin, "¿Cuánto ganamos este mes?")["texto"]
+    deuda = preguntar(cliente, admin, "¿Quién es el mayor deudor?")
+    assert deuda["texto"].startswith("El cliente que más debe es") and deuda["lineas"]
+    assert preguntar(cliente, admin, "¿Qué pieza se vende más?")["texto"].startswith("El repuesto que más sale es")
+
+
+def test_avanzada_del_mecanico(cliente, mecanico):
+    r = preguntar(cliente, mecanico, "¿Cuántos trabajos he terminado este mes?")
+    assert r["texto"].startswith("Este mes ha terminado") and "perfil" in vistas(r)
+    # Las avanzadas de la empresa no son para el mecánico
+    assert "L " not in preguntar(cliente, mecanico, "¿Qué cliente debe más?")["texto"]

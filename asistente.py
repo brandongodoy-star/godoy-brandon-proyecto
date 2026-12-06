@@ -14,11 +14,11 @@ Una respuesta trae el texto, unas líneas de detalle, botones para ir a la secci
 import re
 import sqlite3
 import unicodedata
-from datetime import date
+from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 from creditos import nivel_de
-from repositorios import RepositorioCaja, RepositorioPago
+from repositorios import MESES, RepositorioCaja, RepositorioPago
 
 POCA_EXISTENCIA = 5
 MAX_LINEAS = 6
@@ -29,8 +29,9 @@ NOMBRE_ESTADO = {"recibido": "Recibido", "en reparacion": "En reparación", "lis
 
 SUGERENCIAS = {
     "personal": ["¿Qué carros están listos?", "¿Quién nos debe?", "¿Cómo va la caja hoy?", "¿Qué repuestos se están acabando?",
-                 "¿Hay trabajos atrasados?", "¿Cómo registro un proyecto?"],
-    "mecanico": ["¿Qué trabajos tengo?", "¿Cuántos créditos tengo?", "¿Tengo mensajes?", "¿Cómo pido material?",
+                 "¿Hay trabajos atrasados?", "¿Cuánto se cobró este mes?", "¿Quién es el mejor mecánico?", "¿Cómo registro un proyecto?"],
+    "mecanico": ["¿Qué trabajos tengo?", "¿Cuántos créditos tengo?", "¿Cuántos trabajos he terminado este mes?", "¿Tengo mensajes?",
+                 "¿Cómo pido material?",
                  "¿Cómo marco un trabajo como listo?"],
     "auxiliar": ["¿Qué tareas tengo?", "¿Qué pedidos vienen en camino?", "¿Tengo mensajes?", "¿Cómo acepto una tarea?"],
 }
@@ -45,6 +46,11 @@ def normalizar(texto: str) -> str:
 
 def dinero(monto: float) -> str:
     return f"L {monto:,.2f}"
+
+
+def con_signo(n: int) -> str:
+    """+15, -5 o 0 (sin signo cuando no cambió)."""
+    return f"{n:+d}" if n else "0"
 
 
 def plural(n: int, uno: str, varios: str) -> str:
@@ -82,8 +88,11 @@ SINONIMOS = [
     (r"\b(de nuevo|que onda|como andamos|que tal el dia|que paso hoy)\b", "resumen"),
 ]
 # Palabras que aparecen en muchas preguntas: cuentan la mitad para no decidir solas
-GENERICAS = {"como va", "como vamos", "como esta", "cuantos", "estado", "pendiente", "tengo", "hacer", "general", "mejor",
+GENERICAS = {"como va", "como vamos", "como esta", "cuantos", "estado", "pendiente", "tengo", "hacer", "general",
              "activ", "en curso"}
+# Frases que dicen exactamente lo que se busca: valen el doble
+FUERTES = {"debe mas", "mas debe", "mayor deud", "mas usad", "mas vendid", "mas sale", "mas se usa", "se usan",
+           "mejores clientes", "mejor cliente", "clientes que mas", "mejor mecanic", "cuanto tard", "cuanto dura", "vende mas", "se vende", "tarda"}
 PARECIDO = 0.85  # qué tan parecida debe ser una palabra mal escrita a la clave
 
 
@@ -100,11 +109,11 @@ def parecida(palabra: str, clave: str) -> bool:
 def puntaje(texto: str, palabras: tuple[str, ...]) -> float:
     """Cuánto coincide la pregunta con esas palabras (o raíces, como «deb» para debe/deben/deuda).
 
-    Una palabra exacta vale 1; mal escrita pero parecida, la mitad. Las genéricas valen la mitad de eso.
+    Una palabra exacta vale 1; mal escrita pero parecida, la mitad. Las genéricas valen la mitad y las frases fuertes, el doble.
     """
     total, sueltas = 0.0, [t for t in texto.split() if len(t) >= 4]
     for p in palabras:
-        peso = 0.5 if p in GENERICAS else 1.0
+        peso = 2.0 if p in FUERTES else 0.5 if p in GENERICAS else 1.0
         if re.search(rf"\b{p}", texto):
             total += peso
         elif " " not in p and len(p) >= 4 and any(parecida(t, p) for t in sueltas):
@@ -258,6 +267,146 @@ def p_resumen(con, u):
                      [("Ver resumen", "resumen")])
 
 
+# ---------- Preguntas avanzadas para administración y recepción ----------
+def mes_de(dia: date) -> str:
+    return dia.strftime("%Y-%m")
+
+
+def cobrado_en(con, mes: str) -> dict:
+    """Lo cobrado ese mes (pagos de proyectos y ventas sueltas) por forma de pago."""
+    return dict(con.execute(
+        """SELECT metodo, SUM(monto) FROM (SELECT metodo, monto, fecha FROM pagos UNION ALL SELECT metodo, total, fecha FROM ventas)
+           WHERE substr(fecha, 1, 7) = ? GROUP BY metodo""", (mes,)).fetchall())
+
+
+def p_ingresos(con, _u):
+    hoy = date.today()
+    este, antes = cobrado_en(con, mes_de(hoy)), cobrado_en(con, mes_de(hoy.replace(day=1) - timedelta(days=1)))
+    total, total_antes = sum(este.values()), sum(antes.values())
+    texto = f"En {MESES[hoy.month - 1].lower()} se ha cobrado {dinero(total)}"
+    if total_antes:
+        cambio = (total - total_antes) / total_antes * 100
+        texto += f"; el mes pasado fueron {dinero(total_antes)} ({'+' if cambio >= 0 else ''}{cambio:.0f} %)."
+    else:
+        texto += "."
+    return respuesta(texto, [f"{m.capitalize()}: {dinero(este.get(m, 0))}" for m in ("efectivo", "tarjeta", "transferencia")],
+                     [("Ver historial de cobros", "historial")])
+
+
+def p_mejor_mecanico(con, _u):
+    filas = con.execute(
+        """SELECT m.nombre, m.creditos,
+                  (SELECT COALESCE(SUM(c.puntos), 0) FROM movimientos_credito c
+                   WHERE c.mecanico_id = m.id AND substr(c.fecha, 1, 7) = :mes) AS puntos_mes,
+                  (SELECT COUNT(*) FROM ordenes_servicio o WHERE o.mecanico_id = m.id AND o.estado IN ('listo', 'entregado')
+                   AND substr(COALESCE(o.fecha_listo, o.fecha_ingreso), 1, 7) = :mes) AS terminados_mes,
+                  (SELECT COUNT(*) FROM ordenes_servicio o WHERE o.mecanico_id = m.id AND o.calificacion = 'excelente') AS excelentes
+           FROM mecanicos m WHERE m.activo = 1 ORDER BY puntos_mes DESC, m.creditos DESC""", {"mes": mes_de(date.today())}).fetchall()
+    if not filas:
+        return respuesta("No hay mecánicos activos.", acciones=[("Ver mecánicos", "mecanicos")])
+    primero = filas[0]
+    if primero["puntos_mes"] > 0:
+        texto = f"Este mes el que más créditos ha ganado es {primero['nombre']}: {primero['puntos_mes']:+d}."
+    else:
+        primero = max(filas, key=lambda f: f["creditos"])
+        texto = f"Este mes nadie ha ganado créditos todavía. Por créditos totales va primero {primero['nombre']} ({primero['creditos']})."
+    return respuesta(texto, [
+        f"{f['nombre']} — {con_signo(f['puntos_mes'])} este mes, {plural(f['terminados_mes'], 'trabajo terminado', 'trabajos terminados')}, "
+        f"{plural(f['excelentes'], 'excelente', 'excelentes')} · {nivel_de(f['creditos'])['nombre']}" for f in filas],
+        [("Ver puntuaciones", "puntuaciones")])
+
+
+def p_mayor_deuda(con, _u):
+    por_cliente: dict[str, list] = {}
+    for c in RepositorioPago(con).cobros():
+        if c["saldo"] > 0 and c["estado"] in ("listo", "entregado"):
+            por_cliente.setdefault(c["cliente"], []).append(c)
+    if not por_cliente:
+        return respuesta("Nadie debe: todos los trabajos terminados están pagados.", acciones=[("Ir a cobros", "cobros")])
+    orden = sorted(por_cliente.items(), key=lambda par: -sum(c["saldo"] for c in par[1]))
+    cliente, cobros = orden[0]
+    texto = f"El cliente que más debe es {cliente}: {dinero(sum(c['saldo'] for c in cobros))}"
+    texto += f" en {plural(len(cobros), 'trabajo', 'trabajos')}." if len(cobros) > 1 else f" del {cobros[0]['placa']}."
+    return respuesta(texto, [f"{nombre} — {dinero(sum(c['saldo'] for c in lista))}"
+                             + (f", el más atrasado lleva {plural(max(c['meses_retraso'] for c in lista), 'mes', 'meses')}"
+                                if max(c["meses_retraso"] for c in lista) else "") for nombre, lista in orden],
+                     [("Ir a cobros", "cobros")])
+
+
+def p_repuestos_usados(con, _u):
+    filas = con.execute(
+        """SELECT r.nombre, r.existencia, SUM(x.cantidad) AS usados
+           FROM (SELECT repuesto_id, cantidad FROM detalle_orden UNION ALL SELECT repuesto_id, cantidad FROM ventas) x
+           JOIN repuestos r ON r.id = x.repuesto_id GROUP BY r.id ORDER BY usados DESC, r.nombre LIMIT 5""").fetchall()
+    if not filas:
+        return respuesta("Todavía no se ha usado ni vendido ningún repuesto.", acciones=[("Ver almacén", "repuestos")])
+    return respuesta(f"El repuesto que más sale es {filas[0]['nombre']}, con {filas[0]['usados']} unidades entre trabajos y ventas:",
+                     [f"{f['nombre']}: {f['usados']} usados o vendidos · quedan {f['existencia']}" for f in filas],
+                     [("Ver almacén", "repuestos")])
+
+
+def p_mejores_clientes(con, _u):
+    filas = con.execute(
+        """SELECT c.nombre, COUNT(o.id) AS visitas,
+                  COALESCE((SELECT SUM(p.monto) FROM pagos p JOIN ordenes_servicio o2 ON o2.id = p.orden_id
+                            JOIN vehiculos v2 ON v2.id = o2.vehiculo_id WHERE v2.cliente_id = c.id), 0) AS pagado
+           FROM clientes c JOIN vehiculos v ON v.cliente_id = c.id JOIN ordenes_servicio o ON o.vehiculo_id = v.id
+           GROUP BY c.id ORDER BY pagado DESC, visitas DESC LIMIT 5""").fetchall()
+    if not filas:
+        return respuesta("Todavía no hay clientes con trabajos.", acciones=[("Ver clientes", "clientes")])
+    return respuesta(f"El cliente que más ha pagado es {filas[0]['nombre']}, con {dinero(filas[0]['pagado'])}:",
+                     [f"{f['nombre']} — {dinero(f['pagado'])} en {plural(f['visitas'], 'trabajo', 'trabajos')}" for f in filas],
+                     [("Ver clientes", "clientes")])
+
+
+def p_tiempos(con, _u):
+    general = con.execute(
+        """SELECT AVG(julianday(fecha_listo) - julianday(fecha_ingreso)), COUNT(*),
+                  SUM(fecha_limite IS NOT NULL), SUM(fecha_limite IS NOT NULL AND date(fecha_listo) <= fecha_limite)
+           FROM ordenes_servicio WHERE fecha_listo IS NOT NULL""").fetchone()
+    if not general[1]:
+        return respuesta("Todavía no hay trabajos terminados para medir el tiempo.", acciones=[("Ver proyectos", "ordenes")])
+    filas = con.execute(
+        """SELECT m.nombre, AVG(julianday(o.fecha_listo) - julianday(o.fecha_ingreso)) AS dias, COUNT(*) AS n
+           FROM ordenes_servicio o JOIN mecanicos m ON m.id = o.mecanico_id WHERE o.fecha_listo IS NOT NULL
+           GROUP BY m.id ORDER BY dias""").fetchall()
+    texto = f"Un trabajo tarda en promedio {general[0]:.1f} días desde que entra hasta que queda listo."
+    if general[2]:
+        texto += f" El {general[3] / general[2] * 100:.0f} % de los que tenían fecha límite salió a tiempo."
+    return respuesta(texto, [f"{f['nombre']} — {f['dias']:.1f} días en promedio ({plural(f['n'], 'trabajo', 'trabajos')})" for f in filas],
+                     [("Ver proyectos", "ordenes")])
+
+
+CALIFICACIONES = {"excelente": "Excelente", "bien": "Bueno", "con problemas": "Con fallas", "rehacer": "Requiere retrabajo"}
+
+
+def p_calificaciones(con, _u):
+    cuentas = dict(con.execute(
+        "SELECT calificacion, COUNT(*) FROM ordenes_servicio WHERE calificacion IS NOT NULL GROUP BY calificacion").fetchall())
+    total = sum(cuentas.values())
+    if not total:
+        return respuesta("Todavía no hay trabajos calificados.", acciones=[("Ver puntuaciones", "puntuaciones")])
+    return respuesta(f"De {plural(total, 'trabajo calificado', 'trabajos calificados')}, "
+                     f"el {cuentas.get('excelente', 0) / total * 100:.0f} % salió excelente:",
+                     [f"{nombre}: {cuentas.get(clave, 0)}" for clave, nombre in CALIFICACIONES.items()],
+                     [("Ver puntuaciones", "puntuaciones")])
+
+
+def p_marcas(con, _u):
+    filas = con.execute(
+        """SELECT v.marca, COUNT(*) AS n FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
+           GROUP BY v.marca ORDER BY n DESC, v.marca LIMIT 5""").fetchall()
+    if not filas:
+        return respuesta("Todavía no hay trabajos registrados.", acciones=[("Ver vehículos", "vehiculos")])
+    categorias = con.execute(
+        """SELECT v.categoria, COUNT(*) FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
+           GROUP BY v.categoria ORDER BY 2 DESC""").fetchall()
+    return respuesta(f"La marca que más atendemos es {filas[0]['marca']}, con {plural(filas[0]['n'], 'trabajo', 'trabajos')}:",
+                     [f"{f['marca']}: {f['n']}" for f in filas]
+                     + ["Por categoría: " + ", ".join(f"{c[0].capitalize()} {c[1]}" for c in categorias)],
+                     [("Ver vehículos", "vehiculos")])
+
+
 def p_placa(con, u, placa: str):
     vehiculo = con.execute(
         """SELECT v.id, v.placa, v.marca, v.modelo, v.anio, c.nombre AS cliente, c.telefono
@@ -318,6 +467,21 @@ def m_creditos(con, u):
         texto += " Ya está en el nivel más alto."
     return respuesta(texto, ["Los créditos suben o bajan según cómo califica recepción cada trabajo terminado.",
                              "Los autos Premium y de Lujo valen más créditos."], [("Ver mi perfil", "perfil")])
+
+
+def m_historial(con, u):
+    mes = mes_de(date.today())
+    fila = con.execute(
+        """SELECT COUNT(*) AS total, COALESCE(SUM(substr(COALESCE(o.fecha_listo, o.fecha_ingreso), 1, 7) = :mes), 0) AS mes,
+                  COALESCE(SUM(o.calificacion = 'excelente'), 0) AS excelentes
+           FROM ordenes_servicio o
+           WHERE (o.mecanico_id = :m OR EXISTS (SELECT 1 FROM equipo_orden e WHERE e.orden_id = o.id AND e.mecanico_id = :m))
+             AND o.estado IN ('listo', 'entregado')""", {"m": u["mecanico_id"], "mes": mes}).fetchone()
+    puntos = con.execute("SELECT COALESCE(SUM(puntos), 0) FROM movimientos_credito WHERE mecanico_id = ? AND substr(fecha, 1, 7) = ?",
+                         (u["mecanico_id"], mes)).fetchone()[0]
+    return respuesta(f"Este mes ha terminado {plural(fila['mes'], 'trabajo', 'trabajos')} y su saldo de créditos del mes es {con_signo(puntos)}.",
+                     [f"En total ha terminado {plural(fila['total'], 'trabajo', 'trabajos')}.",
+                      f"Calificados como excelentes: {fila['excelentes']}."], [("Ver mi perfil", "perfil")])
 
 
 def m_mensajes(con, u):
@@ -457,18 +621,28 @@ INTENCIONES = {
         (("deb", "deud", "saldo", "por cobrar", "cobr", "moros", "pag", "retras", "dinero"), p_deudas),
         (("caja", "cobrado hoy", "efectivo", "tarjeta", "transferencia", "vendi", "dinero"), p_caja),
         (("existencia", "inventario", "repuest", "almacen", "agot", "acab", "stock", "pieza", "falt"), p_inventario),
-        (("mecanic", "credit", "nivel", "mejor", "maestro", "libre", "disponible", "ocupad"), p_mecanicos),
+        (("mecanic", "credit", "nivel", "maestro", "libre", "disponible", "ocupad"), p_mecanicos),
         (("pedido", "proveedor", "camion", "camino", "compra"), p_pedidos),
         (("traslad", "auxiliar", "tarea", "llevar", "traer"), p_traslados),
         (("bandeja", "peticion", "mensaj", "reporte", "aviso", "pendiente"), p_bandeja),
         (("taller", "reparacion", "en curso", "activ", "cuantos", "carros", "autos", "vehiculos", "proyectos", "ordenes", "estado"), p_taller),
         (("resumen", "como va", "como vamos", "como esta", "novedad", "general"), p_resumen),
+        # Avanzadas
+        (("este mes", "mes pasado", "del mes", "mensual", "cobr", "ingres", "ganamos", "ganancia"), p_ingresos),
+        (("mejor", "mejor mecanic", "ranking", "destac", "productiv"), p_mejor_mecanico),
+        (("debe mas", "mas debe", "mayor deud", "mayor saldo", "debe mucho"), p_mayor_deuda),
+        (("mas usad", "mas vendid", "mas sale", "mas se usa", "se usan", "vende mas", "se vende", "popular"), p_repuestos_usados),
+        (("mejores clientes", "mejor cliente", "clientes que mas", "frecuente", "fiel"), p_mejores_clientes),
+        (("cuanto tard", "cuanto dura", "tarda", "promedio", "tiempo", "rapid", "puntual"), p_tiempos),
+        (("calificac", "califican", "calidad", "excelente", "retrabajo"), p_calificaciones),
+        (("marca", "modelo", "categori"), p_marcas),
     ],
     "mecanico": [
         (("atrasad", "vencid", "tarde", "limite"), m_atrasados),
         (("credit", "nivel", "punto", "fama", "subir", "maestro", "tecnico", "aprendiz"), m_creditos),
         (("mensaj", "bandeja", "peticion", "material", "envi", "llego"), m_mensajes),
         (("trabajo", "carro", "auto", "pendiente", "tengo", "asignad", "proyecto", "hacer", "lider"), m_trabajos),
+        (("este mes", "termin", "he hecho", "llevo", "gane", "historial", "del mes"), m_historial),
     ],
     "auxiliar": [
         (("pedido", "camion", "camino", "proveedor", "llega", "producto"), a_pedidos),
@@ -485,8 +659,12 @@ PREGUNTAS = {
     "p_mecanicos": "¿Qué mecánicos están libres?", "p_pedidos": "¿Qué pedidos vienen en camino?",
     "p_traslados": "¿Qué traslados tienen los auxiliares?", "p_bandeja": "¿Qué hay pendiente en la bandeja?",
     "p_taller": "¿Cuántos carros hay en el taller?", "p_resumen": "Dame un resumen general",
+    "p_ingresos": "¿Cuánto se cobró este mes?", "p_mejor_mecanico": "¿Quién es el mejor mecánico?",
+    "p_mayor_deuda": "¿Qué cliente debe más?", "p_repuestos_usados": "¿Qué repuestos se usan más?",
+    "p_mejores_clientes": "¿Quiénes son los mejores clientes?", "p_tiempos": "¿Cuánto tarda una reparación?",
+    "p_calificaciones": "¿Cómo van las calificaciones?", "p_marcas": "¿Qué marcas atendemos más?",
     "m_trabajos": "¿Qué trabajos tengo?", "m_atrasados": "¿Qué tengo vencido o atrasado?", "m_creditos": "¿Cuántos créditos tengo?",
-    "m_mensajes": "¿Tengo mensajes?",
+    "m_mensajes": "¿Tengo mensajes?", "m_historial": "¿Cuántos trabajos he terminado este mes?",
     "a_tareas": "¿Qué tareas tengo?", "a_pedidos": "¿Qué pedidos vienen en camino?", "a_mensajes": "¿Tengo mensajes?",
 }
 

@@ -235,6 +235,8 @@ La lógica sigue el diagrama UML: `repositorios.py` tiene `RepositorioBase` con 
 
 Tuerquita responde en el chat con los datos del sistema, sin internet y sin costo. Reconoce palabras clave, palabras de la calle («pisto», «troca», «chamba», «refacciones») y errores de escritura («inventrio», «atrazado»). Cada cuenta solo recibe lo que ya ve en su área.
 
+También responde preguntas avanzadas: cuánto se cobró este mes comparado con el anterior, el mejor mecánico del mes, el cliente que más debe, los repuestos que más salen, los mejores clientes, cuánto tarda una reparación, cómo van las calificaciones y qué marcas se atienden más. El mecánico puede preguntar cuántos trabajos ha terminado este mes.
+
 Si no está segura de qué se pregunta, no muestra datos: contesta «¿Es esto lo que busca?» con las solicitudes posibles como botones. Al tocar una, responde con los datos o los pasos.
 
 ## Correo del taller
