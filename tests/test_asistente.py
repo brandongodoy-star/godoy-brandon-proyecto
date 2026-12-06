@@ -104,3 +104,44 @@ def test_no_entiende(cliente, recepcion):
 
 def test_pregunta_demasiado_larga(cliente, recepcion):
     assert cliente.post("/asistente", json={"pregunta": "a" * 301}, headers=recepcion).status_code in (400, 422)
+
+
+def test_entiende_palabras_de_la_calle(cliente, recepcion):
+    assert "cobros" in vistas(preguntar(cliente, recepcion, "¿Cuánto pisto nos deben?"))
+    assert "ordenes" in vistas(preguntar(cliente, recepcion, "¿Cuáles trocas ya se pueden ir?"))
+    assert "repuestos" in vistas(preguntar(cliente, recepcion, "¿Qué refacciones faltan?"))
+
+
+def test_si_duda_pregunta_sin_mostrar_datos(cliente, recepcion):
+    r = preguntar(cliente, recepcion, "plata")
+    assert r["texto"].endswith("¿Es esto lo que busca?") and not r["lineas"] and not r["acciones"]
+    assert "¿Quién nos debe?" in r["sugerencias"] and "¿Cómo va la caja hoy?" in r["sugerencias"]
+    # Al confirmar con el botón llegan los datos
+    assert "cobros" in vistas(preguntar(cliente, recepcion, "¿Quién nos debe?"))
+
+
+def test_tolera_errores_de_escritura(cliente, recepcion):
+    r = preguntar(cliente, recepcion, "inventrio")
+    assert r["sugerencias"] == ["¿Qué repuestos se están acabando?"] and not r["lineas"]
+    assert preguntar(cliente, recepcion, "carros listso")["acciones"]
+
+
+def test_guia_dudosa_tambien_pregunta(cliente, recepcion):
+    r = preguntar(cliente, recepcion, "¿Cómo hago para crar un traslado o un pedido?")
+    assert r["texto"].endswith("¿Es esto lo que busca?") and all(s.startswith("¿Cómo hago para") for s in r["sugerencias"])
+
+
+def test_cada_solicitud_confirmada_se_entiende_sin_dudar():
+    """Los botones de «¿Es esto lo que busca?» y las sugerencias siempre llevan directo a los datos o a los pasos."""
+    from asistente import GUIAS, INTENCIONES, PIDE_PASOS, PREGUNTAS, SUGERENCIAS, ampliar, elegir, pregunta_guia
+
+    for grupo, intenciones in INTENCIONES.items():
+        for _, funcion in intenciones:
+            assert elegir(intenciones, ampliar(normalizar(PREGUNTAS[funcion.__name__]))) == (True, [funcion]), funcion.__name__
+        guias = [(g[0], g[1]) for g in GUIAS[grupo]]
+        for _, titulo in guias:
+            assert elegir(guias, ampliar(normalizar(pregunta_guia(titulo)))) == (True, [titulo]), titulo
+        for sugerencia in SUGERENCIAS[grupo]:
+            texto = ampliar(normalizar(sugerencia))
+            segura, _ = elegir(guias, texto) if PIDE_PASOS.search(texto) else elegir(intenciones, texto)
+            assert segura, sugerencia

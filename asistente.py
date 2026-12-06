@@ -4,6 +4,10 @@ Responde preguntas escritas en español con los datos reales del sistema, sin in
 reconoce la intención por palabras clave y arma la respuesta según el rol de quien pregunta.
 Cada rol solo recibe lo que ya puede ver en su área (el mecánico, sus trabajos; el auxiliar, sus tareas).
 
+Entiende palabras de la calle («pisto», «troca», «chamba») y errores de escritura («inventrio»).
+Si duda entre varias cosas, no muestra datos: pregunta «¿Es esto lo que busca?» y ofrece las preguntas
+posibles como botones; al tocar una, responde con los datos.
+
 Una respuesta trae el texto, unas líneas de detalle, botones para ir a la sección y preguntas sugeridas.
 """
 
@@ -11,6 +15,7 @@ import re
 import sqlite3
 import unicodedata
 from datetime import date
+from difflib import SequenceMatcher
 
 from creditos import nivel_de
 from repositorios import RepositorioCaja, RepositorioPago
@@ -63,9 +68,70 @@ def grupo_de(usuario: dict) -> str:
     return {"mecanico": "mecanico", "auxiliar": "auxiliar"}.get(usuario["rol"], "personal")
 
 
-def puntaje(texto: str, palabras: tuple[str, ...]) -> int:
-    """Cuántas de esas palabras (o raíces, como «deb» para debe/deben/deuda) aparecen en la pregunta."""
-    return sum(1 for p in palabras if re.search(rf"\b{p}", texto))
+# Palabras de la calle: si aparecen, se agrega la palabra clave que el asistente sí conoce
+SINONIMOS = [
+    (r"\b(pisto|plata|dinero|lana|billete|reales|lempiras)\b", "dinero"),
+    (r"\b(trocas?|carritos?|camionetas?|naves?|vehiculos?|autos?|motos?)\b", "carros"),
+    (r"\b(chambas?|chambita)\b", "trabajo"),
+    (r"\b(fiados?|adeud\w*|no (han|ha) pagado|sin pagar)\b", "deuda"),
+    (r"\b(refaccion\w*|piezas?|partes)\b", "repuestos"),
+    (r"\b(se pueden (ir|llevar)|para entregar|ya quedaron|ya terminaron|terminados?)\b", "listos"),
+    (r"\b(retrasad\w*|demorad\w*|tardad\w*|atras)\b", "atrasados"),
+    (r"\b(muchachos|cipotes|chavos|tecnicos)\b", "mecanicos"),
+    (r"\b(bodega|existencias)\b", "almacen"),
+    (r"\b(de nuevo|que onda|como andamos|que tal el dia|que paso hoy)\b", "resumen"),
+]
+# Palabras que aparecen en muchas preguntas: cuentan la mitad para no decidir solas
+GENERICAS = {"como va", "como vamos", "como esta", "cuantos", "estado", "pendiente", "tengo", "hacer", "general", "mejor",
+             "activ", "en curso"}
+PARECIDO = 0.85  # qué tan parecida debe ser una palabra mal escrita a la clave
+
+
+def ampliar(texto: str) -> str:
+    """La pregunta más las palabras clave de sus sinónimos: «cuánto pisto debe» → «… dinero deuda»."""
+    return " ".join([texto, *(clave for patron, clave in SINONIMOS if re.search(patron, texto))])
+
+
+def parecida(palabra: str, clave: str) -> bool:
+    """«inventrio» se parece a «inventario» y «atrazados» a «atrasad»: tolera errores de escritura."""
+    return max(SequenceMatcher(None, palabra[:len(clave)], clave).ratio(), SequenceMatcher(None, palabra, clave).ratio()) >= PARECIDO
+
+
+def puntaje(texto: str, palabras: tuple[str, ...]) -> float:
+    """Cuánto coincide la pregunta con esas palabras (o raíces, como «deb» para debe/deben/deuda).
+
+    Una palabra exacta vale 1; mal escrita pero parecida, la mitad. Las genéricas valen la mitad de eso.
+    """
+    total, sueltas = 0.0, [t for t in texto.split() if len(t) >= 4]
+    for p in palabras:
+        peso = 0.5 if p in GENERICAS else 1.0
+        if re.search(rf"\b{p}", texto):
+            total += peso
+        elif " " not in p and len(p) >= 4 and any(parecida(t, p) for t in sueltas):
+            total += peso / 2
+    return total
+
+
+def elegir(opciones: list, texto: str) -> tuple[bool, list]:
+    """De las opciones (palabras, valor) devuelve si hay una ganadora clara y las candidatas.
+
+    Clara: al menos una palabra exacta y medio punto por encima de la siguiente. Si no, hasta tres
+    candidatas cercanas para preguntarle a la persona cuál busca.
+    """
+    puntos = [puntaje(texto, palabras) for palabras, _ in opciones]
+    orden = sorted(range(len(opciones)), key=lambda i: -puntos[i])
+    if not orden or puntos[orden[0]] <= 0:
+        return False, []
+    mejor = puntos[orden[0]]
+    segundo = puntos[orden[1]] if len(orden) > 1 else 0
+    if mejor >= 1 and mejor - segundo >= 0.5:
+        return True, [opciones[orden[0]][1]]
+    return False, [opciones[i][1] for i in orden if puntos[i] > 0 and puntos[i] >= mejor - 0.5][:3]
+
+
+def confirmar(preguntas: list[str]) -> dict:
+    """No muestra datos: pregunta si es eso lo que busca; cada botón es la solicitud ya entendida."""
+    return respuesta("No estoy seguro de haber entendido. ¿Es esto lo que busca?", sugerencias=preguntas)
 
 
 # ---------- Respuestas para administración y recepción ----------
@@ -388,8 +454,8 @@ INTENCIONES = {
     "personal": [
         (("listo", "listos", "terminad", "recoger", "esperan", "por entregar"), p_listos),
         (("atrasad", "vencid", "tarde", "limite", "a tiempo"), p_atrasados),
-        (("deb", "deud", "saldo", "por cobrar", "cobr", "moros", "pag", "retras"), p_deudas),
-        (("caja", "cobrado hoy", "efectivo", "tarjeta", "transferencia", "vendi"), p_caja),
+        (("deb", "deud", "saldo", "por cobrar", "cobr", "moros", "pag", "retras", "dinero"), p_deudas),
+        (("caja", "cobrado hoy", "efectivo", "tarjeta", "transferencia", "vendi", "dinero"), p_caja),
         (("existencia", "inventario", "repuest", "almacen", "agot", "acab", "stock", "pieza", "falt"), p_inventario),
         (("mecanic", "credit", "nivel", "mejor", "maestro", "libre", "disponible", "ocupad"), p_mecanicos),
         (("pedido", "proveedor", "camion", "camino", "compra"), p_pedidos),
@@ -412,12 +478,29 @@ INTENCIONES = {
 }
 POR_PLACA = {"personal": p_placa, "mecanico": m_placa, "auxiliar": a_placa}
 
+# Cómo se escribe cada solicitud cuando el asistente pregunta «¿Es esto lo que busca?»
+PREGUNTAS = {
+    "p_listos": "¿Qué carros están listos?", "p_atrasados": "¿Hay trabajos atrasados?", "p_deudas": "¿Quién nos debe?",
+    "p_caja": "¿Cómo va la caja hoy?", "p_inventario": "¿Qué repuestos se están acabando?",
+    "p_mecanicos": "¿Qué mecánicos están libres?", "p_pedidos": "¿Qué pedidos vienen en camino?",
+    "p_traslados": "¿Qué traslados tienen los auxiliares?", "p_bandeja": "¿Qué hay pendiente en la bandeja?",
+    "p_taller": "¿Cuántos carros hay en el taller?", "p_resumen": "Dame un resumen general",
+    "m_trabajos": "¿Qué trabajos tengo?", "m_atrasados": "¿Qué tengo vencido o atrasado?", "m_creditos": "¿Cuántos créditos tengo?",
+    "m_mensajes": "¿Tengo mensajes?",
+    "a_tareas": "¿Qué tareas tengo?", "a_pedidos": "¿Qué pedidos vienen en camino?", "a_mensajes": "¿Tengo mensajes?",
+}
+
+
+def pregunta_guia(titulo: str) -> str:
+    return f"¿Cómo hago para {titulo[0].lower()}{titulo[1:]}?"
+
 
 def responder(con: sqlite3.Connection, usuario: dict, pregunta: str) -> dict:
     grupo = grupo_de(usuario)
     if grupo == "mecanico" and not usuario.get("mecanico_id"):
         return respuesta("Su cuenta de mecánico todavía no está vinculada a una ficha. Pídaselo a la administración.")
     texto = normalizar(pregunta)
+    ampliado = ampliar(texto)
     sugerencias = SUGERENCIAS[grupo]
     nombre = usuario.get("nombre")
     if grupo == "mecanico":
@@ -436,19 +519,21 @@ def responder(con: sqlite3.Connection, usuario: dict, pregunta: str) -> dict:
 
     if PIDE_PASOS.search(texto):
         guias = [g for g in GUIAS[grupo] if usuario["rol"] == "administrador" or g[3] not in ("usuarios", "administracion")]
-        mejor = max(guias, key=lambda g: puntaje(texto, g[0]))
-        if puntaje(texto, mejor[0]):
-            _, titulo, pasos, vista = mejor
+        segura, candidatas = elegir([(g[0], g) for g in guias], ampliado)
+        if segura:
+            _, titulo, pasos, vista = candidatas[0]
             return respuesta(f"{titulo}:", [f"{i}. {p}" for i, p in enumerate(pasos, 1)], [("", vista)],
                              [s for s in sugerencias if s.startswith("¿Cómo") and normalizar(s) != texto][:2])
+        if candidatas:
+            return confirmar([pregunta_guia(g[1]) for g in candidatas])
 
-    intenciones = INTENCIONES[grupo]
-    puntos = [puntaje(texto, palabras) for palabras, _ in intenciones]
-    if max(puntos):
-        funcion = intenciones[puntos.index(max(puntos))][1]
-        resultado = funcion(con, usuario)
+    segura, candidatas = elegir(INTENCIONES[grupo], ampliado)
+    if segura:
+        resultado = candidatas[0](con, usuario)
         resultado["sugerencias"] = [s for s in sugerencias if normalizar(s) != texto][:3]
         return resultado
+    if candidatas:
+        return confirmar([PREGUNTAS[f.__name__] for f in candidatas])
 
     return respuesta("No entendí bien la pregunta. Pruebe con alguna de estas o escriba una placa (por ejemplo HCD-3456):",
                      sugerencias=sugerencias)

@@ -1026,14 +1026,8 @@ class MensajeAuxiliarRespuesta(BaseModel):
 
 
 # ---------- Asistente virtual ----------
-class MensajeAnterior(BaseModel):
-    rol: Literal["usuario", "tuerquita"]
-    texto: str = Field(max_length=2000)
-
-
 class PreguntaAsistente(BaseModel):
     pregunta: str = Field(max_length=300)
-    historial: list[MensajeAnterior] = Field(default=[], max_length=20)
 
 
 class AccionAsistente(BaseModel):
@@ -1046,4 +1040,3 @@ class RespuestaAsistente(BaseModel):
     lineas: list[str] = []
     acciones: list[AccionAsistente] = []
     sugerencias: list[str] = []
-    ia: bool = False
