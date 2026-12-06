@@ -57,7 +57,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=105#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=107#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -2297,9 +2297,8 @@ const bajarHilos = (raiz) => raiz.querySelectorAll(".hilo").forEach((hilo) => (h
 // ===================== Recepción: bandeja =====================
 const PESTANAS_BANDEJA = [
   { clave: "peticiones", icono: "repuestos", tono: "reparacion", titulo: "Peticiones de material", cuenta: () => estado.datos.peticiones.filter((p) => p.estado === "pendiente").length },
-  { clave: "reportes", icono: "reporte", tono: "peligro", titulo: "Reportes", cuenta: () => estado.datos.reportesTaller.filter((r) => r.estado === "abierto").length },
-  { clave: "avisos", icono: "alerta", tono: "listo", titulo: "Avisos", cuenta: () => avisosBandeja().filter((n) => !n.leida).length },
-  { clave: "mensajes", icono: "correo", tono: "recibido", titulo: "Mensajes", cuenta: () => mensajesSinLeer().length + mensajesAyudantesSinLeer().length },
+  { clave: "reportes", icono: "reporte", tono: "peligro", titulo: "Reportes y avisos",
+    cuenta: () => estado.datos.reportesTaller.filter((r) => r.estado === "abierto").length + mensajesSinLeer().length + avisosBandeja().filter((n) => !n.leida).length + mensajesAyudantesSinLeer().length },
 ];
 const TIPO_AVISO = { listo: ["Trabajo listo", "insignia-ok"], avance: ["Avance", "insignia-premium"], reporte: ["Reporte", "insignia-peligro"] };
 const avisosBandeja = () => estado.datos.notificaciones.filter((n) => n.tipo !== "reporte");
@@ -2307,7 +2306,8 @@ const mensajesSinLeer = () => estado.datos.mensajes.filter((m) => m.direccion ==
 const pendientesBandeja = () => PESTANAS_BANDEJA.reduce((total, p) => total + p.cuenta(), 0);
 
 function pintarBandeja() {
-  const pestana = estado.pestanaBandeja ?? "peticiones";
+  // Dos estaciones: Peticiones de material y Reportes y avisos (reportes, avisos y mensajes)
+  const pestana = estado.pestanaBandeja === "peticiones" || !estado.pestanaBandeja ? "peticiones" : "reportes";
   let contenido = "";
 
   // Cada apartado tiene dos partes: «Por atender» y su «Historial», donde solo queda lo ya procesado.
@@ -2345,12 +2345,40 @@ function pintarBandeja() {
           <span>${esc(p.mecanico)} · ${fechaHora(p.fecha_respuesta ?? p.fecha)}${p.respuesta ? ` · «${esc(p.respuesta)}»` : ""}</span></span>
           ${resultado(p)}</div></li>`).join("")}</ul>`,
       }));
-  } else if (pestana === "reportes") {
+  } else {
+    // «Reportes y avisos»: todo lo que llega de los mecánicos y ayudantes que no es una petición de material
     const abiertos = estado.datos.reportesTaller.filter((r) => r.estado === "abierto");
     const resueltos = estado.datos.reportesTaller.filter((r) => r.estado !== "abierto");
-    const etiqueta = (r) => `<span class="insignia ${r.tipo === "desempeno" ? "insignia-lujo" : "insignia-neutra"}">${r.tipo === "desempeno" ? `${icono("estrella")}Del líder` : esc(TIPOS_REPORTE[r.tipo])}</span>`;
+    const etiqueta = (r) => `<span class="insignia ${r.tipo === "desempeno" ? "insignia-lujo" : "insignia-peligro"}">${r.tipo === "desempeno" ? `${icono("estrella")}Reporte del líder` : `Reporte · ${esc(TIPOS_REPORTE[r.tipo])}`}</span>`;
     const resultado = (r) => r.sobre_mecanico ? `<span class="resultado-reporte">${r.penalizacion ? `Se le bajaron <strong class="negativo">${r.penalizacion} créditos</strong>` : "Sin bajar créditos"}${r.comentario ? ` · «${esc(r.comentario)}»` : ""}</span>` : "";
-    contenido = seccion("Por atender", "reporte", abiertos.length, abiertos.length ? `<div class="rejilla-tarjetas rejilla-bandeja">${abiertos.map((r) => `
+    const avisos = avisosBandeja();
+    const ayudantes = estado.datos.mensajesAuxiliares ?? [];
+    const insignia = (clase, texto) => `<span class="insignia ${clase}">${texto}</span>`;
+    const botonProyecto = (id) => id ? `<button type="button" class="boton boton-icono" data-ver-proyecto="${id}" aria-label="Ver proyecto" title="Ver proyecto">${icono("ordenes")}</button>` : "";
+    const botonLeido = (atributo, id) => `<button type="button" class="boton boton-icono" ${atributo}="${id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>`;
+
+    // Por atender: reportes abiertos (tarjetas) y, debajo, avisos y mensajes sin leer
+    const nuevos = [
+      ...avisos.filter((n) => !n.leida).map((n) => ({ fecha: n.fecha, html: `
+        <li class="no-leida"><div class="fila-lista fila-mensaje">${insignia(TIPO_AVISO[n.tipo][1], TIPO_AVISO[n.tipo][0])}
+          <span class="principal"><strong>${esc(n.mensaje)}</strong><span>${esc(n.mecanico ?? "—")} · ${fechaHora(n.fecha)}</span></span>
+          <span class="acciones-mensaje">${botonProyecto(n.orden_id)}${botonLeido("data-leida", n.id)}</span></div></li>` })),
+      ...mensajesSinLeer().map((m) => ({ fecha: m.fecha, html: `
+        <li class="no-leida"><div class="fila-lista fila-mensaje">${insignia("insignia-premium", "Mensaje")}
+          <span class="principal"><strong>${esc(m.asunto)}</strong><span>De ${esc(m.mecanico)} · ${fechaHora(m.fecha)}${m.orden_id ? ` · proyecto #${m.orden_id}` : ""}</span>
+            <span class="texto-mensaje">${esc(m.texto)}</span></span>
+          <span class="acciones-mensaje">${botonProyecto(m.orden_id)}
+            <button type="button" class="boton boton-icono" data-responder="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
+            ${botonLeido("data-mensaje-leido", m.id)}</span></div></li>` })),
+      ...mensajesAyudantesSinLeer().map((m) => ({ fecha: m.fecha, html: `
+        <li class="no-leida"><div class="fila-lista fila-mensaje">${insignia("insignia-neutra", `${icono("camion")}Ayudante`)}
+          <span class="principal"><strong>${esc(m.asunto)}</strong><span>De ${esc(m.auxiliar)} · ${fechaHora(m.fecha)}</span><span class="texto-mensaje">${esc(m.texto)}</span></span>
+          <span class="acciones-mensaje">
+            <button type="button" class="boton boton-icono" data-responder-ayudante="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
+            ${botonLeido("data-leido-ayudante", m.id)}</span></div></li>` })),
+    ].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const porAtender = abiertos.length + nuevos.length;
+    const tarjetas = abiertos.length ? `<div class="rejilla-tarjetas rejilla-bandeja">${abiertos.map((r) => `
         <article class="panel tarjeta-bandeja ${r.tipo === "desempeno" ? "de-lider" : ""}">
           <div class="arriba">${etiqueta(r)}</div>
           <strong>${esc(r.titulo)}</strong>
@@ -2359,90 +2387,57 @@ function pintarBandeja() {
           <span class="texto-tenue de-quien">${esc(r.mecanico)} · ${fechaHora(r.fecha)}${r.orden_id ? ` · proyecto #${r.orden_id}` : ""}</span>
           <div class="acciones-tarjeta">${r.tiene_pdf ? botonPdf(`/reportes/${r.id}/pdf`) : ""}
             <button type="button" class="boton boton-primario boton-chico" data-resolver="${r.id}">${icono("check")} ${r.sobre_mecanico ? "Resolver y decidir créditos" : "Marcar resuelto"}</button></div>
-        </article>`).join("")}</div>` : `<p class="vacio-chico">${icono("check")}Sin reportes abiertos</p>`)
-      + seccion("Historial", "reloj", resueltos.length, historial("reportes-resueltos", resueltos, {
-        nombres: ["reporte", "reportes"],
-        contenido: (items) => `<div class="lista-plegables">${items.map((r) => plegable(`reporte|${r.id}`, "",
-          `${etiqueta(r)}<span class="titulo-plegable">${esc(r.titulo)}</span><span class="texto-tenue">${esc(r.mecanico)}</span><span class="fecha-plegable">${fechaHora(r.fecha)}</span>`,
-          `${r.sobre_mecanico ? `<span class="sobre">Sobre <strong>${esc(r.sobre_mecanico)}</strong></span>` : ""}
-           <p>${esc(r.descripcion)}</p>${resultado(r)}
-           ${r.orden_id ? `<span class="texto-tenue">Proyecto #${r.orden_id}</span>` : ""}
-           ${r.tiene_pdf ? `<div class="acciones-tarjeta">${botonPdf(`/reportes/${r.id}/pdf`)}</div>` : ""}`)).join("")}</div>`,
-      }));
-  } else if (pestana === "mensajes" && (estado.mensajesDe ?? "mecanicos") === "ayudantes") {
-    contenido = selectorMensajes() + htmlMensajesAyudantes(seccion);
-  } else if (pestana === "mensajes") {
-    // Por atender: lo que llegó y nadie ha leído. Historial: lo leído y lo que envió recepción,
-    // sin los avisos de material enviado (esos ya están en Peticiones)
-    const nuevos = mensajesSinLeer();
-    const procesado = (m) => !m.peticion_id && (m.direccion === "a_mecanico" || m.leido);
-    const filtro = estado.filtroHistorial ?? "todos";
-    const entra = (m) => procesado(m) && (filtro === "todos" || (filtro === "recibidos") === (m.direccion === "a_recepcion"));
-    const conversaciones = new Map();
-    for (const m of [...estado.datos.mensajes].sort((a, b) => a.id - b.id)) {
-      if (!entra(m)) continue;
-      if (!conversaciones.has(m.mecanico_id)) conversaciones.set(m.mecanico_id, { id: m.mecanico_id, mecanico: m.mecanico, mensajes: [] });
-      conversaciones.get(m.mecanico_id).mensajes.push(m);
-    }
-    const lista = [...conversaciones.values()].sort((a, b) => b.mensajes.at(-1).id - a.mensajes.at(-1).id);
-    estado.conversacionesAbiertas ??= new Set();
-    const termino = (estado.buscarHistorial ?? "").toLowerCase();
-    const textoDe = (c) => `${c.mecanico} ${c.mensajes.map((m) => `${m.asunto} ${m.texto}`).join(" ")}`.toLowerCase();
+        </article>`).join("")}</div>` : "";
 
-    contenido = selectorMensajes()
-      + seccion("Por atender", "correo", nuevos.length, nuevos.length ? `<ul class="lista">${nuevos.map((m) => `
-          <li class="no-leida"><div class="fila-lista fila-mensaje"><span class="avatar">${esc(iniciales(m.mecanico))}</span>
-            <span class="principal"><strong>${esc(m.asunto)}</strong><span>De ${esc(m.mecanico)} · ${fechaHora(m.fecha)}${m.orden_id ? ` · proyecto #${m.orden_id}` : ""}</span>
-              <span class="texto-mensaje">${esc(m.texto)}</span></span>
-            <span class="acciones-mensaje">
-              ${m.orden_id ? `<button type="button" class="boton boton-icono" data-ver-proyecto="${m.orden_id}" aria-label="Ver proyecto" title="Ver proyecto">${icono("ordenes")}</button>` : ""}
-              <button type="button" class="boton boton-icono" data-responder="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
-              <button type="button" class="boton boton-icono" data-mensaje-leido="${m.id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>
-            </span></div></li>`).join("")}</ul>`
-          : `<p class="vacio-chico">${icono("check")}No hay mensajes nuevos</p>`,
-        `<button type="button" class="boton boton-primario boton-chico" id="nuevo-mensaje">${icono("mas")} Nuevo mensaje</button>`)
-      + seccion("Historial", "reloj", estado.datos.mensajes.filter(procesado).length, `
+    // Historial: solo lo ya resuelto o leído, todo junto por año y mes
+    const hechos = [
+      ...resueltos.map((r) => ({ tipo: "reportes", clave: `r${r.id}`, fecha: r.fecha, texto: `${r.titulo} ${r.descripcion} ${r.mecanico} ${r.sobre_mecanico ?? ""}`,
+        cabeza: `${etiqueta(r)}<span class="titulo-plegable">${esc(r.titulo)}</span><span class="texto-tenue">${esc(r.mecanico)}</span>`,
+        cuerpo: `${r.sobre_mecanico ? `<span class="sobre">Sobre <strong>${esc(r.sobre_mecanico)}</strong></span>` : ""}<p>${esc(r.descripcion)}</p>${resultado(r)}
+          ${r.orden_id ? `<span class="texto-tenue">Proyecto #${r.orden_id}</span>` : ""}${r.tiene_pdf ? `<div class="acciones-tarjeta">${botonPdf(`/reportes/${r.id}/pdf`)}</div>` : ""}` })),
+      ...avisos.filter((n) => n.leida).map((n) => ({ tipo: "avisos", clave: `a${n.id}`, fecha: n.fecha, texto: `${n.mensaje} ${n.mecanico ?? ""}`,
+        cabeza: `${insignia(TIPO_AVISO[n.tipo][1], TIPO_AVISO[n.tipo][0])}<span class="titulo-plegable">${esc(n.mensaje)}</span><span class="texto-tenue">${esc(n.mecanico ?? "—")}</span>`,
+        cuerpo: `<p>${esc(n.mensaje)}</p>${n.orden_id ? `<div class="acciones-tarjeta"><button type="button" class="boton boton-secundario boton-chico" data-ver-proyecto="${n.orden_id}">${icono("ordenes")} Ver proyecto #${n.orden_id}</button></div>` : ""}` })),
+      ...estado.datos.mensajes.filter((m) => !m.peticion_id && (m.direccion === "a_mecanico" || m.leido)).map((m) => {
+        const enviado = m.direccion === "a_mecanico";
+        return { tipo: "mensajes", clave: `m${m.id}`, fecha: m.fecha, texto: `${m.asunto} ${m.texto} ${m.mecanico}`,
+          cabeza: `${insignia(enviado ? "insignia-ok" : "insignia-premium", enviado ? "Enviado" : "Mensaje")}<span class="titulo-plegable">${esc(m.asunto)}</span><span class="texto-tenue">${enviado ? `Para ${esc(m.mecanico)}` : esc(m.mecanico)}</span>`,
+          cuerpo: `<p>${esc(m.texto)}</p><span class="texto-tenue">${enviado ? `${esc(m.remitente)} → ${esc(m.mecanico)} · ${m.leido ? "Leído" : "Sin leer"}` : `De ${esc(m.mecanico)}`}${m.orden_id ? ` · proyecto #${m.orden_id}` : ""}</span>
+            <div class="acciones-tarjeta"><button type="button" class="boton boton-secundario boton-chico" data-responder-a="${m.mecanico_id}">${icono("enviar")} Escribir a ${esc(m.mecanico)}</button></div>` };
+      }),
+      ...ayudantes.filter((m) => m.direccion === "a_auxiliar" || m.leido).map((m) => {
+        const enviado = m.direccion === "a_auxiliar";
+        return { tipo: "mensajes", clave: `x${m.id}`, fecha: m.fecha, texto: `${m.asunto} ${m.texto} ${m.auxiliar}`,
+          cabeza: `${insignia(enviado ? "insignia-ok" : "insignia-neutra", enviado ? "Enviado" : `${icono("camion")}Ayudante`)}<span class="titulo-plegable">${esc(m.asunto)}</span><span class="texto-tenue">${enviado ? `Para ${esc(m.auxiliar)}` : esc(m.auxiliar)}</span>`,
+          cuerpo: `<p>${esc(m.texto)}</p><span class="texto-tenue">${enviado ? `${esc(m.remitente)} → ${esc(m.auxiliar)} · ${m.leido ? "Leído" : "Sin leer"}` : `De ${esc(m.auxiliar)}`}</span>
+            <div class="acciones-tarjeta"><button type="button" class="boton boton-secundario boton-chico" data-escribir-ayudante="${m.usuario_id}">${icono("enviar")} Escribir a ${esc(m.auxiliar)}</button></div>` };
+      }),
+    ].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const filtro = estado.filtroBandeja ?? "todos";
+    const termino = (estado.buscarHistorial ?? "").trim().toLowerCase();
+    const visibles = hechos.filter((h) => (filtro === "todos" || h.tipo === filtro) && (!termino || h.texto.toLowerCase().includes(termino)));
+    const cuenta = (tipo) => hechos.filter((h) => tipo === "todos" || h.tipo === tipo).length;
+    const filtros = [["todos", "Todo"], ["reportes", "Reportes"], ["avisos", "Avisos"], ["mensajes", "Mensajes"]];
+
+    contenido = seccion("Por atender", "reporte", porAtender,
+        porAtender ? `${tarjetas}${nuevos.length ? `<ul class="lista">${nuevos.map((n) => n.html).join("")}</ul>` : ""}` : `<p class="vacio-chico">${icono("check")}Nada pendiente</p>`,
+        `<span class="acciones-periodo">
+          ${avisos.some((n) => !n.leida) ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-todas">Marcar avisos como leídos</button>` : ""}
+          <button type="button" class="boton boton-secundario boton-chico" id="nuevo-mensaje-ayudante">${icono("camion")} A ayudantes</button>
+          <button type="button" class="boton boton-primario boton-chico" id="nuevo-mensaje">${icono("mas")} Mensaje a mecánicos</button></span>`)
+      + seccion("Historial", "reloj", hechos.length, `
         <div class="barra-herramientas">
           <label class="buscador">${icono("buscar")}
-            <input id="buscar-historial" type="search" placeholder="Buscar mecánico, asunto o texto…" value="${esc(estado.buscarHistorial ?? "")}" aria-label="Buscar en el historial" />
+            <input id="buscar-historial" type="search" placeholder="Buscar mecánico, ayudante, asunto o texto…" value="${esc(estado.buscarHistorial ?? "")}" aria-label="Buscar en el historial" />
           </label>
-          ${pestanasHistorial(filtro)}
+          <div class="pestanas-filtro" role="tablist" aria-label="Filtrar historial">${filtros.map(([clave, texto]) =>
+            `<button type="button" class="pestana-filtro ${clave === filtro ? "activa" : ""}" data-filtro-bandeja="${clave}">${texto} <span class="cuenta-pestana">${cuenta(clave)}</span></button>`).join("")}</div>
         </div>
-        ${lista.length ? `<div class="conversaciones">${lista.map((c) => {
-          const ultimo = c.mensajes.at(-1);
-          return `
-          <details class="conversacion" data-conversacion="${c.id}" data-texto="${esc(textoDe(c))}" ${estado.conversacionesAbiertas.has(c.id) ? "open" : ""} ${termino && !textoDe(c).includes(termino) ? "hidden" : ""}>
-            <summary>
-              <span class="avatar">${esc(iniciales(c.mecanico))}</span>
-              <span class="principal"><strong>${esc(c.mecanico)}</strong>
-                <span>${plural(c.mensajes.length, "mensaje", "mensajes")} · último: ${ultimo.direccion === "a_mecanico" ? "Recepción: " : ""}${esc(ultimo.asunto)}</span></span>
-              <span class="texto-tenue fecha-conversacion">${fechaHora(ultimo.fecha)}</span>
-            </summary>
-            ${porAnioYMes(`mensajes-${c.id}`, c.mensajes, { nombres: ["mensaje", "mensajes"], contenido: (items) => `<ul class="hilo">${items.map((m) => {
-              const propio = m.direccion === "a_mecanico";
-              return burbujaMensaje(m, { propio, quien: propio ? `${m.remitente} → ${m.mecanico}` : m.mecanico, nota: propio ? (m.leido ? "Leído" : "Sin leer") : "" });
-            }).join("")}</ul>` })}
-            <div class="pie-conversacion">
-              <button type="button" class="boton boton-secundario boton-chico" data-responder-a="${c.id}">${icono("enviar")} Escribir a ${esc(c.mecanico)}</button>
-            </div>
-          </details>`;
-        }).join("")}</div>`
-          : `<p class="vacio-chico">${filtro === "todos" ? "Todavía no hay nada procesado." : "No hay mensajes en este filtro."}</p>`}`);
-  } else {
-    // Los avisos de reportes no se repiten aquí: están en Reportes
-    const avisos = avisosBandeja();
-    const nuevos = avisos.filter((n) => !n.leida);
-    const vistos = avisos.filter((n) => n.leida);
-    const filas = (items) => `<ul class="lista">${items.map((n) => `
-          <li class="${n.leida ? "" : "no-leida"}"><div class="fila-lista">
-            <span class="insignia ${TIPO_AVISO[n.tipo][1]}">${TIPO_AVISO[n.tipo][0]}</span>
-            <span class="principal"><strong>${esc(n.mensaje)}</strong><span>${esc(n.mecanico ?? "—")} · ${fechaHora(n.fecha)}</span></span>
-            ${n.orden_id ? `<button type="button" class="boton boton-icono" data-ver-proyecto="${n.orden_id}" aria-label="Ver proyecto" title="Ver proyecto">${icono("ordenes")}</button>` : ""}
-            ${n.leida ? "" : `<button type="button" class="boton boton-icono" data-leida="${n.id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>`}
-          </div></li>`).join("")}</ul>`;
-    contenido = seccion("Por atender", "alerta", nuevos.length, nuevos.length ? filas(nuevos) : `<p class="vacio-chico">${icono("check")}No hay avisos nuevos</p>`,
-        nuevos.length ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-todas">Marcar todo como leído</button>` : "")
-      + seccion("Historial", "reloj", vistos.length, historial("avisos", vistos, { nombres: ["aviso", "avisos"], contenido: filas }));
+        ${visibles.length ? porAnioYMes("historial-bandeja", visibles, {
+          nombres: ["registro", "registros"], buscando: Boolean(termino),
+          contenido: (items) => `<div class="lista-plegables">${items.map((h) => plegable(`hist|${h.clave}`, "",
+            `${h.cabeza}<span class="fecha-plegable">${fechaHora(h.fecha)}</span>`, h.cuerpo)).join("")}</div>`,
+        }) : `<p class="vacio-chico">${hechos.length ? "Nada coincide." : "Todavía no hay nada resuelto."}</p>`}`);
   }
 
   $("#vista").innerHTML = `
@@ -2496,8 +2491,8 @@ function pintarBandeja() {
     });
   });
   $("#nuevo-mensaje")?.addEventListener("click", () => nuevoMensaje());
-  accion("[data-historial]", (b) => { estado.filtroHistorial = b.dataset.historial; pintarBandeja(); });
-  accion("[data-mensajes-de]", (b) => { estado.mensajesDe = b.dataset.mensajesDe; pintarBandeja(); });
+  accion("[data-filtro-bandeja]", (b) => { estado.filtroBandeja = b.dataset.filtroBandeja; pintarBandeja(); });
+  accion("[data-escribir-ayudante]", (b) => mensajeAAyudantes({ usuario_ids: [Number(b.dataset.escribirAyudante)] }));
   $("#nuevo-mensaje-ayudante")?.addEventListener("click", () => mensajeAAyudantes());
   accion("[data-leido-ayudante]", async (b) => {
     if (await intentar(() => api(`/mensajes-auxiliares/${b.dataset.leidoAyudante}/leido`, { metodo: "POST" }))) await refrescar();
@@ -2512,17 +2507,14 @@ function pintarBandeja() {
     const ultimo = estado.datos.mensajes.find((m) => m.mecanico_id === id);
     nuevoMensaje({ mecanico_ids: [id], orden_id: ultimo?.orden_id ?? null });
   });
-  // Recuerda qué conversaciones están abiertas para que sigan abiertas al refrescar
-  vista.querySelectorAll("[data-conversacion]").forEach((d) => d.addEventListener("toggle", () => {
-    const id = Number(d.dataset.conversacion);
-    if (d.open) estado.conversacionesAbiertas.add(id);
-    else estado.conversacionesAbiertas.delete(id);
-    bajarHilos(d);
-  }));
   $("#buscar-historial")?.addEventListener("input", (e) => {
+    // Se vuelve a pintar el historial filtrado y el cursor sigue donde estaba
     estado.buscarHistorial = e.target.value;
-    const termino = e.target.value.trim().toLowerCase();
-    vista.querySelectorAll("[data-conversacion]").forEach((d) => (d.hidden = Boolean(termino) && !d.dataset.texto.includes(termino)));
+    const posicion = e.target.selectionStart;
+    pintarBandeja();
+    const nueva = $("#buscar-historial");
+    nueva.focus();
+    nueva.setSelectionRange(posicion, posicion);
   });
   bajarHilos(vista);
   accion("[data-mensaje-leido]", async (b) => {
@@ -3684,16 +3676,14 @@ const AYUDA_PERSONAL = {
     ],
   },
   bandeja: {
-    para: "Todo lo que envían los mecánicos: peticiones de material, reportes, avisos y mensajes.",
+    para: "Todo lo que envían los mecánicos y ayudantes, en dos estaciones: Peticiones de material, y Reportes y avisos.",
     pasos: [
       "Peticiones: «Aceptar y enviar» descuenta el material del almacén, lo agrega al proyecto y avisa al mecánico; o rechácela con un motivo.",
-      "Reportes: resuélvalos. En los de un líder, decida cuántos créditos bajarle al reportado (de 0 a 100).",
-      "Avisos: trabajos listos y problemas que surgieron; márquelos como leídos.",
-      "Mensajes: arriba los nuevos y abajo el historial de cada mecánico. Responda o escriba uno nuevo.",
+      "Reportes y avisos: reportes, avisos automáticos (trabajo listo, avance) y mensajes de mecánicos y ayudantes. Resuelva los reportes (en los de un líder decida cuántos créditos bajarle, de 0 a 100), responda los mensajes y marque como leído lo que ya vio.",
     ],
     notas: [
       "Cada apartado tiene «Por atender» arriba y su «Historial» abajo. Al historial solo pasa lo ya procesado: peticiones respondidas, reportes resueltos, avisos y mensajes leídos.",
-      "Nada se repite: los reportes solo están en Reportes y el material enviado solo en Peticiones (con «En camino» o «Recibido»).",
+      "El historial guarda solo lo resuelto o leído, todo junto por año y mes; fíltrelo por Reportes, Avisos o Mensajes. El material enviado queda solo en Peticiones (con «En camino» o «Recibido»).",
       "Arriba, cada estación muestra lo que falta atender: tóquela para verlo.",
     ],
   },
@@ -5178,43 +5168,6 @@ function pintarCaja() {
 
 // ===================== Mensajería con los ayudantes (recepción) =====================
 const mensajesAyudantesSinLeer = () => (estado.datos.mensajesAuxiliares ?? []).filter((m) => m.direccion === "a_recepcion" && !m.leido);
-
-function selectorMensajes() {
-  const de = estado.mensajesDe ?? "mecanicos";
-  const opciones = [["mecanicos", "Mecánicos", mensajesSinLeer().length], ["ayudantes", "Ayudantes", mensajesAyudantesSinLeer().length]];
-  return `<div class="selector-mensajes">${opciones.map(([clave, texto, n]) =>
-    `<button type="button" class="pestana-filtro ${clave === de ? "activa" : ""}" data-mensajes-de="${clave}">${icono(clave === "mecanicos" ? "mecanicos" : "camion")} ${texto}${n ? ` <span class="contador-pestana">${n}</span>` : ""}</button>`).join("")}</div>`;
-}
-
-function htmlMensajesAyudantes(seccion) {
-  // En el historial solo lo procesado: lo leído y lo que envió recepción
-  const mensajes = estado.datos.mensajesAuxiliares.filter((m) => m.direccion === "a_auxiliar" || m.leido);
-  const nuevos = mensajesAyudantesSinLeer();
-  const conversaciones = new Map();
-  for (const m of [...mensajes].sort((a, b) => a.id - b.id)) {
-    if (!conversaciones.has(m.usuario_id)) conversaciones.set(m.usuario_id, { id: m.usuario_id, nombre: m.auxiliar, mensajes: [] });
-    conversaciones.get(m.usuario_id).mensajes.push(m);
-  }
-  return seccion("Por atender", "correo", nuevos.length, nuevos.length ? `<ul class="lista">${nuevos.map((m) => `
-        <li class="no-leida"><div class="fila-lista fila-mensaje"><span class="avatar">${esc(iniciales(m.auxiliar))}</span>
-          <span class="principal"><strong>${esc(m.asunto)}</strong><span>De ${esc(m.auxiliar)} · ${fechaHora(m.fecha)}</span><span class="texto-mensaje">${esc(m.texto)}</span></span>
-          <span class="acciones-mensaje">
-            <button type="button" class="boton boton-icono" data-responder-ayudante="${m.id}" aria-label="Responder" title="Responder">${icono("enviar")}</button>
-            <button type="button" class="boton boton-icono" data-leido-ayudante="${m.id}" aria-label="Marcar como leído" title="Marcar como leído">${icono("check")}</button>
-          </span></div></li>`).join("")}</ul>`
-      : `<p class="vacio-chico">${icono("check")}No hay mensajes nuevos de los ayudantes</p>`,
-    `<button type="button" class="boton boton-primario boton-chico" id="nuevo-mensaje-ayudante">${icono("mas")} Mensaje a ayudantes</button>`)
-    + seccion("Historial", "reloj", mensajes.length, conversaciones.size ? `<div class="conversaciones">${[...conversaciones.values()].map((c) => `
-        <details class="conversacion">
-          <summary><span class="avatar">${esc(iniciales(c.nombre))}</span>
-            <span class="principal"><strong>${esc(c.nombre)}</strong><span>${plural(c.mensajes.length, "mensaje", "mensajes")} · último: ${esc(c.mensajes.at(-1).asunto)}</span></span>
-            <span class="texto-tenue fecha-conversacion">${fechaHora(c.mensajes.at(-1).fecha)}</span></summary>
-          ${porAnioYMes(`ayudante-${c.id}`, c.mensajes, { nombres: ["mensaje", "mensajes"], contenido: (items) => `<ul class="hilo">${items.map((m) => burbujaMensaje(m, {
-            propio: m.direccion === "a_auxiliar", quien: m.direccion === "a_auxiliar" ? `${m.remitente} → ${m.auxiliar}` : m.auxiliar,
-            nota: m.direccion === "a_auxiliar" ? (m.leido ? "Leído" : "Sin leer") : "",
-          })).join("")}</ul>` })}
-        </details>`).join("")}</div>` : `<p class="vacio-chico">Todavía no hay nada procesado.</p>`);
-}
 
 function mensajeAAyudantes(valores = {}) {
   abrirFormulario({
