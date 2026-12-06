@@ -2,6 +2,46 @@
 
 API de un taller mecánico hecha con FastAPI y SQLite.
 
+## Herramientas con las que se hizo
+
+**Servidor (API)**
+
+| Herramienta | Para qué se usó |
+| --- | --- |
+| Python 3.14 | Lenguaje de todo el servidor |
+| FastAPI 0.162 | Rutas de la API y documentación automática en `/docs` |
+| Uvicorn 0.54 | Servidor que ejecuta la API |
+| Pydantic 2.14 | Validar los datos que entran y salen |
+| SQLite | Base de datos (`taller.db`), con `crear_bd.sql` y las migraciones de la carpeta `migraciones` |
+| PyJWT 2.15 | Tokens de inicio de sesión |
+| python-multipart 0.0.33 | Leer el formulario de inicio de sesión |
+| Biblioteca estándar de Python | Contraseñas cifradas (`hashlib`, `hmac`), correo (`smtplib`), PDF y Excel hechos a mano (`zipfile`, `xml`) |
+
+**Interfaz web**
+
+| Herramienta | Para qué se usó |
+| --- | --- |
+| HTML, CSS y JavaScript sin frameworks | Toda la página de la carpeta `frontend` |
+| Íconos SVG propios | Íconos del menú, los estados y los botones |
+| Google Fonts (Manrope y JetBrains Mono) | Tipografía |
+
+**Pruebas y revisión**
+
+| Herramienta | Para qué se usó |
+| --- | --- |
+| pytest 9.2 | Pruebas automáticas de la carpeta `tests` |
+| httpx 0.28 | Cliente que usan las pruebas para llamar a la API |
+| pyflakes | Buscar errores y código sin usar en Python |
+| Node.js | Revisar que `app.js` no tenga errores de sintaxis |
+
+**Trabajo y entrega**
+
+| Herramienta | Para qué se usó |
+| --- | --- |
+| Git y GitHub | Control de versiones y repositorio del proyecto |
+| PowerShell | Crear el entorno, instalar dependencias y arrancar la API |
+| Diagramas ER y UML | Diseño de la base y de las clases (carpeta `Diagrama ER y UML`) |
+
 ## Cómo ejecutarla (PowerShell)
 
 1. Crea el entorno virtual e instala las dependencias:
