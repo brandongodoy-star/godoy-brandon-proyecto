@@ -17,7 +17,8 @@ import unicodedata
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 
-from creditos import nivel_de
+from creditos import NOMBRE_CATEGORIA, nivel_de
+from gamas import NOMBRE_CLASE
 from repositorios import MESES, RepositorioCaja, RepositorioPago
 
 POCA_EXISTENCIA = 5
@@ -143,10 +144,20 @@ def confirmar(preguntas: list[str]) -> dict:
     return respuesta("No estoy seguro de haber entendido. ¿Es esto lo que busca?", sugerencias=preguntas)
 
 
+def clase_y_gama(f) -> str:
+    """«automático, gama media»: la clase de auto y su gama, para nombrar cada vehículo."""
+    return f"{NOMBRE_CLASE[f['transmision']]}, {NOMBRE_CATEGORIA[f['categoria']].lower()}"
+
+
+def auto(f) -> str:
+    return f"{f['placa']} · {f['marca']} {f['modelo']} ({clase_y_gama(f)})"
+
+
 # ---------- Respuestas para administración y recepción ----------
 def vehiculo_orden(con, where: str, args=()) -> list[sqlite3.Row]:
     return con.execute(
         f"""SELECT o.id, o.estado, o.fecha_limite, o.fecha_ingreso, v.placa, v.marca, v.modelo, v.anio,
+                   v.transmision, v.categoria,
                    c.nombre AS cliente, c.telefono, m.nombre AS lider
             FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
             JOIN clientes c ON c.id = v.cliente_id JOIN mecanicos m ON m.id = o.mecanico_id
@@ -158,7 +169,7 @@ def p_listos(con, _u):
     if not filas:
         return respuesta("No hay vehículos listos por ahora.", acciones=[("Ver proyectos", "ordenes")])
     return respuesta(f"Hay {plural(len(filas), 'vehículo listo', 'vehículos listos')} esperando al cliente:",
-                     [f"{f['placa']} · {f['marca']} {f['modelo']} — {f['cliente']} ({f['telefono']})" for f in filas],
+                     [f"{auto(f)} — {f['cliente']} ({f['telefono']})" for f in filas],
                      [("Ver proyectos", "ordenes"), ("Ir a cobros", "cobros")])
 
 
@@ -175,7 +186,7 @@ def p_atrasados(con, _u):
     if not filas:
         return respuesta("Ningún trabajo está pasado de su fecha límite. ¡Todo a tiempo!", acciones=[("Ver proyectos", "ordenes")])
     return respuesta(f"{plural(len(filas), 'trabajo pasó', 'trabajos pasaron')} de la fecha que pidió el cliente:",
-                     [f"{f['placa']} · {f['marca']} {f['modelo']} — vencía el {f['fecha_limite']} · líder {f['lider']}" for f in filas],
+                     [f"{auto(f)} — vencía el {f['fecha_limite']} · líder {f['lider']}" for f in filas],
                      [("Ver proyectos", "ordenes")])
 
 
@@ -398,18 +409,21 @@ def p_marcas(con, _u):
            GROUP BY v.marca ORDER BY n DESC, v.marca LIMIT 5""").fetchall()
     if not filas:
         return respuesta("Todavía no hay trabajos registrados.", acciones=[("Ver vehículos", "vehiculos")])
-    categorias = con.execute(
-        """SELECT v.categoria, COUNT(*) FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
-           GROUP BY v.categoria ORDER BY 2 DESC""").fetchall()
+    def reparto(columna, nombres):
+        filas_ = con.execute(
+            f"""SELECT v.{columna}, COUNT(*) FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
+                GROUP BY v.{columna} ORDER BY 2 DESC""").fetchall()
+        return ", ".join(f"{nombres[c[0]]} {c[1]}" for c in filas_)
     return respuesta(f"La marca que más atendemos es {filas[0]['marca']}, con {plural(filas[0]['n'], 'trabajo', 'trabajos')}:",
                      [f"{f['marca']}: {f['n']}" for f in filas]
-                     + ["Por categoría: " + ", ".join(f"{c[0].capitalize()} {c[1]}" for c in categorias)],
+                     + ["Por gama: " + reparto("categoria", NOMBRE_CATEGORIA),
+                        "Por clase: " + reparto("transmision", {k: v.capitalize() for k, v in NOMBRE_CLASE.items()})],
                      [("Ver vehículos", "vehiculos")])
 
 
 def p_placa(con, u, placa: str):
     vehiculo = con.execute(
-        """SELECT v.id, v.placa, v.marca, v.modelo, v.anio, c.nombre AS cliente, c.telefono
+        """SELECT v.id, v.placa, v.marca, v.modelo, v.anio, v.transmision, v.categoria, c.nombre AS cliente, c.telefono
            FROM vehiculos v JOIN clientes c ON c.id = v.cliente_id WHERE REPLACE(UPPER(v.placa), '-', '') = ?""",
         (placa,)).fetchone()
     if vehiculo is None:
@@ -417,7 +431,8 @@ def p_placa(con, u, placa: str):
     orden = con.execute(
         """SELECT o.id, o.estado, o.fecha_limite, m.nombre AS lider FROM ordenes_servicio o JOIN mecanicos m ON m.id = o.mecanico_id
            WHERE o.vehiculo_id = ? ORDER BY o.id DESC LIMIT 1""", (vehiculo["id"],)).fetchone()
-    texto = f"{vehiculo['placa']} es un {vehiculo['marca']} {vehiculo['modelo']} {vehiculo['anio']} de {vehiculo['cliente']} ({vehiculo['telefono']})."
+    texto = (f"{vehiculo['placa']} es un {vehiculo['marca']} {vehiculo['modelo']} {vehiculo['anio']} "
+             f"({clase_y_gama(vehiculo)}) de {vehiculo['cliente']} ({vehiculo['telefono']}).")
     lineas = []
     if orden:
         cobro = RepositorioPago(con).cobro(orden["id"])
@@ -433,7 +448,8 @@ def p_placa(con, u, placa: str):
 # ---------- Respuestas para el mecánico ----------
 def mis_trabajos(con, u, extra: str = "", args=()):
     return con.execute(
-        f"""SELECT o.id, o.estado, o.fecha_limite, v.placa, v.marca, v.modelo, o.mecanico_id = :m AS soy_lider
+        f"""SELECT o.id, o.estado, o.fecha_limite, v.placa, v.marca, v.modelo, v.transmision, v.categoria,
+                   o.mecanico_id = :m AS soy_lider
             FROM ordenes_servicio o JOIN vehiculos v ON v.id = o.vehiculo_id
             WHERE (o.mecanico_id = :m OR EXISTS (SELECT 1 FROM equipo_orden e WHERE e.orden_id = o.id AND e.mecanico_id = :m))
             {extra} ORDER BY o.id DESC""", {"m": u["mecanico_id"], **dict(args)}).fetchall()
@@ -444,7 +460,7 @@ def m_trabajos(con, u):
     if not filas:
         return respuesta("No tiene trabajos activos ahora.", acciones=[("Ver mis trabajos", "trabajos")])
     return respuesta(f"Tiene {plural(len(filas), 'trabajo activo', 'trabajos activos')}:", [
-        f"{f['placa']} · {f['marca']} {f['modelo']} — {NOMBRE_ESTADO[f['estado']]}" + (" (usted es el líder)" if f["soy_lider"] else "")
+        f"{auto(f)} — {NOMBRE_ESTADO[f['estado']]}" + (" (usted es el líder)" if f["soy_lider"] else "")
         for f in filas], [("Ver mis trabajos", "trabajos")])
 
 
@@ -453,7 +469,7 @@ def m_atrasados(con, u):
     if not filas:
         return respuesta("Ninguno de sus trabajos está atrasado.", acciones=[("Ver mis trabajos", "trabajos")])
     return respuesta(f"{plural(len(filas), 'trabajo suyo pasó', 'trabajos suyos pasaron')} de la fecha límite:",
-                     [f"{f['placa']} · {f['marca']} {f['modelo']} — vencía el {f['fecha_limite']}" for f in filas],
+                     [f"{auto(f)} — vencía el {f['fecha_limite']}" for f in filas],
                      [("Ver mis trabajos", "trabajos")])
 
 
@@ -544,7 +560,7 @@ def m_placa(con, u, placa: str):
     if not filas:
         return respuesta(f"No tiene trabajos con la placa {placa[:3]}-{placa[3:]}.")
     f = filas[0]
-    return respuesta(f"{f['placa']} · {f['marca']} {f['modelo']}: {NOMBRE_ESTADO[f['estado']]}"
+    return respuesta(f"{auto(f)}: {NOMBRE_ESTADO[f['estado']]}"
                      + (" — usted es el líder." if f["soy_lider"] else "."),
                      [f"Fecha límite: {f['fecha_limite']}"] if f["fecha_limite"] else [], [("Ver mis trabajos", "trabajos")])
 
@@ -635,7 +651,7 @@ INTENCIONES = {
         (("mejores clientes", "mejor cliente", "clientes que mas", "frecuente", "fiel"), p_mejores_clientes),
         (("cuanto tard", "cuanto dura", "tarda", "promedio", "tiempo", "rapid", "puntual"), p_tiempos),
         (("calificac", "califican", "calidad", "excelente", "retrabajo"), p_calificaciones),
-        (("marca", "modelo", "categori"), p_marcas),
+        (("marca", "modelo", "categori", "gama", "clase de auto"), p_marcas),
     ],
     "mecanico": [
         (("atrasad", "vencid", "tarde", "limite"), m_atrasados),

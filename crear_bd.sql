@@ -44,7 +44,7 @@ CREATE TABLE vehiculos (
     cliente_id INTEGER NOT NULL,
     categoria  TEXT NOT NULL DEFAULT 'estandar' CHECK (categoria IN ('estandar', 'premium', 'lujo')),
     transmision TEXT NOT NULL DEFAULT 'mecanica'
-                CHECK (transmision IN ('mecanica', 'automatica', 'electrica', 'hibrida')),
+                CHECK (transmision IN ('mecanica', 'automatica', 'semiautomatica', 'electrica', 'hibrida')),
     FOREIGN KEY (cliente_id) REFERENCES clientes(id)
 );
 
@@ -587,9 +587,12 @@ SELECT 'repuesto_usado', r.nombre || ' × ' || d.cantidad || ' en el proyecto #'
        d.cantidad, d.repuesto_id, d.orden_id, o.fecha_ingreso || ' 08:00:00'
 FROM detalle_orden d JOIN repuestos r ON r.id = d.repuesto_id JOIN ordenes_servicio o ON o.id = d.orden_id;
 
--- Tipo de auto: mecánico (de cambios), automático, eléctrico o híbrido
+-- Clase de auto: mecánico (de cambios), automático, semiautomático, eléctrico o híbrido.
+-- La gama (baja, media o de lujo) la recalcula database.py al arrancar.
 UPDATE vehiculos SET transmision = 'automatica' WHERE placa IN ('HKL-4821', 'HDE-7890', 'HAB-1234', 'HFG-6789');
 UPDATE vehiculos SET transmision = 'hibrida' WHERE placa = 'HBC-9012';
+UPDATE vehiculos SET transmision = 'semiautomatica' WHERE placa = 'HEF-2345';
+UPDATE vehiculos SET transmision = 'electrica' WHERE placa = 'HHI-2468';
 
 -- Un aviso de un ayudante y un mensaje de recepción para él (la cuenta «auxiliar» se crea al arrancar)
 INSERT INTO avisos_auxiliar (autor, tipo, titulo, descripcion, fecha) VALUES
@@ -632,4 +635,4 @@ INSERT INTO tareas (tipo, titulo, detalle, repuesto_id, cantidad, creada_por, fe
 ('recibir_producto', 'Recibir Filtro de aceite × 10 del proveedor',
  'Lo trae Repuestos del Norte; revisar que vengan sellados.', 1, 10, 'recepcion', '2026-10-20 09:00:00');
 
-PRAGMA user_version = 16;
+PRAGMA user_version = 17;

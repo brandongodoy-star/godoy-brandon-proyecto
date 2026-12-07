@@ -1,6 +1,9 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, status
 
 from database import obtener_conexion
+from gamas import clasificar
 from modelos import MensajeRespuesta, ProyectoDeVehiculo, VehiculoEntrada, VehiculoRespuesta
 from repositorios import RepositorioVehiculo
 from seguridad import solo_administrador, solo_personal
@@ -14,6 +17,12 @@ router = APIRouter(
 def listar_vehiculos(cliente_id: int | None = None):
     with obtener_conexion() as con:
         return RepositorioVehiculo(con).obtener_todos(cliente_id=cliente_id)
+
+
+@router.get("/gama")
+def calcular_gama(marca: str = "", modelo: str = "", anio: int = 0, transmision: str = "mecanica"):
+    """Gama que tendría un auto con esos datos, para mostrarla mientras se llena el formulario."""
+    return clasificar(marca, modelo, anio or date.today().year, transmision)
 
 
 @router.get("/{vehiculo_id}", response_model=VehiculoRespuesta)

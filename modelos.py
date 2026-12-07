@@ -9,7 +9,7 @@ EstadoOrden = Literal["recibido", "en reparacion", "listo", "entregado"]
 Categoria = Literal["estandar", "premium", "lujo"]
 Calificacion = Literal["excelente", "bien", "con problemas", "rehacer"]
 Rol = Literal["administrador", "recepcion", "mecanico", "auxiliar"]
-Transmision = Literal["mecanica", "automatica", "electrica", "hibrida"]
+Transmision = Literal["mecanica", "automatica", "semiautomatica", "electrica", "hibrida"]
 TipoReporte = Literal["equipo", "repuestos", "seguridad", "otro"]
 
 
@@ -41,8 +41,8 @@ class VehiculoEntrada(Entrada):
     modelo: str = Field(min_length=1, max_length=50)
     anio: int = Field(ge=1950)
     cliente_id: int = Field(gt=0)
-    categoria: Categoria = "estandar"
-    # Clase de auto: mecánico (de cambios), automático, eléctrico o híbrido
+    # Clase de auto: mecánico (de cambios), automático, semiautomático, eléctrico o híbrido.
+    # La gama (categoría) no se envía: se calcula sola con estos datos.
     transmision: Transmision = "mecanica"
 
     @field_validator("placa")
@@ -60,6 +60,7 @@ class VehiculoEntrada(Entrada):
 
 class VehiculoRespuesta(VehiculoEntrada):
     id: int
+    categoria: Categoria  # la gama: baja (estandar), media (premium) o de lujo
 
 
 # ---------- Mecánicos ----------

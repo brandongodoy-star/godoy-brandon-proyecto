@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 import database
+from gamas import clasificar
 
 # Copia del crear_bd.sql de antes de los roles y los créditos, para probar la migración
 VERSION_1 = Path(__file__).parent / "bd_version_1.sql"
@@ -83,7 +84,11 @@ def test_actualiza_una_base_de_la_version_anterior(ruta_bd):
     con = sqlite3.connect(ruta_bd)
     try:
         assert con.execute("SELECT rol FROM usuarios WHERE username = 'viejo'").fetchone()[0] == "administrador"
-        assert {c for (c,) in con.execute("SELECT DISTINCT categoria FROM vehiculos")} == {"estandar"}
+        # La gama de cada auto se calcula sola con sus datos
+        for marca, modelo, anio, transmision, categoria in con.execute(
+            "SELECT marca, modelo, anio, transmision, categoria FROM vehiculos"
+        ):
+            assert categoria == clasificar(marca, modelo, anio, transmision)["categoria"]
         assert con.execute("SELECT SUM(creditos) FROM mecanicos").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM reportes").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM equipo_orden").fetchone()[0] == 0

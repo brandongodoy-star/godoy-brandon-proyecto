@@ -41,6 +41,7 @@ const ICONOS = {
   factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   excel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>',
+  rayo: '<path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12z"/>',
   engranaje: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   fabrica: '<path d="M3 21V10l5 3v-3l5 3V6l8 4v11z"/><path d="M7 17h2M12 17h2M17 17h1"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
@@ -57,7 +58,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=109#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=110#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -104,11 +105,11 @@ const ESTADOS = [
 const ESTADOS_EDITABLES = ["recibido", "en reparacion"];
 const POCA_EXISTENCIA = 5;
 
-// Mismas reglas que creditos.py
+// Gama de cada auto (se calcula sola en gamas.py). Mismas reglas de créditos que creditos.py
 const CATEGORIAS = {
-  estandar: { nombre: "Estándar", clase: "insignia-neutra", multiplicador: 1 },
-  premium: { nombre: "Premium", clase: "insignia-premium", multiplicador: 1.5 },
-  lujo: { nombre: "Lujo", clase: "insignia-lujo", multiplicador: 2 },
+  estandar: { nombre: "Gama baja", clase: "insignia-neutra", multiplicador: 1 },
+  premium: { nombre: "Gama media", clase: "insignia-premium", multiplicador: 1.5 },
+  lujo: { nombre: "Gama de lujo", clase: "insignia-lujo", multiplicador: 2 },
 };
 const NIVELES = [
   { nombre: "Aprendiz", minimo: 0, categoria: "estandar", clase: "insignia-neutra" },
@@ -154,14 +155,23 @@ const insigniaEstado = (clave) =>
   `<span class="insignia ${claseEstado(clave)}"><span class="punto" style="background:currentColor"></span>${esc(nombreEstado(clave))}</span>`;
 const insigniaCategoria = (clave) => `<span class="insignia ${CATEGORIAS[clave].clase}">${CATEGORIAS[clave].nombre}</span>`;
 const ORDEN_ESCALAS = Object.keys(CATEGORIAS); // estándar → premium → lujo
-// Clase de auto según cómo se maneja: de cambios (mecánico), automático, eléctrico o híbrido
+// Clase de auto según cómo se maneja: de cambios (mecánico), automático, semiautomático, eléctrico o híbrido
 const TRANSMISIONES = {
-  mecanica: { nombre: "Mecánico", detalle: "De cambios (palanca y clutch)" },
-  automatica: { nombre: "Automático", detalle: "Caja automática" },
-  electrica: { nombre: "Eléctrico", detalle: "Motor eléctrico, sin combustión" },
-  hibrida: { nombre: "Híbrido", detalle: "Combustión y eléctrico" },
+  mecanica: { nombre: "Mecánico", detalle: "De cambios (palanca y clutch)", icono: "engranaje" },
+  automatica: { nombre: "Automático", detalle: "Caja automática", icono: "engranaje" },
+  semiautomatica: { nombre: "Semiautomático", detalle: "CVT o doble embrague, sin clutch", icono: "engranaje" },
+  electrica: { nombre: "Eléctrico", detalle: "Motor eléctrico, sin combustión", icono: "rayo" },
+  hibrida: { nombre: "Híbrido", detalle: "Combustión y eléctrico", icono: "rayo" },
 };
-const insigniaTransmision = (t) => `<span class="insignia insignia-transmision">${icono("engranaje")}${TRANSMISIONES[t ?? "mecanica"].nombre}</span>`;
+const transmisionDe = (t) => TRANSMISIONES[t] ?? TRANSMISIONES.mecanica;
+const insigniaTransmision = (t) =>
+  `<span class="insignia insignia-transmision insignia-${t ?? "mecanica"}">${icono(transmisionDe(t).icono)}${transmisionDe(t).nombre}</span>`;
+/** Clase y gama juntas: así se nombra cada auto en cualquier parte del sistema. */
+const insigniasAuto = (v) => (v ? `${insigniaCategoria(v.categoria)} ${insigniaTransmision(v.transmision)}` : "");
+const claseYGama = (v) => (v ? `${transmisionDe(v.transmision).nombre} · ${CATEGORIAS[v.categoria].nombre}` : "");
+/** Algunos datos (cobros, anticipos) traen solo la placa: se busca el auto para saber su clase. */
+const autoPorPlaca = (placa) => estado.datos.vehiculos?.find((v) => v.placa === placa);
+const claseYGamaPorPlaca = (placa) => { const texto = claseYGama(autoPorPlaca(placa)); return texto ? ` · ${texto}` : ""; };
 
 /** Días que faltan para una fecha AAAA-MM-DD (negativo si ya pasó). */
 const diasPara = (iso) => Math.round((new Date(`${iso}T00:00:00`) - new Date(`${hoy()}T00:00:00`)) / 86400000);
@@ -349,6 +359,11 @@ function campoHTML(campo, valor) {
   ].join(" ");
   const ayuda = campo.ayuda ? `<span class="ayuda">${esc(campo.ayuda)}</span>` : "";
 
+  if (campo.tipo === "vista") {
+    // Dato que el sistema calcula solo: se muestra pero no se escribe
+    return `<div class="${clase}"${grupo}><span class="etiqueta-campo">${esc(campo.etiqueta)}</span>
+      <div id="${id}" class="campo-vista" aria-live="polite"></div>${ayuda}</div>`;
+  }
   if (campo.tipo === "checkbox") {
     return `<div class="${clase}"${grupo}><input id="${id}" name="${campo.nombre}" type="checkbox" ${valor ? "checked" : ""} />
       <label for="${id}">${esc(campo.etiqueta)}</label></div>`;
@@ -581,7 +596,32 @@ function abrirFormulario({ titulo, subtitulo, campos, valores = {}, textoBoton =
 const cantidad = (lista, campo, id) => lista.filter((item) => item[campo] === id).length;
 const ordenesActivas = () => estado.datos.ordenes.filter((o) => o.estado !== "entregado");
 
-const opcionesCategoria = Object.entries(CATEGORIAS).map(([valor, c]) => ({ valor, texto: c.nombre }));
+/** Muestra en el formulario la gama que tendrá el auto y por qué, mientras se escriben sus datos. */
+function conectarGama(raiz) {
+  const formulario = $("#formulario-dialogo", raiz);
+  const vista = $("#campo-gama", raiz);
+  if (!formulario || !vista) return;
+  let espera;
+  const calcular = async () => {
+    const leer = (nombre) => formulario.elements[nombre]?.value?.trim() ?? "";
+    const clase = formulario.querySelector('input[name="transmision"]:checked')?.value ?? "mecanica";
+    if (!leer("marca") || !leer("modelo")) {
+      vista.innerHTML = `<span class="texto-tenue">Escriba la marca y el modelo.</span>`;
+      return;
+    }
+    const consulta = new URLSearchParams({ marca: leer("marca"), modelo: leer("modelo"), anio: leer("anio") || "0", transmision: clase });
+    try {
+      const gama = await api(`/vehiculos/gama?${consulta}`);
+      vista.innerHTML = `${insigniaCategoria(gama.categoria)}<span class="motivos-gama">${gama.motivos.map(esc).join(" · ")}</span>`;
+    } catch {
+      vista.innerHTML = `<span class="texto-tenue">Se calcula al guardar.</span>`;
+    }
+  };
+  const pedir = () => { clearTimeout(espera); espera = setTimeout(calcular, 250); };
+  formulario.addEventListener("input", pedir);
+  formulario.addEventListener("change", pedir);
+  calcular();
+}
 
 const UBICACIONES = {
   edificio: { nombre: "En el edificio", clase: "insignia-ok", icono: "taller" },
@@ -607,7 +647,7 @@ const MODULOS = {
       { titulo: "Teléfono", valor: (c) => `<span class="mono">${esc(c.telefono)}</span>` },
       { titulo: "Dirección", valor: (c) => esc(c.direccion || "—") },
       {
-        titulo: "Escala de sus autos",
+        titulo: "Gama de sus autos",
         valor: (c) => {
           const escalas = new Set(estado.datos.vehiculos.filter((v) => v.cliente_id === c.id).map((v) => v.categoria));
           return escalas.size ? ORDEN_ESCALAS.filter((e) => escalas.has(e)).map(insigniaCategoria).join(" ") : `<span class="texto-tenue">Sin vehículos</span>`;
@@ -618,7 +658,7 @@ const MODULOS = {
     grupos: {
       de: (c) => escalaCliente(c), claves: [...ORDEN_ESCALAS, "sin"], nombre: (e) => NOMBRE_ESCALA(e),
       insignia: (e) => (e === "sin" ? `<span class="insignia insignia-neutra">Sin vehículos</span>` : insigniaCategoria(e)),
-      todas: "Todas las escalas", etiqueta: "Escala de trabajo", singular: "cliente", plural: "clientes",
+      todas: "Todas las gamas", etiqueta: "Gama de sus autos", singular: "cliente", plural: "clientes",
     },
     texto: (c) => `${c.nombre} ${c.telefono} ${c.direccion ?? ""}`,
     nombre: (c) => c.nombre,
@@ -633,25 +673,25 @@ const MODULOS = {
     accionExtra: { icono: "reloj", etiqueta: "Historial del vehículo", hacer: (v) => abrirHistorialVehiculo(v) },
     columnas: [
       { titulo: "Placa", valor: (v) => `<span class="placa">${esc(v.placa)}</span>` },
-      { titulo: "Vehículo", valor: (v) => `<div class="celda-doble"><strong>${esc(v.marca)} ${esc(v.modelo)}</strong><span>Año ${v.anio} · ${CATEGORIAS[v.categoria].nombre} · ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre}</span></div>` },
-      { titulo: "Categoría", valor: (v) => insigniaCategoria(v.categoria) },
+      { titulo: "Vehículo", valor: (v) => `<div class="celda-doble"><strong>${esc(v.marca)} ${esc(v.modelo)}</strong><span>Año ${v.anio}</span></div>` },
+      { titulo: "Gama", valor: (v) => insigniaCategoria(v.categoria) },
       { titulo: "Clase de auto", valor: (v) => insigniaTransmision(v.transmision) },
       { titulo: "Dueño", valor: (v) => esc(porId(estado.datos.clientes, v.cliente_id)?.nombre ?? "—") },
       { titulo: "Órdenes", clase: "numero", valor: (v) => cantidad(estado.datos.ordenes, "vehiculo_id", v.id) },
     ],
-    // Se clasifican por escala de trabajo o por tipo de auto (mecánico, automático, eléctrico, híbrido)
-    clasificaciones: [["escala", "Escala de trabajo"], ["tipo", "Tipo de auto"]],
+    // Se clasifican por gama o por clase de auto (mecánico, automático, semiautomático, eléctrico, híbrido)
+    clasificaciones: [["escala", "Gama"], ["tipo", "Clase de auto"]],
     grupos: () => ((estado.clasificacion?.vehiculos ?? "escala") === "tipo"
       ? {
         de: (v) => v.transmision ?? "mecanica", claves: Object.keys(TRANSMISIONES), nombre: (t) => TRANSMISIONES[t].nombre,
-        insignia: (t) => `<span class="insignia insignia-transmision">${icono("engranaje")}${TRANSMISIONES[t].nombre} · ${TRANSMISIONES[t].detalle}</span>`,
-        todas: "Todos los tipos", etiqueta: "Tipo de auto", singular: "vehículo", plural: "vehículos",
+        insignia: (t) => `<span class="insignia insignia-transmision insignia-${t}">${icono(TRANSMISIONES[t].icono)}${TRANSMISIONES[t].nombre} · ${TRANSMISIONES[t].detalle}</span>`,
+        todas: "Todas las clases", etiqueta: "Clase de auto", singular: "vehículo", plural: "vehículos",
       }
       : {
         de: (v) => v.categoria, claves: ORDEN_ESCALAS, nombre: (e) => NOMBRE_ESCALA(e), insignia: insigniaCategoria,
-        todas: "Todas las escalas", etiqueta: "Escala de trabajo", singular: "vehículo", plural: "vehículos",
+        todas: "Todas las gamas", etiqueta: "Gama", singular: "vehículo", plural: "vehículos",
       }),
-    texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${CATEGORIAS[v.categoria].nombre} ${TRANSMISIONES[v.transmision ?? "mecanica"].nombre} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
+    texto: (v) => `${v.placa} ${v.marca} ${v.modelo} ${v.anio} ${claseYGama(v)} ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
     nombre: (v) => `${v.placa} (${v.marca} ${v.modelo})`,
     campos: () => [
       { nombre: "placa", etiqueta: "Placa", requerido: true, minlength: 3, maxlength: 10 },
@@ -663,15 +703,13 @@ const MODULOS = {
         opciones: estado.datos.clientes.map((c) => ({ valor: c.id, texto: `${c.nombre} · ${c.telefono}` })),
       },
       {
-        nombre: "categoria", etiqueta: "Categoría", tipo: "select", numerico: false, requerido: true, textoVacio: "",
-        opciones: opcionesCategoria, porDefecto: "estandar",
-        ayuda: "Premium pide un mecánico Técnico; Lujo, uno Maestro",
-      },
-      {
         nombre: "transmision", etiqueta: "Clase de auto", tipo: "radios", numerico: false, requerido: true, completo: true, enLinea: true,
         porDefecto: "mecanica", opciones: Object.entries(TRANSMISIONES).map(([valor, t]) => ({ valor, texto: t.nombre, detalle: t.detalle })),
       },
+      { nombre: "gama", etiqueta: "Gama", tipo: "vista", soloVista: true, completo: true },
     ],
+    // La gama se calcula sola con la marca, el modelo, el año y la clase de auto
+    alAbrir: (raiz) => conectarGama(raiz),
   },
   mecanicos: {
     ruta: "/mecanicos", singular: "mecánico", eliminaSoloAdmin: true,
@@ -1018,7 +1056,7 @@ function textoVehiculo(vehiculo) {
 function tarjetaOrden(orden) {
   const vehiculo = porId(estado.datos.vehiculos, orden.vehiculo_id);
   const mecanico = porId(estado.datos.mecanicos, orden.mecanico_id);
-  const categoria = vehiculo ? insigniaCategoria(vehiculo.categoria) : "";
+  const categoria = insigniasAuto(vehiculo);
   return `
     <button type="button" class="tarjeta-orden" data-orden="${orden.id}">
       <div class="arriba"><span class="placa">${esc(vehiculo?.placa ?? "—")}</span>${categoria}<span class="numero-orden">#${orden.id}</span></div>
@@ -1149,7 +1187,7 @@ function tarjetaProyecto(o) {
   const dato = (titulo, valor) => `<div class="dato-proyecto"><small>${titulo}</small>${valor}</div>`;
   return `
     <article class="panel tarjeta-proyecto">
-      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${v ? insigniaCategoria(v.categoria) : ""}<span class="numero-orden">#${o.id}</span></div>
+      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${insigniasAuto(v)}<span class="numero-orden">#${o.id}</span></div>
       <strong class="vehiculo">${esc(textoVehiculo(v))}</strong>
       <span class="texto-tenue">${esc(cliente?.nombre ?? "Cliente sin registrar")}</span>
       <p class="diagnostico-proyecto">${esc(o.diagnostico || "Sin diagnóstico")}</p>
@@ -1296,7 +1334,7 @@ function camposOrden(orden) {
     ORDEN_ESCALAS.indexOf(a.categoria) - ORDEN_ESCALAS.indexOf(b.categoria) || a.placa.localeCompare(b.placa));
   return [
     {
-      nombre: "escala", etiqueta: "Escala del trabajo", tipo: "radios", numerico: false, soloVista: true, completo: true, enLinea: true,
+      nombre: "escala", etiqueta: "Gama del auto", tipo: "radios", numerico: false, soloVista: true, completo: true, enLinea: true,
       opciones: ORDEN_ESCALAS.map((e) => ({
         valor: e, texto: CATEGORIAS[e].nombre,
         detalle: `${cantidad(estado.datos.vehiculos, "categoria", e)} vehículos · líder ${NIVELES.find((n) => n.categoria === e).nombre} o más`,
@@ -1306,13 +1344,13 @@ function camposOrden(orden) {
       nombre: "vehiculo_id", etiqueta: "Vehículo", tipo: "select", requerido: true, completo: true,
       opciones: vehiculos.map((v) => ({
         valor: v.id, grupo: CATEGORIAS[v.categoria].nombre,
-        texto: `${v.placa} · ${v.marca} ${v.modelo} — ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
+        texto: `${v.placa} · ${v.marca} ${v.modelo} (${transmisionDe(v.transmision).nombre}) — ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}`,
       })),
     },
     {
       nombre: "mecanico_id", etiqueta: "Líder", tipo: "radios", requerido: true, completo: true, buscable: true,
       textoBuscar: "Buscar al líder…", opciones: porFama.map(opcion),
-      ayuda: "Técnico para Premium, Maestro para Lujo",
+      ayuda: "Técnico para gama media, Maestro para gama de lujo",
     },
     {
       nombre: "equipo", etiqueta: "Acompañantes", tipo: "checks", completo: true, buscable: true,
@@ -1445,11 +1483,11 @@ async function abrirOrden(id) {
       </div>
 
       <div class="datos-orden">
-        <div class="dato"><small>Vehículo</small><strong>${esc(textoVehiculo(vehiculo))}</strong>${vehiculo ? insigniaCategoria(vehiculo.categoria) : ""}</div>
+        <div class="dato"><small>Vehículo</small><strong>${esc(textoVehiculo(vehiculo))}</strong>${insigniasAuto(vehiculo)}</div>
         <div class="dato"><small>Cliente</small><strong>${esc(cliente?.nombre ?? "—")}</strong><span class="mono">${esc(cliente?.telefono ?? "")}</span></div>
         <div class="dato"><small>Líder del trabajo</small><strong>${esc(mecanico?.nombre ?? "—")}</strong>${mecanico ? insigniaNivel(mecanico.creditos) : ""}</div>
         <div class="dato"><small>Mano de obra</small><strong>${dinero(orden.mano_obra)}</strong></div>
-        <div class="dato"><small>Escala y clase de auto</small>${vehiculo ? `${insigniaCategoria(vehiculo.categoria)} ${insigniaTransmision(vehiculo.transmision)}` : "—"}</div>
+        <div class="dato"><small>Gama y clase de auto</small>${vehiculo ? insigniasAuto(vehiculo) : "—"}</div>
         <div class="dato"><small>Fecha límite de entrega</small><strong>${orden.fecha_limite ? fecha(orden.fecha_limite) : "No especificó"}</strong>${orden.fecha_limite ? insigniaLimite(orden.fecha_limite, orden.estado) : ""}</div>
         <div class="dato completo"><small>Equipo</small>${orden.equipo.length
           ? `<div class="chips-equipo">${orden.equipo.map((mid) => {
@@ -1733,7 +1771,7 @@ function registrarPago(cobro, tipo = "pago") {
       requerido: true, completo: true, buscable: true, textoBuscar: "Buscar por número, placa o cliente…",
       textoVacio: "No hay proyectos que puedan recibirlo",
       opciones: candidatos.map((c) => ({
-        valor: c.id, texto: `#${c.id} · ${c.placa} · ${c.marca} ${c.modelo}`,
+        valor: c.id, texto: `#${c.id} · ${c.placa} · ${c.marca} ${c.modelo}${claseYGamaPorPlaca(c.placa)}`,
         detalle: `${c.cliente} · ${nombreEstado(c.estado)} · saldo ${dinero(c.saldo)}${limiteDe(c) ? ` · entrega ${fecha(limiteDe(c))}` : ""}`,
       })),
     }]),
@@ -2009,7 +2047,7 @@ function tablaCobros(lista, filtro) {
     <thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Estado</th><th class="numero">Total</th><th class="numero">Pagado</th><th class="numero">Saldo</th><th>Pago</th><th>Retraso</th><th></th></tr></thead>
     <tbody>${items.map((c) => `<tr class="${c.meses_retraso >= 1 ? "fila-retrasada" : ""}">
       <td>${celdaFechaHora(fechaDe(c), notaFecha(c))}</td>
-      <td><div class="celda-doble"><strong>#${c.id} <span class="placa">${esc(c.placa)}</span></strong><span>${esc(c.marca)} ${esc(c.modelo)}</span></div></td>
+      <td><div class="celda-doble"><strong>#${c.id} <span class="placa">${esc(c.placa)}</span></strong><span>${esc(c.marca)} ${esc(c.modelo)}${claseYGamaPorPlaca(c.placa)}</span></div></td>
       <td><div class="celda-doble"><strong>${esc(c.cliente)}</strong><span class="mono">${esc(c.telefono)}</span></div></td>
       <td>${insigniaEstado(c.estado)}</td>
       <td class="numero">${dinero(c.total)}</td><td class="numero">${dinero(c.pagado)}</td><td class="numero"><strong>${dinero(c.saldo)}</strong></td>
@@ -2146,7 +2184,7 @@ function htmlAnticipos(lista = estado.datos.anticipos) {
       <thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Entrega</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
       <tbody>${items.map((a) => `<tr>
         <td>${celdaFechaHora(a.fecha)}</td>
-        <td><div class="celda-doble"><strong>#${a.orden_id} <span class="placa">${esc(a.placa)}</span></strong><span>${esc(a.marca)} ${esc(a.modelo)} · ${esc(nombreEstado(a.estado))}</span></div></td>
+        <td><div class="celda-doble"><strong>#${a.orden_id} <span class="placa">${esc(a.placa)}</span></strong><span>${esc(a.marca)} ${esc(a.modelo)}${claseYGamaPorPlaca(a.placa)} · ${esc(nombreEstado(a.estado))}</span></div></td>
         <td>${esc(a.cliente)}</td>
         <td>${insigniaLimite(a.fecha_limite, a.estado)}</td>
         <td>${quienPago(a)}</td><td>${detalleMetodo(a)}</td><td>${esc(a.registrado_por || "—")}</td>
@@ -2159,7 +2197,7 @@ function htmlAnticipos(lista = estado.datos.anticipos) {
     <h3 class="subtitulo-panel">Proyectos que pueden recibir anticipo <span class="conteo">${pueden.length}</span></h3>
     ${pueden.length ? `<ul class="lista">${pueden.map((c) => `
       <li><div class="fila-lista">
-        <span class="principal"><strong>#${c.id} · ${esc(c.placa)} · ${esc(c.marca)} ${esc(c.modelo)}</strong>
+        <span class="principal"><strong>#${c.id} · ${esc(c.placa)} · ${esc(c.marca)} ${esc(c.modelo)}${claseYGamaPorPlaca(c.placa)}</strong>
           <span>${esc(c.cliente)} · ${esc(nombreEstado(c.estado))} · saldo ${dinero(c.saldo)}${conAnticipo.has(c.id) ? " · ya tiene anticipo" : ""}</span></span>
         ${insigniaLimite(porId(estado.datos.ordenes, c.id)?.fecha_limite, c.estado)}
         <button type="button" class="boton boton-secundario boton-chico" data-anticipo="${c.id}">${icono("anticipo")} Anticipo</button>
@@ -2205,7 +2243,7 @@ async function abrirHistorialVehiculo(vehiculo) {
   abrirDialogo(`
     ${encabezadoDialogo(
       `<span class="placa">${esc(vehiculo.placa)}</span> ${esc(vehiculo.marca)} ${esc(vehiculo.modelo)} ${vehiculo.anio}`,
-      `${esc(dueno?.nombre ?? "—")} · ${insigniaCategoria(vehiculo.categoria)}`
+      `${esc(dueno?.nombre ?? "—")} · ${insigniasAuto(vehiculo)}`
     )}
     <div class="dialogo-cuerpo">
       <div class="leyenda leyenda-tres">
@@ -2636,7 +2674,7 @@ function tarjetaCulminado(o) {
   const cobro = porId(estado.datos.cobros, o.id);
   return `
     <article class="panel tarjeta-culminado">
-      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${insigniaCategoria(categoria)}${insigniaEstado(o.estado)}<span class="numero-orden">#${o.id}</span></div>
+      <div class="arriba"><span class="placa">${esc(v?.placa ?? "—")}</span>${insigniaCategoria(categoria)} ${insigniaTransmision(v?.transmision)} ${insigniaEstado(o.estado)}<span class="numero-orden">#${o.id}</span></div>
       <strong class="vehiculo">${esc(textoVehiculo(v))}</strong>
       <span class="texto-tenue">${esc(o.diagnostico || "Sin descripción")}</span>
       <div class="lider-culminado"><span class="avatar">${esc(iniciales(lider?.nombre))}</span>
@@ -3079,7 +3117,7 @@ const GRUPOS_TRABAJO = [
 ];
 
 function tarjetaTrabajo(t) {
-  const categoria = insigniaCategoria(t.categoria);
+  const categoria = insigniasAuto(t);
   return `
     <button type="button" class="tarjeta-orden" data-trabajo="${t.id}">
       <div class="arriba"><span class="placa">${esc(t.placa)}</span>${categoria}<span class="numero-orden">#${t.id}</span></div>
@@ -3447,7 +3485,7 @@ function escribirARecepcion() {
     campos: [
       {
         nombre: "orden_id", etiqueta: "Proyecto", tipo: "select", completo: true, textoVacio: activos.length > 1 ? "Ninguno en especial" : "",
-        opciones: activos.map((t) => ({ valor: t.id, texto: `#${t.id} · ${t.placa} ${t.marca} ${t.modelo}` })),
+        opciones: activos.map((t) => ({ valor: t.id, texto: `#${t.id} · ${t.placa} ${t.marca} ${t.modelo} (${claseYGama(t)})` })),
         porDefecto: activos.length === 1 ? activos[0].id : undefined,
       },
       { nombre: "asunto", etiqueta: "Asunto", requerido: true, minlength: 3, maxlength: 100, completo: true },
@@ -3471,7 +3509,7 @@ function camposReporte() {
     },
     {
       nombre: "orden_id", etiqueta: "Proyecto relacionado", tipo: "select", textoVacio: "Ninguno",
-      opciones: activos.map((t) => ({ valor: t.id, texto: `#${t.id} · ${t.placa} ${t.marca} ${t.modelo}` })),
+      opciones: activos.map((t) => ({ valor: t.id, texto: `#${t.id} · ${t.placa} ${t.marca} ${t.modelo} (${claseYGama(t)})` })),
     },
     { nombre: "titulo", etiqueta: "Título", requerido: true, minlength: 3, maxlength: 100, completo: true },
     { nombre: "descripcion", etiqueta: "¿Qué pasó?", tipo: "textarea", requerido: true, minlength: 5, maxlength: 1000, completo: true },
@@ -3606,9 +3644,9 @@ function pintarPerfil() {
               <div><strong>${p.estadisticas.entregados}</strong><span>Entregados</span></div>
               <div><strong>${p.estadisticas.en_reparacion + p.estadisticas.por_empezar}</strong><span>Pendientes</span></div>
             </div>
-            <ul class="barras-calificacion">${CALIFICACIONES.map((c) => {
+            <ul class="barras-calificacion">${CALIFICACIONES.map((c, fila) => {
               const n = p.estadisticas.calificaciones[c.clave] ?? 0;
-              return `<li><span>${esc(c.nombre)}</span><span class="barra"><span class="${c.puntos > 0 ? "positivo" : "negativo"}" style="width:${totalCalificados ? (n / totalCalificados) * 100 : 0}%"></span></span><strong>${n}</strong></li>`;
+              return `<li style="--fila:${fila}"><span>${esc(c.nombre)}</span><span class="barra"><span class="${c.puntos > 0 ? "positivo" : "negativo"}" style="width:${totalCalificados ? (n / totalCalificados) * 100 : 0}%"></span></span><strong>${n}</strong></li>`;
             }).join("")}</ul>
           </div>
         </section>
@@ -3658,13 +3696,13 @@ const AYUDA_PERSONAL = {
   ordenes: {
     para: "Tablero de la semana: los proyectos por estado (Recibido, En reparación, Listo y Entregado) y, aparte, el historial.",
     pasos: [
-      "Use «Nuevo proyecto» y elija el vehículo: la escala del trabajo (Estándar, Premium o Lujo) se marca sola.",
+      "Use «Nuevo proyecto» y elija el vehículo: su gama (baja, media o de lujo) se marca sola.",
       "Elija al líder y a los acompañantes. Los que ya están en otro proyecto aparecen como «No disponible».",
       "Escriba el problema, las indicaciones del cliente y la fecha límite de entrega, o marque «No especificó».",
       "Toque una tarjeta para ver el detalle, editarlo, avanzar su estado o mandar un mensaje al equipo.",
     ],
     notas: [
-      "El líder necesita nivel para la escala: Técnico para Premium y Maestro para Lujo.",
+      "El líder necesita nivel para la gama: Técnico para gama media y Maestro para gama de lujo.",
       "Las tarjetas avisan si la entrega está cerca o vencida.",
       "Un proyecto solo se edita mientras está «Recibido» o «En reparación».",
       "Cada columna muestra 3 proyectos, primero los que hay que entregar antes. «+X proyectos» abre la columna completa como baraja de cartas.",
@@ -3730,18 +3768,18 @@ const AYUDA_PERSONAL = {
       "Use el ajuste manual para sumar o restar créditos con un motivo.",
     ],
     notas: [
-      "En un auto Estándar la calificación da +20, +10, -10 o -25 créditos; Premium vale 1.5 veces y Lujo, el doble.",
+      "En un auto de gama baja la calificación da +20, +10, -10 o -25 créditos; gama media vale 1.5 veces y gama de lujo, el doble.",
       "Cada acompañante recibe la mitad según recepción y la otra mitad según su líder.",
       "Niveles: Aprendiz desde 0, Técnico desde 100 y Maestro desde 250 créditos.",
     ],
   },
   vehiculos: {
-    para: "Registro de vehículos, organizados por escala de trabajo.",
-    pasos: ["Use «Nuevo vehículo»: placa, marca, modelo, año, dueño y escala.", "Toque una estación de arriba para ver solo esa escala, o clasifique por tipo de auto.", "Con el reloj abra el historial del vehículo: sus proyectos, lo gastado y lo que debe."],
-    notas: ["Recepción registra vehículos; solo la administración los edita o elimina.", "La escala decide qué nivel de líder necesita el trabajo."],
+    para: "Registro de vehículos, organizados por gama o por clase de auto.",
+    pasos: ["Use «Nuevo vehículo»: placa, marca, modelo, año, dueño y clase de auto (mecánico, automático, semiautomático, eléctrico o híbrido).", "La gama (baja, media o de lujo) se calcula sola con la marca, el modelo, el año y la clase; el formulario dice por qué.", "Toque una estación de arriba para ver solo esa gama, o clasifique por clase de auto.", "Con el reloj abra el historial del vehículo: sus proyectos, lo gastado y lo que debe."],
+    notas: ["Recepción registra vehículos; solo la administración los edita o elimina.", "La gama decide qué nivel de líder necesita el trabajo."],
   },
   clientes: {
-    para: "Personas que traen sus vehículos, organizadas por la escala de trabajo de sus autos.",
+    para: "Personas que traen sus vehículos, organizadas por la gama de sus autos.",
     pasos: ["Use «Nuevo cliente» con nombre, teléfono y dirección.", "Filtre por escala o busque por nombre o teléfono."],
     notas: ["Solo la administración edita o elimina clientes.", "Un cliente con vehículos no se puede eliminar."],
   },
@@ -3782,7 +3820,7 @@ const AYUDA_MECANICO = {
   perfil: {
     para: "Sus datos, su nivel, sus créditos y el historial de cómo los ganó.",
     pasos: ["Revise su nivel y cuánto le falta para el siguiente.", "Vea en el historial cada trabajo y los créditos que le dio.", "Cambie su contraseña cuando lo necesite."],
-    notas: ["Niveles: Aprendiz (autos Estándar), Técnico desde 100 créditos (Premium) y Maestro desde 250 (Lujo).", "Si algún dato está mal, pida a recepción que lo corrija."],
+    notas: ["Niveles: Aprendiz (autos de gama baja), Técnico desde 100 créditos (gama media) y Maestro desde 250 (gama de lujo).", "Si algún dato está mal, pida a recepción que lo corrija."],
   },
 };
 
@@ -4224,7 +4262,7 @@ function formularioTarea() {
       },
       {
         nombre: "vehiculo_id", etiqueta: "Vehículo", tipo: "select", requerido: true, grupo: "vehiculo",
-        opciones: vehiculos.map((v) => ({ valor: v.id, texto: `${v.placa} · ${v.marca} ${v.modelo} — ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}` })),
+        opciones: vehiculos.map((v) => ({ valor: v.id, texto: `${v.placa} · ${v.marca} ${v.modelo} (${claseYGama(v)}) — ${porId(estado.datos.clientes, v.cliente_id)?.nombre ?? ""}` })),
       },
       {
         nombre: "taller_id", etiqueta: "Taller", tipo: "select", requerido: true, grupo: "vehiculo",
@@ -5032,7 +5070,7 @@ AYUDA_PERSONAL.puntuaciones.notas.push(
 );
 AYUDA_PERSONAL.ordenes.notas.push(
   "Un proyecto nuevo empieza en «Recibido» y le llega al líder y a su equipo.",
-  "La escala se elige sola con el vehículo; si toca una escala, la lista muestra solo los vehículos de esa escala.",
+  "La gama se marca sola con el vehículo; si toca una gama, la lista muestra solo los vehículos de esa gama.",
   "Los líderes salen ordenados de más a menos créditos. Los acompañantes ven el trabajo; el líder les asigna tareas, los califica y puede reportarlos.",
   "Si el cliente no dio fecha de entrega, marque «No especificó».",
   "Se puede entregar un vehículo con saldo pendiente: el resto se cobra en «Cobros».",
@@ -5498,6 +5536,7 @@ function pintarVista() {
   estado.vistaPintada = estado.vista;
   $("#vista").dataset.seccion = estado.vista;
   vista.pintar();
+  animarAlAparecer($("#vista"), cambio);
   if (cambio) {
     for (const elemento of [$("#vista"), $(".encabezado")]) {
       elemento.classList.remove("animar");
@@ -5720,6 +5759,38 @@ $("#formulario-restablecer").addEventListener("submit", async (evento) => {
 });
 
 $("#boton-salir").addEventListener("click", () => cerrarSesion());
+
+// ===================== Animaciones al aparecer =====================
+const GRAFICAS = ".grafica-estados, .niveles, .nivel-existencia, .barra-ranking, .barras-calificacion";
+const SUELTOS = ".tabla-contenedor, .carta, .tarjeta-orden, .tarjeta-proyecto, .tarjeta-bandeja, .tarjeta-pedido, .tarjeta-tarea, .tarjeta-mecanico, .estadistica";
+let observadorAparicion;
+
+/** Las gráficas se animan cada vez que se pintan; las tablas y tarjetas sueltas (fuera de un
+ *  bloque), al abrir la sección. Lo que queda más abajo de la pantalla espera a que se vea. */
+function animarAlAparecer(raiz, cambioDeSeccion) {
+  observadorAparicion?.disconnect();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const graficas = [...raiz.querySelectorAll(GRAFICAS)];
+  const sueltos = cambioDeSeccion
+    ? [...raiz.querySelectorAll(SUELTOS)].filter((el) => !el.closest(".panel") && !el.parentElement.closest(SUELTOS))
+    : [];
+  let orden = 0;
+  const animar = (el) => {
+    el.style.setProperty("--retraso", `${Math.min(orden++, 8) * 45}ms`);
+    if (el.matches(GRAFICAS)) el.classList.add("grafica-animada");
+    if (el.classList.contains("por-aparecer") || sueltos.includes(el)) el.classList.add("aparece");
+  };
+  observadorAparicion = "IntersectionObserver" in window
+    ? new IntersectionObserver((entradas) => {
+      orden = 0;
+      entradas.filter((e) => e.isIntersecting).forEach((e) => { animar(e.target); observadorAparicion.unobserve(e.target); });
+    }, { threshold: 0.12 })
+    : null;
+  for (const el of new Set([...graficas, ...sueltos])) {
+    if (el.getBoundingClientRect().top < innerHeight || !observadorAparicion) animar(el);
+    else { el.classList.add("por-aparecer"); observadorAparicion.observe(el); }
+  }
+}
 
 // ===================== Tema claro / oscuro =====================
 function temaActual() {

@@ -6,7 +6,8 @@ puede recibir autos de categorías más altas.
 """
 
 CATEGORIAS = ("estandar", "premium", "lujo")
-NOMBRE_CATEGORIA = {"estandar": "Estándar", "premium": "Premium", "lujo": "Lujo"}
+# La «categoría» es la gama del auto; se calcula sola en gamas.py
+NOMBRE_CATEGORIA = {"estandar": "Gama baja", "premium": "Gama media", "lujo": "Gama de lujo"}
 
 # (nombre del nivel, créditos mínimos, categoría más alta que puede trabajar)
 NIVELES = (

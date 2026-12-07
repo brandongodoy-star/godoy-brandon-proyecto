@@ -2221,3 +2221,125 @@ body::before {
 .lista-plegables { display: grid; gap: 8px; padding: 12px 16px 16px; }
 .lista-plegables .cabeza-plegable { gap: 10px; }
 .lista-plegables .cuerpo-plegable p { margin: 0; }
+
+/* ===================== Gama y clase de auto ===================== */
+.insignia-transmision { gap: 5px; }
+.insignia-electrica { color: var(--listo); background: var(--listo-suave); border-color: color-mix(in srgb, var(--listo) 25%, transparent); }
+.insignia-hibrida { color: var(--turquesa); background: color-mix(in srgb, var(--turquesa) 10%, var(--superficie)); border-color: color-mix(in srgb, var(--turquesa) 25%, transparent); }
+.etiqueta-campo { font-size: 13px; font-weight: 600; color: var(--texto-suave); }
+.campo-vista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 44px; padding: 8px 12px; border: 1px dashed var(--borde); border-radius: var(--radio-chico); background: var(--superficie-2); font-size: 14px; }
+.motivos-gama { color: var(--texto-suave); font-size: 13px; }
+/* En las tarjetas, la gama y la clase bajan de renglón si no caben junto a la placa */
+:is(.tarjeta-orden, .tarjeta-proyecto) .arriba { flex-wrap: wrap; row-gap: 6px; }
+:is(.tarjeta-orden, .tarjeta-proyecto) .arriba .numero-orden { order: -1; margin-left: auto; }
+:is(.tarjeta-orden, .tarjeta-proyecto) .arriba .placa { order: -2; }
+:is(.tarjeta-orden, .tarjeta-proyecto) .arriba .insignia { font-size: 11.5px; }
+
+/* ===================== Modo claro propio =====================
+   Colores sobrios y sin brillos: el neón se queda en el modo oscuro, donde luce. index.html
+   siempre marca el tema (el guardado o el del sistema), así este bloque basta para el claro. */
+:root[data-theme="light"] {
+  --fondo: #f4f5f7;
+  --superficie: #ffffff;
+  --superficie-2: #eef0f3;
+  --borde: #dde1e6;
+  --texto: #1c2230;
+  --texto-suave: #485062;
+  --texto-tenue: #687083;
+  --acento: #b8460f;
+  --acento-texto: #a63f0d;
+  --acento-suave: #f8ebe3;
+  --recibido: #3d63ad;
+  --recibido-suave: #e9eef8;
+  --reparacion: #9a6214;
+  --reparacion-suave: #f7efe1;
+  --listo: #2e7653;
+  --listo-suave: #e5f2eb;
+  --entregado: #667085;
+  --entregado-suave: #eef0f3;
+  --peligro: #b3362f;
+  --peligro-suave: #f9e9e7;
+  --oro: #8f6410;
+  --oro-suave: #f6eedb;
+  --turquesa: #1f6f6b;
+  --registros: #a8336b;
+  --sombra: 0 1px 2px rgba(28, 34, 48, 0.05), 0 6px 18px rgba(28, 34, 48, 0.06);
+  --sombra-alta: 0 16px 40px rgba(28, 34, 48, 0.14);
+  /* Fondo: luces muy tenues, apenas un tinte */
+  --vidrio: color-mix(in srgb, var(--superficie) 88%, transparent); --reflejo: rgba(255, 255, 255, 0.6); --filo: rgba(255, 255, 255, 0.8);
+  --ambiente-1: rgba(184, 70, 15, 0.05); --ambiente-2: rgba(61, 99, 173, 0.05); --ambiente-3: rgba(46, 118, 83, 0.04);
+
+  /* Panel lateral claro, con los colores de cada sección más serenos */
+  & .lateral {
+    --acento: #b8460f; --sobre-acento: #ffffff; --seccion: #b8460f;
+    color: var(--texto-suave);
+    background: linear-gradient(180deg, #ffffff, #f7f8fa);
+    border-right: 1px solid var(--borde); box-shadow: 1px 0 0 rgba(28, 34, 48, 0.02);
+    scrollbar-color: rgba(28, 34, 48, 0.18) transparent;
+  }
+  & .grupo-menu:has([data-grupo-menu="dinero"]) { --seccion: #2e7653; }
+  & .grupo-menu:has([data-grupo-menu="inventario"]) { --seccion: #3d63ad; }
+  & .grupo-menu:has([data-grupo-menu="registros"]) { --seccion: #a8336b; }
+  & .grupo-menu:has([data-grupo-menu="administracion"]) { --seccion: #8f6410; }
+  & .lateral .logo { color: var(--texto); background: linear-gradient(90deg, transparent, var(--borde), transparent) bottom / 100% 1px no-repeat; }
+  & .lateral .logo-icono { box-shadow: none; }
+  & .lateral-pie { border-top-color: var(--borde); }
+  & .barra-menu { background: linear-gradient(90deg, var(--borde), transparent) bottom / 100% 1px no-repeat; }
+  & .todo-menu { color: var(--texto-suave); background: var(--superficie-2); box-shadow: inset 0 0 0 1px var(--borde); }
+  & .titulo-grupo-menu { color: var(--texto-tenue); }
+  & .titulo-grupo-menu > span:first-child::before { box-shadow: none; }
+  & .menu a { color: var(--texto-suave); }
+  & .menu a:hover { color: var(--texto); background: color-mix(in srgb, var(--seccion) 6%, transparent); }
+  & .menu a.activo {
+    color: var(--texto); background: color-mix(in srgb, var(--seccion) 10%, var(--superficie));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seccion) 22%, transparent);
+  }
+  & .menu a.activo::before { box-shadow: none; }
+  & .menu a .contador { color: var(--texto-suave); background: var(--superficie-2); box-shadow: none; }
+  & .menu a.activo .contador { color: #fff; background: var(--seccion); box-shadow: none; }
+  & .menu a > .icono { background: color-mix(in srgb, var(--seccion) 9%, transparent); box-shadow: none; }
+  & .menu a.activo > .icono { color: #fff; background: var(--seccion); box-shadow: none; }
+  & .lateral-acciones .boton { color: var(--texto-suave); }
+
+  /* Barra superior: sin halo, con una línea fina */
+  & .encabezado.barra-superior::after { box-shadow: none; background: linear-gradient(90deg, color-mix(in srgb, var(--seccion) 45%, transparent), var(--borde) 40%); }
+  & .barra-superior .icono-vista { color: #fff; background: var(--seccion); box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--seccion) 60%, transparent); }
+  & .barra-superior .area-vista::before { box-shadow: none; }
+
+  /* Bahías y estaciones: la línea de color queda quieta y sin resplandor */
+  & .bahia { background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 6%, transparent), transparent 60%); }
+  & .bahia::before, & .estacion.activa::before, & div.estacion::before { background: var(--tono); box-shadow: none; animation: none; opacity: 0.85; }
+  & .estacion.activa { background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 9%, transparent), transparent 75%); }
+  & .auto-silueta { filter: none; }
+  & .auto-silueta .carroceria { fill: color-mix(in srgb, var(--tono) 14%, var(--superficie)); }
+  & .auto-silueta .ventana { fill: color-mix(in srgb, var(--tono) 30%, var(--superficie)); }
+
+  /* Tarjetas: al pasar el cursor suben con una sombra normal, no con brillo de color */
+  & .vista:not([data-seccion="ordenes"], [data-seccion="cobros"]) :is(.carta, .tarjeta-bandeja, .tarjeta-pedido, .tarjeta-tarea, .tarjeta-orden):hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--seccion) 35%, var(--borde)), 0 8px 20px rgba(28, 34, 48, 0.08);
+  }
+  & .grupo-urgente .tarjeta-orden, & .grupo-urgente .tarjeta-orden:hover { box-shadow: inset 3px 0 0 var(--tono), 0 0 0 1px color-mix(in srgb, var(--tono) 30%, var(--borde)), var(--sombra); }
+  & .linea-cinta.en-frente { box-shadow: 0 0 0 1px var(--tono), 0 6px 16px rgba(28, 34, 48, 0.08); }
+  & .medalla, & .sello-ticket { box-shadow: 0 2px 6px rgba(28, 34, 48, 0.18); }
+  & .perfil-cabecera .avatar { box-shadow: 0 0 0 2px var(--acento); }
+  & .ranura-ticket { background: var(--listo); box-shadow: none; }
+  & .perfil-cabecera { background: radial-gradient(60% 180% at 0 0, color-mix(in srgb, var(--acento) 8%, transparent), transparent), var(--superficie); }
+  & .trabajo-actual:not(.vacio-actual) { background: radial-gradient(70% 160% at 78% 100%, color-mix(in srgb, var(--acento) 7%, transparent), transparent), var(--superficie); }
+  & .globo-tuerquita { border-color: var(--borde); box-shadow: var(--sombra-alta); }
+  & .globo-tuerquita.globo-bonito { border-color: color-mix(in srgb, var(--registros) 35%, var(--borde)); box-shadow: var(--sombra-alta); }
+}
+
+/* ===================== Animaciones al aparecer =====================
+   Las gráficas se animan siempre que se pintan; las tablas y tarjetas que no están dentro de
+   un bloque (panel) entran al abrir la sección. Lo que está más abajo espera a verse. */
+.por-aparecer:not(.aparece) { opacity: 0; }
+.aparece { animation: subir 0.5s var(--curva) var(--retraso, 0s) backwards; }
+.grafica-animada .colina { animation: levantar 0.8s var(--curva) var(--retraso, 0s) both; }
+.grafica-animada .cima { animation: aparecer-cima 0.3s ease-out calc(var(--retraso, 0s) + 0.7s) both; }
+:is(.niveles, .nivel-existencia).grafica-animada i, .barra-ranking.grafica-animada { animation: llenar-nivel 0.9s var(--curva) var(--retraso, 0s) both; }
+.barras-calificacion.grafica-animada .barra span { transform-origin: left; animation: crecer-barra 0.9s var(--curva) calc(var(--retraso, 0s) + var(--fila, 0) * 70ms) both; }
+@keyframes crecer-barra { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .por-aparecer:not(.aparece) { opacity: 1; }
+  .aparece, .grafica-animada .colina, .grafica-animada .cima, .grafica-animada i, .barra-ranking.grafica-animada, .grafica-animada .barra span { animation: none; }
+}

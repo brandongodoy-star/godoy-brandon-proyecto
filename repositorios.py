@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from configuracion import NOMBRE_TALLER, correo_del_taller
 from excel import hoja_xlsx
+from gamas import clasificar
 from pdf import (
     cierre_pdf,
     cobros_pdf,
@@ -132,6 +133,12 @@ class RepositorioCliente(RepositorioBase):
     no_encontrado = "Cliente no encontrado"
 
 
+def con_gama(datos: dict) -> dict:
+    """La gama no la elige nadie: sale de la marca, el modelo, el año y la clase de auto."""
+    gama = clasificar(datos["marca"], datos["modelo"], datos["anio"], datos.get("transmision", "mecanica"))
+    return {**datos, "categoria": gama["categoria"]}
+
+
 class RepositorioVehiculo(RepositorioBase):
     tabla = "vehiculos"
     columnas = ("placa", "marca", "modelo", "anio", "cliente_id", "categoria", "transmision")
@@ -139,11 +146,11 @@ class RepositorioVehiculo(RepositorioBase):
 
     def crear(self, datos: dict) -> dict:
         RepositorioCliente(self.con).obtener_por_id(datos["cliente_id"])
-        return super().crear(datos)
+        return super().crear(con_gama(datos))
 
     def actualizar(self, vehiculo_id: int, datos: dict) -> dict:
         RepositorioCliente(self.con).obtener_por_id(datos["cliente_id"])
-        return super().actualizar(vehiculo_id, datos)
+        return super().actualizar(vehiculo_id, con_gama(datos))
 
     def historial(self, vehiculo_id: int) -> list[dict]:
         """Todos los proyectos que ha tenido el vehículo, con su costo y lo pagado."""
@@ -1956,7 +1963,7 @@ class RepositorioPedido(RepositorioBase):
 FACTURA_CERRADA = "La factura del proveedor ya está registrada: la tanda y el costo no se pueden cambiar"
 ESTADOS_PEDIDO = {"pedido": "Pedido", "en_camino": "En camino", "recibido": "Recibido"}
 NOMBRE_ESTADO = {"recibido": "Recibido", "en reparacion": "En reparación", "listo": "Listo", "entregado": "Entregado"}
-NOMBRE_TRANSMISION = {"mecanica": "Mecánico (de cambios)", "automatica": "Automático", "electrica": "Eléctrico", "hibrida": "Híbrido"}
+NOMBRE_TRANSMISION = {"mecanica": "Mecánico (de cambios)", "automatica": "Automático", "semiautomatica": "Semiautomático", "electrica": "Eléctrico", "hibrida": "Híbrido"}
 
 
 def factura_del_proyecto(con: sqlite3.Connection, orden_id: int) -> bytes:

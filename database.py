@@ -8,7 +8,7 @@ RUTA_SCRIPT = os.path.join(CARPETA, "crear_bd.sql")
 CARPETA_MIGRACIONES = os.path.join(CARPETA, "migraciones")
 
 # Versión de la estructura que trae crear_bd.sql y migración que lleva a cada versión
-VERSION_BD = 16
+VERSION_BD = 17
 MIGRACIONES = {
     2: "002_roles_y_creditos.sql",
     3: "003_equipos.sql",
@@ -25,6 +25,7 @@ MIGRACIONES = {
     14: "014_compras_a_proveedor.sql",
     15: "015_datos_del_proveedor.sql",
     16: "016_fecha_de_entrega.sql",
+    17: "017_gamas_y_clases.sql",
 }
 
 
@@ -59,9 +60,11 @@ def inicializar_bd():
         ).fetchone()
         if not tiene_tablas:
             ejecutar_script(con, RUTA_SCRIPT)
+            recalcular_gamas(con)
             return
         version = con.execute("PRAGMA user_version").fetchone()[0]
         if version >= VERSION_BD:
+            recalcular_gamas(con)
             return
         # Algunas migraciones rehacen tablas que otras referencian: mientras migra se apagan las
         # llaves foráneas (así lo pide SQLite) y al terminar se revisa que todo siga bien enlazado.
@@ -72,3 +75,15 @@ def inicializar_bd():
         con.execute("PRAGMA foreign_keys = ON")
         if con.execute("PRAGMA foreign_key_check").fetchone():
             raise RuntimeError("La migración dejó registros con referencias rotas")
+        recalcular_gamas(con)
+
+
+def recalcular_gamas(con: sqlite3.Connection) -> None:
+    """La gama de cada auto depende de sus años: al arrancar se vuelve a calcular la de todos."""
+    from gamas import clasificar
+
+    filas = con.execute("SELECT id, marca, modelo, anio, transmision, categoria FROM vehiculos").fetchall()
+    for fila in filas:
+        gama = clasificar(fila["marca"], fila["modelo"], fila["anio"], fila["transmision"])["categoria"]
+        if gama != fila["categoria"]:
+            con.execute("UPDATE vehiculos SET categoria = ? WHERE id = ?", (gama, fila["id"]))

@@ -41,17 +41,22 @@ def nuevo_mecanico_con_cuenta(cliente, recepcion, admin, entrar):
     return ficha, entrar(cliente, usuario, "secreto123")
 
 
+# Con qué auto sale cada gama (se calcula sola con la marca y el modelo)
+AUTO_DE_GAMA = {"estandar": ("Toyota", "Yaris"), "premium": ("Toyota", "RAV4"), "lujo": ("BMW", "X5")}
+
+
 def nuevo_vehiculo(cliente, recepcion, categoria="estandar"):
     dueno = crear(cliente, recepcion, "/clientes", {"nombre": "Dueño de prueba", "telefono": "9999-0000"})
     datos = {
         "placa": f"MEC-{next(numeros):04d}",
-        "marca": "Toyota",
-        "modelo": "Yaris",
+        "marca": AUTO_DE_GAMA[categoria][0],
+        "modelo": AUTO_DE_GAMA[categoria][1],
         "anio": 2020,
         "cliente_id": dueno["id"],
-        "categoria": categoria,
     }
-    return crear(cliente, recepcion, "/vehiculos", datos)
+    vehiculo = crear(cliente, recepcion, "/vehiculos", datos)
+    assert vehiculo["categoria"] == categoria
+    return vehiculo
 
 
 def nueva_orden(cliente, recepcion, mecanico_id, vehiculo_id):
@@ -156,10 +161,11 @@ def test_conserva_trabajos_que_ya_tenia(cliente, recepcion, admin, entrar):
     ficha, _ = nuevo_mecanico_con_cuenta(cliente, recepcion, admin, entrar)
     vehiculo = nuevo_vehiculo(cliente, recepcion)
     orden = nueva_orden(cliente, recepcion, ficha["id"], vehiculo["id"])
-    # El auto cambia a lujo después de asignado: la orden se puede seguir editando
-    cambio = {k: vehiculo[k] for k in ("placa", "marca", "modelo", "anio", "cliente_id")}
-    r = cliente.put(f"/vehiculos/{vehiculo['id']}", json={**cambio, "categoria": "lujo"}, headers=admin)
+    # El auto pasa a ser de lujo después de asignado: la orden se puede seguir editando
+    cambio = {k: vehiculo[k] for k in ("placa", "anio", "cliente_id")}
+    r = cliente.put(f"/vehiculos/{vehiculo['id']}", json={**cambio, "marca": "Lexus", "modelo": "RX"}, headers=admin)
     assert r.status_code == 200
+    assert r.json()["categoria"] == "lujo"
     datos = {"vehiculo_id": vehiculo["id"], "mecanico_id": ficha["id"], "diagnostico": "Actualizado"}
     assert cliente.put(f"/ordenes/{orden['id']}", json=datos, headers=recepcion).status_code == 200
 

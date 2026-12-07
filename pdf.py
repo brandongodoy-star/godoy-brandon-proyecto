@@ -464,7 +464,7 @@ def factura_pdf(f: dict) -> bytes:
     _seccion(doc, "Cliente y vehículo", [
         ("Cliente", f"{f['cliente']} · {f['telefono']}"),
         ("Vehículo", f"{f['placa']} · {f['marca']} {f['modelo']} {f['anio']}"),
-        ("Clase de auto", f"{f['escala']} · {f['transmision']}"),
+        ("Gama y clase de auto", f"{f['escala']} · {f['transmision']}"),
     ])
     _seccion(doc, "El trabajo", [
         ("Proyecto", f"#{f['id']} · {f['estado']}"),

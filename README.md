@@ -106,7 +106,7 @@ Al marcar el trabajo como listo, el líder pierde estos permisos. Los miembros p
 
 Cuando el líder culmina un proyecto, recepción lo califica en **Puntuaciones**, antes o después de entregar el vehículo: la entrega no depende de la calificación. El líder gana o pierde los créditos de esa calificación. Cada acompañante recibe la mitad según la calificación de recepción y la otra mitad según lo calificó su líder. Los autos más valiosos valen más:
 
-| Calificación | Significa | Estándar | Premium | Lujo |
+| Calificación | Significa | Gama baja | Gama media | Gama de lujo |
 |---|---|---|---|---|
 | Excelente | Quedó perfecto y a tiempo | +20 | +30 | +40 |
 | Bueno | Cumplió con lo esperado | +10 | +15 | +20 |
@@ -117,13 +117,24 @@ Los créditos nunca bajan de 0. Con más créditos el mecánico sube de nivel y 
 
 | Nivel | Desde | Autos que puede trabajar |
 |---|---|---|
-| Aprendiz | 0 | Estándar |
-| Técnico | 100 | Estándar y Premium |
-| Maestro | 250 | Estándar, Premium y Lujo |
+| Aprendiz | 0 | Gama baja |
+| Técnico | 100 | Gama baja y media |
+| Maestro | 250 | Todas, hasta la gama de lujo |
 
-Por ejemplo, en un auto estándar que recepción califica «Bueno» (+10), un acompañante que su líder calificó «Excelente» (+20) gana (10 + 20) / 2 = 15.
+Por ejemplo, en un auto de gama baja que recepción califica «Bueno» (+10), un acompañante que su líder calificó «Excelente» (+20) gana (10 + 20) / 2 = 15.
 
-Recepción no puede poner como líder a un mecánico con menos nivel que la categoría del auto. Si baja de nivel, conserva los trabajos que ya tenía. Las reglas están en `creditos.py`.
+Recepción no puede poner como líder a un mecánico con menos nivel que la gama del auto. Si baja de nivel, conserva los trabajos que ya tenía. Las reglas están en `creditos.py`.
+
+### Gama y clase de cada auto
+
+Cada vehículo tiene una **clase de auto**: mecánico (de cambios), automático, semiautomático (CVT o doble embrague), eléctrico o híbrido. Su **gama** (baja, media o de lujo) no se elige a mano: `gamas.py` la calcula con los datos del auto.
+
+1. **Marca:** las de lujo (BMW, Mercedes-Benz, Audi, Lexus, Porsche, Tesla…) siempre son de gama de lujo.
+2. **Modelo:** en las demás marcas, algunos modelos suben de gama. Land Cruiser, Prado o Patrol son de lujo. Camionetas y sedanes medianos (Hilux, RAV4, CR-V, Tucson, Camry…) son de gama media. El resto es de gama baja.
+3. **Clase:** un eléctrico o híbrido de gama baja sube a gama media.
+4. **Años:** con más de 15 años baja un escalón. Uno de marca de lujo nunca baja de gama media.
+
+Mientras se llena el formulario se ve la gama que tendrá el auto y por qué. Al arrancar, la API recalcula la gama de todos los autos, porque cambia con los años. Donde aparece un auto (tablero, tarjetas, cobros, el asistente o el PDF) se muestran su gama y su clase.
 
 **Disponibilidad:** un mecánico trabaja en un solo proyecto activo («recibido» o «en reparación») a la vez. Al armar un proyecto, los que ya están en otro aparecen como **No disponible (proyecto #N)** y la API no deja asignarlos. Al culminar su proyecto vuelven a estar disponibles.
 
@@ -149,7 +160,7 @@ Recepción (y administración) tiene más poder que los mecánicos:
 
 | Sección | Qué hace |
 |---|---|
-| **Proyectos** | Proyectos de trabajo: vehículo, datos del cliente, problema, **indicaciones del cliente** (los mecánicos también las ven) y **fecha límite de entrega** (la que pide el cliente, o «No especificó»). Al elegir el vehículo, el formulario marca solo la **escala del trabajo** (Estándar, Premium o Lujo); si se toca una escala, la lista de vehículos muestra solo los de esa escala. Las tarjetas avisan si la entrega está cerca o vencida. El tablero es **de la semana**: cada columna (con su ícono) muestra 3 proyectos, primero los que hay que entregar antes, y **«+X proyectos»** abre la columna completa como **baraja de cartas** con una **cinta** abajo para subir cualquiera al frente. Los entregados se quedan hasta el domingo y luego pasan al **Historial**, por año y mes (y por **década** cuando ya hay diez años). Debajo del tablero, **Retrasados e importantes** junta los proyectos vencidos y los que vencen en los próximos dos días. **Entregar vehículo** cobra en ese momento: ya pagado, solo se entrega; con abonos, se cobra lo que falta; sin pagos, se cobra todo (efectivo, tarjeta o transferencia). En todos los formularios, al completar un campo o con Enter el cursor pasa solo al siguiente. Los mecánicos se eligen en dos apartados con buscador: **Líder** y **Acompañantes**. Al abrir un proyecto se ven su costo, lo pagado, el saldo, los problemas que surgieron y un botón para mandar un mensaje a su equipo. |
+| **Proyectos** | Proyectos de trabajo: vehículo, datos del cliente, problema, **indicaciones del cliente** (los mecánicos también las ven) y **fecha límite de entrega** (la que pide el cliente, o «No especificó»). Al elegir el vehículo, el formulario marca solo la **gama del auto** (baja, media o de lujo); si se toca una gama, la lista de vehículos muestra solo los de esa gama. Las tarjetas avisan si la entrega está cerca o vencida. El tablero es **de la semana**: cada columna (con su ícono) muestra 3 proyectos, primero los que hay que entregar antes, y **«+X proyectos»** abre la columna completa como **baraja de cartas** con una **cinta** abajo para subir cualquiera al frente. Los entregados se quedan hasta el domingo y luego pasan al **Historial**, por año y mes (y por **década** cuando ya hay diez años). Debajo del tablero, **Retrasados e importantes** junta los proyectos vencidos y los que vencen en los próximos dos días. **Entregar vehículo** cobra en ese momento: ya pagado, solo se entrega; con abonos, se cobra lo que falta; sin pagos, se cobra todo (efectivo, tarjeta o transferencia). En todos los formularios, al completar un campo o con Enter el cursor pasa solo al siguiente. Los mecánicos se eligen en dos apartados con buscador: **Líder** y **Acompañantes**. Al abrir un proyecto se ven su costo, lo pagado, el saldo, los problemas que surgieron y un botón para mandar un mensaje a su equipo. |
 | **Bandeja** | Recibe lo que mandan los mecánicos: **peticiones de material** («Aceptar y enviar» descuenta el material del almacén, lo agrega al proyecto, crea la tarea para que un auxiliar lo lleve al taller del mecánico y le manda «Producto enviado» con el botón **Recibido**; o rechazar con un motivo), **reportes** (en los del líder, recepción decide cuántos créditos bajar al reportado) y **avisos** (trabajo listo, problemas que surgieron). En **Mensajes**, arriba están los **mensajes nuevos** de los mecánicos (se responden o se marcan como leídos) y abajo el **historial**: una conversación por mecánico con todo lo enviado y recibido, del más viejo al más nuevo, con buscador y filtro (todos, recibidos o enviados). Nada se borra al leerlo. |
 | **Cobros** | Total, pagado y saldo de cada proyecto. **Registrar pago** abre una ventana con tres opciones: **producto individual** (venta de un repuesto suelto del almacén), **trabajo de taller** (pago de un proyecto) o **pago anticipado**. Un trabajo **solo se cobra cuando está listo** (o ya entregado); mientras está «recibido» o «en reparación» solo acepta anticipos. Los **pagos anticipados** están en la pestaña **Anticipos** de Cobros: los adelantos registrados y los proyectos activos que todavía pueden recibir uno. La deuda corre desde que el trabajo quedó listo: al cumplir un mes sin pagar se marca **«1 mes de retraso»** (y así cada mes), la fila se resalta en rojo y aparece en **Pagos retrasados**, con los más atrasados primero. En **Historial por mes** los cobros quedan guardados por año y por mes (al pasar diciembre empieza un año nuevo). Las demás pestañas usan los mismos **desplegables por año y mes**, con el total de cada uno y la fecha y hora del último pago. Ese desplegable es el mismo en todo lo que se guarda: proyectos entregados, movimientos, puntuaciones, mensajes, avisos, reportes, traslados, entregas, pedidos y cierres de caja; lo pendiente queda siempre a la vista. Un **buscador** filtra mientras se escribe en cualquier pestaña. Cada proyecto tiene su **factura en PDF** (ícono de factura): cliente, vehículo, diagnóstico, equipo, problemas que surgieron, repuestos, mano de obra, pagos y saldo. Al cobrar un trabajo no hay que elegir el tipo: si aún no está listo se registra como anticipo y, si ya está listo, como pago; se puede pagar el saldo completo, la mitad o abonar cualquier monto. En cada pago, anticipo o venta se piden los datos de quien paga (nombres, apellidos, identidad y correo opcional) y la forma de pago: con **tarjeta**, la marca, los últimos 4 dígitos, el titular y el número de autorización (nunca el número completo ni el código de seguridad); con **transferencia**, el banco y la referencia. Solo administración puede anular un pago. |
 | **Historial de cobros** | Archivo de todos los cobros, cada uno con su **factura en PDF** (imprimir, ver o descargar). Los cobros se ven **por mes**; al terminar un mes el sistema lo archiva solo con sus totales, su PDF y su Excel, y al terminar diciembre archiva el **año completo** (si se anula un cobro archivado, su mes y su año se rehacen). Arriba, una **búsqueda global** encuentra un cobro en cualquier año por factura, cliente, identidad, placa, concepto, forma de pago, monto o fecha. Al registrar un cobro sale una ventana con la factura lista para **imprimir**. La factura es un documento interno: no sustituye a la factura fiscal del SAR. |
@@ -160,7 +171,7 @@ Recepción (y administración) tiene más poder que los mecánicos:
 | **Movimientos** | Historial de todo lo que mueve dinero o material: pagos, anticipos, pagos anulados, ventas de repuestos, solicitudes aceptadas y repuestos usados o devueltos en los proyectos, con fecha, proyecto, cantidad, monto y quién lo hizo. Se filtra por tipo y se busca. |
 | **Almacén** | Inventario de repuestos. Con «Enviar» se manda material a un proyecto activo: se descuenta del almacén y se suma al costo. |
 | **Puntuaciones** | Los **líderes por calificar** (proyectos listos o entregados), con los resultados que dieron a cada acompañante, y el **historial** de todas las puntuaciones. También el ranking de mecánicos y el **ajuste manual de créditos** (enteros de -100 a 100, con motivo y proyecto opcional). |
-| **Vehículos** | Registro de vehículos **organizado por escala de trabajo**, con su **clase de auto** (mecánico de cambios, automático, eléctrico o híbrido) (Estándar, Premium, Lujo), con pestañas para filtrar. Con el reloj se abre su **historial**: todos sus proyectos, cuánto se ha gastado y cuánto se debe. |
+| **Vehículos** | Registro de vehículos **organizado por gama** (baja, media o de lujo, calculada sola) o por **clase de auto** (mecánico, automático, semiautomático, eléctrico o híbrido), con pestañas para filtrar. Con el reloj se abre su **historial**: todos sus proyectos, cuánto se ha gastado y cuánto se debe. |
 | **Clientes** | Organizados por la **escala de trabajo de sus autos** (la más alta si tiene varios); los que aún no tienen vehículo van aparte. |
 
 El cobro del trabajo empieza cuando el líder lo marca listo; antes, el cliente solo puede dejar anticipos. Entregar un proyecto con saldo pendiente es posible: el sistema avisa cuánto debe el cliente, y el saldo queda en Cobros.
@@ -178,7 +189,7 @@ En todas las páginas, el botón **«i»** del encabezado (o la tecla **?**) abr
 
 La página pide sus archivos con un número de versión (`app.js?v=19`). Si se cambian, hay que subir ese número en `index.html` para que los navegadores bajen la versión nueva.
 
-Tiene modo claro u oscuro y diseño adaptado al celular. La sesión se guarda solo mientras la pestaña esté abierta.
+Tiene modo oscuro (con luces de neón) y un modo claro propio, con colores sobrios y sin brillos. Las gráficas se animan al aparecer, y las tablas y tarjetas que no están dentro de un bloque entran con una animación suave. El diseño se adapta al celular. La sesión se guarda solo mientras la pestaña esté abierta.
 
 ## Módulos
 
