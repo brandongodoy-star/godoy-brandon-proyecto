@@ -10,9 +10,9 @@
   --texto: #171717;
   --texto-suave: #525256;
   --texto-tenue: #6c6c72;
-  --acento: #b65a1e;
-  --acento-texto: #a24c15;
-  --acento-suave: #f7ece4;
+  --acento: #c2410c;
+  --acento-texto: #c2410c;
+  --acento-suave: #fbeee7;
   --sobre-acento: #ffffff;
   --lateral: #18181a;
   --lateral-texto: #c4c4c8;
@@ -50,8 +50,8 @@
     --texto: #ededed;
     --texto-suave: #a8a8ad;
     --texto-tenue: #8c8c92;
-    --acento: #e07b39;
-    --acento-texto: #eb9a5e; --sobre-acento: #1c1008;
+    --acento: #f76707;
+    --acento-texto: #ff922b; --sobre-acento: #1c1008;
     --acento-suave: #2c211a;
     --lateral: #0f0f10;
     --lateral-texto: #b0b0b5;
@@ -82,8 +82,8 @@
   --texto: #ededed;
   --texto-suave: #a8a8ad;
   --texto-tenue: #8c8c92;
-  --acento: #e07b39;
-  --acento-texto: #eb9a5e; --sobre-acento: #1c1008;
+  --acento: #f76707;
+  --acento-texto: #ff922b; --sobre-acento: #1c1008;
   --acento-suave: #2c211a;
   --lateral: #0f0f10;
   --lateral-texto: #b0b0b5;
@@ -182,7 +182,7 @@ a { color: inherit; }
   padding: 40px 48px 0; color: #fff; background: #0b0a12;
 }
 .login-marca .logo { gap: 14px; font-size: 28px; letter-spacing: -0.02em; }
-.login-marca .logo-icono { width: 60px; height: 60px; border-radius: 14px; background: #1c1008; color: #eb9a5e; }
+.login-marca .logo-icono { width: 60px; height: 60px; border-radius: 14px; background: #1c1008; color: #ff922b; }
 .login-marca .logo-icono .icono { width: 40px; height: 40px; }
 .login-marca h1 { max-width: 13em; font-size: clamp(32px, 4vw, 60px); line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; }
 .escena { flex: 1; min-height: 0; width: calc(100% + 64px); margin: 0 -32px; overflow: visible; }
@@ -193,7 +193,7 @@ a { color: inherit; }
 .formulario-acceso { display: grid; gap: 20px; margin: 24px 0 12px; }
 .formulario-acceso input { min-height: 52px; padding: 8px 16px; font-size: 16px; background: color-mix(in srgb, var(--texto) 5%, transparent); }
 .formulario-acceso .campo input:focus { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 0 22px color-mix(in srgb, var(--neon) 40%, transparent); }
-.formulario-acceso .boton-primario { color: #1c0a12; background: linear-gradient(90deg, #e07b39, #e8b48a, #e07b39) 0 0 / 200% 100%; box-shadow: 0 0 28px rgba(224, 123, 57, 0.22); animation: correr-color 6s linear infinite; }
+.formulario-acceso .boton-primario { color: #1c0a12; background: linear-gradient(90deg, #ff7a1a, #ff5fa2, #ff7a1a) 0 0 / 200% 100%; box-shadow: 0 0 28px rgba(255, 95, 130, 0.35); animation: correr-color 6s linear infinite; }
 @keyframes correr-color { to { background-position: -200% 0; } }
 .formulario-acceso .boton { min-height: 52px; margin-top: 4px; font-size: 16px; }
 .campo-clave { position: relative; }
@@ -205,20 +205,20 @@ a { color: inherit; }
 /* Llave inglesa detrás del nombre: se mide en «em» para crecer con la letra */
 .con-llave { position: relative; isolation: isolate; display: flex; align-items: center; white-space: nowrap; }
 .llave { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; }
-.login-marca .con-llave { --llave-detalle: #e07b39; width: 10.36em; height: 2.714em; margin: -8px 0 -8px -40px; padding-left: 1.6em; color: #fff; }
-.login-marca .llave { fill: #17131f; stroke: #e07b39; stroke-width: 2; }
+.login-marca .con-llave { --llave-detalle: #f76707; width: 10.36em; height: 2.714em; margin: -8px 0 -8px -40px; padding-left: 1.6em; color: #fff; }
+.login-marca .llave { fill: #17131f; stroke: #ff7a1a; stroke-width: 2; }
 /* El borde separa el logo de la llave */
-.login-marca .logo-icono { position: relative; z-index: 1; box-shadow: 0 0 0 2px #e07b39, 0 0 24px rgba(224, 123, 57, 0.45); }
+.login-marca .logo-icono { position: relative; z-index: 1; box-shadow: 0 0 0 2px #ff7a1a, 0 0 24px rgba(255, 122, 26, 0.45); }
 
 :root[data-theme="dark"] .login { --fondo-acceso: #0f0e17; --brillo-titulo: 0 0 28px color-mix(in srgb, var(--neon) 70%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .login { --fondo-acceso: #0f0e17; --brillo-titulo: 0 0 28px color-mix(in srgb, var(--neon) 70%, transparent); } }
 
 /* Neón: un solo color que va cambiando despacio y que comparten el auto, el título y los campos */
-@property --neon { syntax: "<color>"; inherits: true; initial-value: #eb9a5e; }
+@property --neon { syntax: "<color>"; inherits: true; initial-value: #22d3ee; }
 /* A pasos: cambia unas 6 veces por segundo, para no repintar la pantalla en cada cuadro */
 .login { animation: neon 14s steps(30) infinite; }
-@keyframes neon { 0%, 100% { --neon: #eb9a5e; } 35% { --neon: #d9a05b; } 70% { --neon: #e8b48a; } }
-.login-marca::before { content: ""; position: absolute; inset: -20%; background: radial-gradient(38% 34% at 30% 78%, color-mix(in srgb, var(--neon) 26%, transparent), transparent), radial-gradient(34% 30% at 82% 22%, rgba(224, 123, 57, 0.2), transparent); animation: flotar 12s ease-in-out infinite alternate; }
+@keyframes neon { 0%, 100% { --neon: #22d3ee; } 35% { --neon: #a78bfa; } 70% { --neon: #ff5fa2; } }
+.login-marca::before { content: ""; position: absolute; inset: -20%; background: radial-gradient(38% 34% at 30% 78%, color-mix(in srgb, var(--neon) 26%, transparent), transparent), radial-gradient(34% 30% at 82% 22%, rgba(255, 122, 26, 0.2), transparent); animation: flotar 12s ease-in-out infinite alternate; }
 .login-marca > * { position: relative; }
 @keyframes flotar { from { transform: translate(-3%, 2%); } to { transform: translate(6%, -5%); } }
 .tubos, .tubo { fill: none; stroke: var(--neon); stroke-linecap: round; stroke-linejoin: round; }
@@ -226,7 +226,7 @@ a { color: inherit; }
 .tubos :nth-child(2) { stroke-width: 8; opacity: 0.28; }
 .tubos :nth-child(3) { stroke-width: 3; }
 .tubo { stroke-width: 4; }
-.piso { fill: none; stroke: #e07b39; stroke-width: 3; }
+.piso { fill: none; stroke: #ff7a1a; stroke-width: 3; }
 .faro-auto { fill: #fff3bf; }
 
 /* Escena en bucle: todas las partes duran lo mismo, así el auto, las ruedas, el elevador y las luces van juntos.
@@ -243,7 +243,7 @@ a { color: inherit; }
 .fondo-taller { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .luz-lampara { animation: titilar 7s linear infinite; }
 .letrero { animation: titilar 4.6s linear infinite; }
-.letrero text { font: 600 30px var(--fuente); fill: #f6dcc6; stroke: rgba(232, 180, 138, 0.35); stroke-width: 7; paint-order: stroke; }
+.letrero text { font: 600 30px var(--fuente); fill: #ffd6e7; stroke: rgba(255, 95, 162, 0.35); stroke-width: 7; paint-order: stroke; }
 .chispas { fill: none; stroke: #ffe066; stroke-width: 4.5; stroke-linecap: round; opacity: 0; animation: chispas var(--ciclo) infinite; }
 .chispa { animation: chispa 0.5s var(--espera) ease-out infinite; }
 .intermitente { opacity: 0; }
@@ -280,7 +280,7 @@ a { color: inherit; }
 
 /* ===================== Estructura ===================== */
 /* El menú siempre es oscuro: usa el naranja claro en los dos temas */
-.lateral { --acento: #e07b39; --sobre-acento: #1c1008; }
+.lateral { --acento: #f76707; --sobre-acento: #1c1008; }
 .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
 .logo-icono { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--acento); color: var(--sobre-acento); }
 .logo-icono .icono { width: 22px; height: 22px; fill: currentColor; stroke: none; }
@@ -1605,7 +1605,7 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 :root[data-theme="dark"] { --turquesa: #4fc3c7; --registros: #f783ac; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --turquesa: #4fc3c7; --registros: #f783ac; } }
 
-.lateral { --seccion: #e07b39; }
+.lateral { --seccion: #f76707; }
 .grupo-menu:has([data-grupo-menu="dinero"]) { --seccion: #4cc38a; }
 .grupo-menu:has([data-grupo-menu="inventario"]) { --seccion: #6ea8fe; }
 .grupo-menu:has([data-grupo-menu="registros"]) { --seccion: #f783ac; }
@@ -1724,12 +1724,12 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 }
 
 /* ===================== Acceso: adornos, enlaces y recuperar la contraseña ===================== */
-.login-panel { isolation: isolate; overflow-x: hidden; background: radial-gradient(45% 40% at 50% 42%, rgba(224, 123, 57, 0.07), transparent 70%), var(--fondo-acceso, var(--superficie)); }
+.login-panel { isolation: isolate; overflow-x: hidden; background: radial-gradient(45% 40% at 50% 42%, rgba(255, 122, 26, 0.07), transparent 70%), var(--fondo-acceso, var(--superficie)); }
 .adornos-login { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .engrane { position: absolute; fill: none; stroke-width: 1.4; stroke-linejoin: round; pointer-events: none; animation: girar-engrane 48s linear infinite; }
 .engrane-grande { top: -110px; right: -110px; width: 300px; stroke: var(--neon); opacity: 0.32; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--neon) 60%, transparent)); }
-.engrane-chico { top: 190px; right: clamp(6px, calc((100% - 400px) / 2 - 104px), 85px); width: 90px; stroke: #e07b39; opacity: 0.38; animation-duration: 22s; animation-direction: reverse; }
-.engrane-abajo { bottom: -90px; left: -80px; width: 230px; stroke: #d9a05b; opacity: 0.26; animation-duration: 36s; animation-direction: reverse; }
+.engrane-chico { top: 190px; right: clamp(6px, calc((100% - 400px) / 2 - 104px), 85px); width: 90px; stroke: #ff7a1a; opacity: 0.38; animation-duration: 22s; animation-direction: reverse; }
+.engrane-abajo { bottom: -90px; left: -80px; width: 230px; stroke: #a78bfa; opacity: 0.26; animation-duration: 36s; animation-direction: reverse; }
 @keyframes girar-engrane { to { transform: rotate(1turn); } }
 .tarjeta-login { position: relative; }
 
@@ -1752,7 +1752,7 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 .mensaje-exito { color: var(--listo); }
 /* Botones del acceso: el texto va centrado */
 .tarjeta-login .boton-bloque { justify-content: center; font-weight: 700; }
-#paso-recuperar .boton-primario { color: #1c0a12; background: linear-gradient(90deg, #e07b39, #e8b48a, #e07b39) 0 0 / 200% 100%; box-shadow: 0 0 28px rgba(224, 123, 57, 0.22); animation: correr-color 6s linear infinite; }
+#paso-recuperar .boton-primario { color: #1c0a12; background: linear-gradient(90deg, #ff7a1a, #ff5fa2, #ff7a1a) 0 0 / 200% 100%; box-shadow: 0 0 28px rgba(255, 95, 130, 0.35); animation: correr-color 6s linear infinite; }
 
 /* Recepción → Reparación → Entrega: se enciende la etapa que va pasando el auto de la escena */
 .ruta-taller { position: absolute; bottom: 26px; left: 50%; display: flex; align-items: center; margin: 0; padding: 0; list-style: none; transform: translateX(-50%); white-space: nowrap; }
@@ -1763,9 +1763,9 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 .ruta-taller li:nth-child(1) { animation: etapa-recepcion 12s infinite; }
 .ruta-taller li:nth-child(2) { animation: etapa-reparacion 12s infinite; }
 .ruta-taller li:nth-child(3) { animation: etapa-entrega 12s infinite; }
-@keyframes etapa-recepcion { 0%, 20% { color: var(--texto); border-color: #e07b39; box-shadow: 0 0 14px color-mix(in srgb, #e07b39 var(--brillo-etapa, 40%), transparent); } 24%, 100% { color: var(--texto-tenue); border-color: var(--borde); box-shadow: none; } }
+@keyframes etapa-recepcion { 0%, 20% { color: var(--texto); border-color: #ff7a1a; box-shadow: 0 0 14px color-mix(in srgb, #ff7a1a var(--brillo-etapa, 40%), transparent); } 24%, 100% { color: var(--texto-tenue); border-color: var(--borde); box-shadow: none; } }
 /* Reparación se llena de color cuando llegan las luces de la escena, y se vacía cuando el auto baja */
-.ruta-taller li:nth-child(2) { background: linear-gradient(90deg, color-mix(in srgb, var(--neon) 22%, transparent), color-mix(in srgb, #e8b48a 14%, transparent)) no-repeat left / 0% 100%, var(--fondo-acceso, var(--superficie)); }
+.ruta-taller li:nth-child(2) { background: linear-gradient(90deg, color-mix(in srgb, var(--neon) 22%, transparent), color-mix(in srgb, #ff5fa2 14%, transparent)) no-repeat left / 0% 100%, var(--fondo-acceso, var(--superficie)); }
 @keyframes etapa-reparacion {
   0%, 24% { color: var(--texto-tenue); border-color: var(--borde); box-shadow: none; background-size: 0% 100%, auto; }
   27.5%, 69% { color: var(--texto); border-color: var(--tinta, var(--neon)); box-shadow: 0 0 16px color-mix(in srgb, var(--neon) var(--brillo-etapa, 40%), transparent); background-size: 100% 100%, auto; }
@@ -1832,7 +1832,7 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 :root[data-theme="dark"] .login { --tinta: var(--neon); --fuerza-engrane: 1; --grosor-engrane: 1.4; --luz-color: 55%; --estela: 70%; --relleno-a: 22%; --relleno-b: 14%; --mezcla-titulo: 25%; --borde-reloj: 35%; --halo: 0%; --brillo-etapa: 40%; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .login { --tinta: var(--neon); --fuerza-engrane: 1; --grosor-engrane: 1.4; --luz-color: 55%; --estela: 70%; --relleno-a: 22%; --relleno-b: 14%; --mezcla-titulo: 25%; --borde-reloj: 35%; --halo: 0%; --brillo-etapa: 40%; } }
 .tarjeta-login h2 { color: color-mix(in srgb, var(--tinta) var(--mezcla-titulo), var(--texto)); }
-.login-panel { background: radial-gradient(40% 32% at 85% 8%, color-mix(in srgb, var(--neon) var(--halo), transparent), transparent 70%), radial-gradient(45% 40% at 50% 42%, rgba(224, 123, 57, 0.07), transparent 70%), var(--fondo-acceso, var(--superficie)); }
+.login-panel { background: radial-gradient(40% 32% at 85% 8%, color-mix(in srgb, var(--neon) var(--halo), transparent), transparent 70%), radial-gradient(45% 40% at 50% 42%, rgba(255, 122, 26, 0.07), transparent 70%), var(--fondo-acceso, var(--superficie)); }
 .engrane { stroke-width: var(--grosor-engrane); }
 .engrane-grande { stroke: var(--tinta); opacity: calc(0.32 * var(--fuerza-engrane)); }
 .engrane-chico { opacity: calc(0.38 * var(--fuerza-engrane)); }
@@ -1842,7 +1842,7 @@ button.estacion:hover::before, a.estacion:hover::before { left: 8%; right: 8%; b
 .reloj-login .icono { color: var(--tinta); }
 .luz-viaje { background: color-mix(in srgb, var(--color) var(--luz-color), #fff); }
 .luz-viaje::before { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color) var(--estela), transparent)); }
-.ruta-taller li:nth-child(2) { background: linear-gradient(90deg, color-mix(in srgb, var(--neon) var(--relleno-a), transparent), color-mix(in srgb, #e8b48a var(--relleno-b), transparent)) no-repeat left / 0% 100%, var(--fondo-acceso, var(--superficie)); }
+.ruta-taller li:nth-child(2) { background: linear-gradient(90deg, color-mix(in srgb, var(--neon) var(--relleno-a), transparent), color-mix(in srgb, #ff5fa2 var(--relleno-b), transparent)) no-repeat left / 0% 100%, var(--fondo-acceso, var(--superficie)); }
 /* Con los engranes más marcados, el botón de tema lleva fondo para que su texto se lea */
 @media (min-width: 861px) { .barra-login .boton-tema { background: color-mix(in srgb, var(--fondo-acceso, var(--superficie)) 90%, transparent); } }
 
@@ -1860,10 +1860,10 @@ g.tablero { stroke: var(--neon); opacity: 0.6; } /* el tablero de herramientas d
 /* ===================== Estilo espejo: superficies de vidrio sobre un fondo de luces suaves ===================== */
 :root {
   --vidrio: color-mix(in srgb, var(--superficie) 76%, transparent); --reflejo: rgba(255, 255, 255, 0.75); --filo: rgba(255, 255, 255, 0.9);
-  --ambiente-1: rgba(224, 123, 57, 0.10); --ambiente-2: rgba(217, 160, 91, 0.13); --ambiente-3: rgba(232, 180, 138, 0.09);
+  --ambiente-1: rgba(247, 103, 7, 0.10); --ambiente-2: rgba(167, 139, 250, 0.13); --ambiente-3: rgba(34, 211, 238, 0.09);
 }
-:root[data-theme="dark"] { --vidrio: color-mix(in srgb, var(--superficie) 70%, transparent); --reflejo: rgba(255, 255, 255, 0.045); --filo: rgba(255, 255, 255, 0.07); --ambiente-1: rgba(224, 123, 57, 0.09); --ambiente-2: rgba(217, 160, 91, 0.10); --ambiente-3: rgba(232, 180, 138, 0.06); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --vidrio: color-mix(in srgb, var(--superficie) 70%, transparent); --reflejo: rgba(255, 255, 255, 0.045); --filo: rgba(255, 255, 255, 0.07); --ambiente-1: rgba(224, 123, 57, 0.09); --ambiente-2: rgba(217, 160, 91, 0.10); --ambiente-3: rgba(232, 180, 138, 0.06); } }
+:root[data-theme="dark"] { --vidrio: color-mix(in srgb, var(--superficie) 70%, transparent); --reflejo: rgba(255, 255, 255, 0.045); --filo: rgba(255, 255, 255, 0.07); --ambiente-1: rgba(247, 103, 7, 0.09); --ambiente-2: rgba(167, 139, 250, 0.10); --ambiente-3: rgba(34, 211, 238, 0.06); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --vidrio: color-mix(in srgb, var(--superficie) 70%, transparent); --reflejo: rgba(255, 255, 255, 0.045); --filo: rgba(255, 255, 255, 0.07); --ambiente-1: rgba(247, 103, 7, 0.09); --ambiente-2: rgba(167, 139, 250, 0.10); --ambiente-3: rgba(34, 211, 238, 0.06); } }
 /* Luces de fondo: quietas, detrás de todo; el vidrio las deja ver difuminadas */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -1875,14 +1875,14 @@ body::before {
 
 /* ===================== Panel lateral: vidrio oscuro con el color de cada sección ===================== */
 .lateral {
-  background: radial-gradient(120% 34% at 0% 0%, rgba(224, 123, 57, 0.16), transparent 62%), radial-gradient(90% 30% at 100% 100%, rgba(217, 160, 91, 0.12), transparent 64%),
+  background: radial-gradient(120% 34% at 0% 0%, rgba(247, 103, 7, 0.16), transparent 62%), radial-gradient(90% 30% at 100% 100%, rgba(167, 139, 250, 0.12), transparent 64%),
     linear-gradient(180deg, rgba(24, 22, 32, 0.86), rgba(12, 11, 17, 0.92));
   -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
   border-right: 1px solid rgba(255, 255, 255, 0.07); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03), 8px 0 32px -18px rgba(0, 0, 0, 0.6);
   scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 .lateral .logo { border-bottom: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent) bottom / 100% 1px no-repeat; }
-.lateral .logo-icono { box-shadow: 0 0 0 1px rgba(235, 154, 94, 0.5), 0 0 18px rgba(224, 123, 57, 0.45); }
+.lateral .logo-icono { box-shadow: 0 0 0 1px rgba(255, 146, 43, 0.5), 0 0 18px rgba(247, 103, 7, 0.45); }
 .barra-menu { border-bottom: 0; background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), transparent) bottom / 100% 1px no-repeat; }
 .todo-menu { background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 
@@ -1913,13 +1913,13 @@ body::before {
 
 /* ===================== Barra superior al día: más aire, formas del logo (cuadros redondeados) y vidrio ===================== */
 /* Línea de abajo: sale naranja del logo y sigue con el color de la sección */
-.lateral .logo { gap: 12px; font-size: 17px; letter-spacing: -0.01em; background: linear-gradient(90deg, transparent, rgba(224, 123, 57, 0.55)) bottom / 100% 1px no-repeat; }
+.lateral .logo { gap: 12px; font-size: 17px; letter-spacing: -0.01em; background: linear-gradient(90deg, transparent, rgba(247, 103, 7, 0.55)) bottom / 100% 1px no-repeat; }
 .lateral .logo-icono { width: 40px; height: 40px; border-radius: 11px; }
 .lateral .logo-icono .icono { width: 26px; height: 26px; }
 .encabezado.barra-superior { gap: 24px; border-bottom: 0; }
 .encabezado.barra-superior::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(224, 123, 57, 0.55), color-mix(in srgb, var(--seccion) 45%, transparent) 30%, color-mix(in srgb, var(--borde) 80%, transparent) 70%);
+  background: linear-gradient(90deg, rgba(247, 103, 7, 0.55), color-mix(in srgb, var(--seccion) 45%, transparent) 30%, color-mix(in srgb, var(--borde) 80%, transparent) 70%);
   box-shadow: 0 0 10px color-mix(in srgb, var(--seccion) 25%, transparent);
 }
 /* Título: azulejo lleno del color de la sección, como el del menú */
@@ -2245,8 +2245,8 @@ body::before {
   --texto: #1c2230;
   --texto-suave: #485062;
   --texto-tenue: #687083;
-  --acento: #b65a1e;
-  --acento-texto: #a24c15;
+  --acento: #b8460f;
+  --acento-texto: #a63f0d;
   --acento-suave: #f8ebe3;
   --recibido: #3d63ad;
   --recibido-suave: #e9eef8;
@@ -2266,11 +2266,11 @@ body::before {
   --sombra-alta: 0 16px 40px rgba(28, 34, 48, 0.14);
   /* Fondo: luces muy tenues, apenas un tinte */
   --vidrio: color-mix(in srgb, var(--superficie) 88%, transparent); --reflejo: rgba(255, 255, 255, 0.6); --filo: rgba(255, 255, 255, 0.8);
-  --ambiente-1: rgba(182, 90, 30, 0.05); --ambiente-2: rgba(61, 99, 173, 0.05); --ambiente-3: rgba(46, 118, 83, 0.04);
+  --ambiente-1: rgba(184, 70, 15, 0.05); --ambiente-2: rgba(61, 99, 173, 0.05); --ambiente-3: rgba(46, 118, 83, 0.04);
 
   /* Panel lateral claro, con los colores de cada sección más serenos */
   & .lateral {
-    --acento: #b65a1e; --sobre-acento: #ffffff; --seccion: #b65a1e;
+    --acento: #b8460f; --sobre-acento: #ffffff; --seccion: #b8460f;
     color: var(--texto-suave);
     background: linear-gradient(180deg, #ffffff, #f7f8fa);
     border-right: 1px solid var(--borde); box-shadow: 1px 0 0 rgba(28, 34, 48, 0.02);
