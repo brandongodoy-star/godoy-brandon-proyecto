@@ -487,8 +487,49 @@ EstadoPago = Literal["pendiente", "parcial", "pagado"]
 
 MarcaTarjeta = Literal["Visa", "Mastercard", "American Express", "Otra"]
 CORREO = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-# Identidad hondureña (0801-1990-12345), RTN o pasaporte: letras, números y guiones
-IDENTIDAD = r"^[0-9A-Za-z-]+$"
+# Cuántos municipios tiene cada departamento de Honduras (01 Atlántida … 18 Yoro).
+# La identidad y el RTN empiezan con el departamento y el municipio donde se inscribió la persona.
+MUNICIPIOS_HN = {
+    1: 8, 2: 10, 3: 21, 4: 23, 5: 12, 6: 16, 7: 19, 8: 28, 9: 6,
+    10: 17, 11: 4, 12: 19, 13: 28, 14: 16, 15: 23, 16: 28, 17: 9, 18: 11,
+}
+
+
+def _lugar_valido(digitos: str) -> None:
+    departamento, municipio = int(digitos[:2]), int(digitos[2:4])
+    if departamento not in MUNICIPIOS_HN:
+        raise ValueError(f"el departamento {digitos[:2]} no existe (va del 01 al 18)")
+    if not 1 <= municipio <= MUNICIPIOS_HN[departamento]:
+        raise ValueError(f"el municipio {digitos[2:4]} no existe en el departamento {digitos[:2]} "
+                         f"(va del 01 al {MUNICIPIOS_HN[departamento]:02d})")
+
+
+def identidad_hondurena(valor: str) -> str:
+    """Identidad (DNI) hondureña: 13 dígitos, departamento-municipio, año de inscripción y correlativo.
+    Se acepta con o sin guiones y se guarda como 0801-1990-12345."""
+    digitos = valor.replace("-", "").replace(" ", "")
+    if not digitos.isdigit() or len(digitos) != 13:
+        raise ValueError("la identidad debe tener 13 números, como 0801-1990-12345")
+    _lugar_valido(digitos)
+    anio = int(digitos[4:8])
+    if not 1900 <= anio <= date.today().year:
+        raise ValueError(f"el año {anio} de la identidad no es válido (va de 1900 a {date.today().year})")
+    if digitos[8:] == "00000":
+        raise ValueError("los últimos 5 números de la identidad no pueden ser 00000")
+    return f"{digitos[:4]}-{digitos[4:8]}-{digitos[8:]}"
+
+
+def rtn_hondureno(valor: str | None) -> str | None:
+    """RTN: 14 dígitos que empiezan con un departamento y municipio que existen. Se guarda sin guiones."""
+    if valor is None:
+        return None
+    digitos = valor.replace("-", "").replace(" ", "")
+    if not digitos:
+        return None
+    if not digitos.isdigit() or len(digitos) != 14:
+        raise ValueError("el RTN debe tener 14 números, como 0801-1990-123456")
+    _lugar_valido(digitos)
+    return digitos
 
 
 class DatosDePago(Entrada):
@@ -498,7 +539,7 @@ class DatosDePago(Entrada):
     metodo: MetodoPago
     pagador_nombres: str = Field(min_length=2, max_length=60)
     pagador_apellidos: str = Field(min_length=2, max_length=60)
-    pagador_identidad: str = Field(min_length=5, max_length=20, pattern=IDENTIDAD)
+    pagador_identidad: Annotated[str, AfterValidator(identidad_hondurena)] = Field(max_length=20)
     pagador_correo: str | None = Field(default=None, max_length=100, pattern=CORREO)
     tarjeta_marca: MarcaTarjeta | None = None
     tarjeta_ultimos4: str | None = Field(default=None, pattern=r"^\d{4}$")
@@ -507,15 +548,9 @@ class DatosDePago(Entrada):
     banco: str | None = Field(default=None, max_length=60)
     referencia: str | None = Field(default=None, max_length=60)
     # Para la factura del SAR: el RTN del cliente si lo pide (sin él, sale «Consumidor final»)
-    cliente_rtn: str | None = Field(default=None, pattern=r"^\d{14}$")
+    cliente_rtn: Annotated[str | None, AfterValidator(rtn_hondureno)] = Field(default=None, max_length=20)
     # Código de descuento: se canjea una sola vez
     codigo_descuento: str | None = Field(default=None, max_length=20)
-
-    @field_validator("cliente_rtn", mode="before")
-    @classmethod
-    def rtn_sin_guiones(cls, valor):
-        # «0801-1990-123456» o «0801 1990 123456» se guardan como 08011990123456
-        return valor.replace("-", "").replace(" ", "") or None if isinstance(valor, str) else valor
 
     @field_validator("codigo_descuento", mode="before")
     @classmethod

@@ -59,7 +59,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=121#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=123#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -456,6 +456,7 @@ function formularioValido(formulario, error) {
 // y en el último Enter envía el formulario.
 const CAMPO_LLENO = {
   pagador_identidad: /^\d{4}-\d{4}-\d{5}$/,
+  cliente_rtn: /^\d{4}-\d{4}-\d{6}$/,
   identidad: /^\d{4}-\d{4}-\d{5}$/,
   telefono: /^\d{4}-?\d{4}$/,
   placa: /^[A-Za-z]{3}-?\d{4}$/,
@@ -530,6 +531,48 @@ document.addEventListener("keydown", (evento) => {
   }
   if (control.type === "radio" && !control.checked) control.click();
   irAlSiguiente(control, { enviar: true });
+});
+
+// ===================== Identidad y RTN de Honduras =====================
+// Municipios de cada departamento (01 Atlántida … 18 Yoro): la identidad y el RTN empiezan con ellos
+const MUNICIPIOS_HN = [0, 8, 10, 21, 23, 12, 16, 19, 28, 6, 17, 4, 19, 28, 16, 23, 28, 9, 11];
+const DOCUMENTOS_HN = { pagador_identidad: { largo: 13, nombre: "La identidad" }, cliente_rtn: { largo: 14, nombre: "El RTN" } };
+
+/** Qué tiene mal una identidad (13 números) o un RTN (14); "" si está bien. */
+function problemaDocumento(digitos, { largo, nombre }) {
+  if (digitos.length !== largo) return `${nombre} lleva ${largo} números; van ${digitos.length}`;
+  const departamento = Number(digitos.slice(0, 2)), municipio = Number(digitos.slice(2, 4));
+  if (departamento < 1 || departamento > 18) return `El departamento ${digitos.slice(0, 2)} no existe: va del 01 al 18`;
+  if (municipio < 1 || municipio > MUNICIPIOS_HN[departamento]) {
+    return `El municipio ${digitos.slice(2, 4)} no existe en el departamento ${digitos.slice(0, 2)}: va del 01 al ${String(MUNICIPIOS_HN[departamento]).padStart(2, "0")}`;
+  }
+  if (largo === 13) {
+    const anio = Number(digitos.slice(4, 8)), actual = new Date().getFullYear();
+    if (anio < 1900 || anio > actual) return `El año ${digitos.slice(4, 8)} no es válido: va de 1900 a ${actual}`;
+    if (digitos.slice(8) === "00000") return "Los últimos 5 números no pueden ser 00000";
+  }
+  return "";
+}
+
+// Mientras se escribe: solo números, los guiones se ponen solos (0801-1990-12345) y se avisa qué está mal.
+// Va antes del salto automático para que este vea el valor ya con guiones.
+document.addEventListener("input", (evento) => {
+  const control = evento.target;
+  const documento = control instanceof HTMLInputElement && DOCUMENTOS_HN[control.name];
+  if (!documento) return;
+  const alFinal = control.selectionStart === control.value.length;
+  const digitos = control.value.replace(/\D/g, "").slice(0, documento.largo);
+  const conGuiones = [digitos.slice(0, 4), digitos.slice(4, 8), digitos.slice(8)].filter(Boolean).join("-");
+  if (alFinal && control.value !== conGuiones) control.value = conGuiones;
+  control.setCustomValidity(digitos ? problemaDocumento(digitos, documento) : "");
+  const ayuda = control.closest(".campo")?.querySelector(".ayuda");
+  if (ayuda) {
+    ayuda.dataset.original ??= ayuda.textContent;
+    // Mientras se está escribiendo no se regaña: el aviso sale con el número completo
+    const problema = digitos.length === documento.largo ? control.validationMessage : "";
+    ayuda.textContent = problema || ayuda.dataset.original;
+    ayuda.classList.toggle("negativo", Boolean(problema));
+  }
 });
 
 document.addEventListener("input", (evento) => {
@@ -1632,8 +1675,8 @@ function camposPagador() {
     { nombre: "pagador_nombres", etiqueta: "Nombres de quien paga", requerido: true, minlength: 2, maxlength: 60, autocompletar: "off" },
     { nombre: "pagador_apellidos", etiqueta: "Apellidos", requerido: true, minlength: 2, maxlength: 60, autocompletar: "off" },
     {
-      nombre: "pagador_identidad", etiqueta: "Identidad (ID)", requerido: true, minlength: 5, maxlength: 20, patron: "[0-9A-Za-z\\-]+",
-      autocompletar: "off", ayuda: "DNI 0801-1990-12345, RTN o pasaporte",
+      nombre: "pagador_identidad", etiqueta: "Identidad (ID)", requerido: true, maxlength: 15, patron: "\\d{4}-\\d{4}-\\d{5}", teclado: "numeric",
+      autocompletar: "off", ayuda: "13 números, como 0801-1990-12345",
     },
     { nombre: "pagador_correo", etiqueta: "Correo", tipo: "email", maxlength: 100, autocompletar: "off", ayuda: "Opcional, para enviarle la factura" },
   ];
@@ -1643,8 +1686,8 @@ function camposPagador() {
 function camposFactura() {
   return [
     {
-      nombre: "cliente_rtn", etiqueta: "RTN para la factura", maxlength: 16, patron: "[0-9\\- ]{14,16}", teclado: "numeric",
-      autocompletar: "off", ayuda: "Opcional, 14 dígitos. Sin RTN: «Consumidor final»",
+      nombre: "cliente_rtn", etiqueta: "RTN para la factura", maxlength: 16, patron: "\\d{4}-\\d{4}-\\d{6}", teclado: "numeric",
+      autocompletar: "off", ayuda: "Opcional, 14 números. Sin RTN: «Consumidor final»",
     },
     { nombre: "codigo_descuento", etiqueta: "¿Trae código de descuento?", maxlength: 20, patron: "[A-Za-z0-9\\-]{4,20}", autocompletar: "off", ayuda: "Se canjea una sola vez" },
   ];

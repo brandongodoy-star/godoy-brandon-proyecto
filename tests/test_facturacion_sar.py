@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from database import obtener_conexion
 from facturacion import desglose_isv, en_letras
 from main import app
+from modelos import identidad_hondurena, rtn_hondureno
 
 PAGADOR = {"pagador_nombres": "Sofía", "pagador_apellidos": "Núñez", "pagador_identidad": "0801-1999-12345", "metodo": "efectivo"}
 NUMERO = re.compile(r"^\d{3}-\d{3}-\d{2}-\d{8}$")
@@ -74,6 +75,48 @@ def test_la_factura_lleva_el_rtn_del_cliente(cliente, recepcion):
     factura = next(f for f in cliente.get("/facturacion/facturas", headers=recepcion).json() if f["venta_id"] == venta["id"])
     assert factura["cliente_rtn"] == "08011990123456"
     assert vender(cliente, recepcion, cliente_rtn="123").status_code == 400
+
+
+@pytest.mark.parametrize("identidad, guardada", [
+    ("0801-1990-12345", "0801-1990-12345"),
+    ("0801199012345", "0801-1990-12345"),     # sin guiones también sirve
+    ("1804 2001 00077", "1804-2001-00077"),   # Yoro, El Progreso
+])
+def test_identidad_hondurena_valida(identidad, guardada):
+    assert identidad_hondurena(identidad) == guardada
+
+
+@pytest.mark.parametrize("identidad, motivo", [
+    ("0801-1990-1234", "13 números"),          # le falta un número
+    ("P1234567", "13 números"),                # pasaporte o letras
+    ("1901-1990-12345", "departamento 19"),    # solo hay 18 departamentos
+    ("0829-1990-12345", "municipio 29"),       # Francisco Morazán tiene 28 municipios
+    ("1105-1990-12345", "municipio 05"),       # Islas de la Bahía tiene 4
+    ("0801-1850-12345", "año 1850"),
+    (f"0801-{date.today().year + 1}-12345", "año"),
+    ("0801-1990-00000", "00000"),
+])
+def test_identidad_hondurena_invalida(identidad, motivo):
+    with pytest.raises(ValueError, match=motivo):
+        identidad_hondurena(identidad)
+
+
+def test_rtn_hondureno():
+    assert rtn_hondureno("0801-1990-123456") == "08011990123456"
+    assert rtn_hondureno("08019026123457") == "08019026123457"   # RTN de empresa
+    assert rtn_hondureno("") is None and rtn_hondureno(None) is None
+    for malo, motivo in (("0801-1990-12345", "14 números"), ("2001-1990-123456", "departamento 20"), ("0300-1990-123456", "municipio 00")):
+        with pytest.raises(ValueError, match=motivo):
+            rtn_hondureno(malo)
+
+
+def test_el_cobro_rechaza_identidad_o_rtn_que_no_existen(cliente, recepcion):
+    r = vender(cliente, recepcion, pagador_identidad="2001-1990-12345")
+    assert r.status_code == 400 and "departamento 20" in str(r.json()["detail"])
+    r = vender(cliente, recepcion, cliente_rtn="0899-1990-123456")
+    assert r.status_code == 400 and "municipio 99" in str(r.json()["detail"])
+    venta = vender(cliente, recepcion, pagador_identidad="0501199812345").json()
+    assert venta["pagador_identidad"] == "0501-1998-12345"
 
 
 def test_un_codigo_se_canjea_una_sola_vez(cliente, recepcion, admin):
