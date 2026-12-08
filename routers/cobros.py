@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 
 from database import obtener_conexion
+from facturacion import RepositorioFacturacion
 from modelos import (
     AnticipoRespuesta,
     ArchivoCobrosRespuesta,
@@ -89,13 +90,17 @@ def listar_anticipos():
 def factura_de_pago(pago_id: int):
     """Factura en PDF que se guardó al registrar el pago o el anticipo."""
     with obtener_conexion() as con:
-        return respuesta_pdf(RepositorioPago(con).pdf(pago_id), f"factura-P-{pago_id:06d}.pdf")
+        contenido = RepositorioPago(con).pdf(pago_id)
+        factura = RepositorioFacturacion(con).de_pago(pago_id)
+        return respuesta_pdf(contenido, f"factura-{factura['numero'] if factura else f'P-{pago_id:06d}'}.pdf")
 
 
 @router.get("/ventas/{venta_id}/pdf", response_class=Response, dependencies=[Depends(solo_personal)])
 def factura_de_venta(venta_id: int):
     with obtener_conexion() as con:
-        return respuesta_pdf(RepositorioVenta(con).pdf(venta_id), f"factura-V-{venta_id:06d}.pdf")
+        contenido = RepositorioVenta(con).pdf(venta_id)
+        factura = RepositorioFacturacion(con).de_venta(venta_id)
+        return respuesta_pdf(contenido, f"factura-{factura['numero'] if factura else f'V-{venta_id:06d}'}.pdf")
 
 
 @router.get("/comprobantes", response_model=list[ComprobanteRespuesta], dependencies=[Depends(solo_administrador)])

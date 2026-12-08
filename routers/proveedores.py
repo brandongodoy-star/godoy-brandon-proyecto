@@ -17,11 +17,10 @@ from modelos import (
 )
 from repositorios import RepositorioPedido, RepositorioProveedor
 from routers.reportes import respuesta_excel, respuesta_pdf
-from seguridad import solo_administrador, solo_personal
+from seguridad import solo_administrador
 
-# Proveedores y pedidos de producto nuevo. Recepción y administración piden y siguen el envío;
-# solo la administración marca «recibido» y reporta lo que llegó dañado.
-router = APIRouter(tags=["Proveedores y pedidos"], dependencies=[Depends(solo_personal)])
+# Proveedores y pedidos de producto nuevo: solo la administración los maneja (recepción no los ve).
+router = APIRouter(tags=["Proveedores y pedidos"], dependencies=[Depends(solo_administrador)])
 
 
 @router.get("/proveedores", response_model=list[ProveedorRespuesta])
@@ -45,7 +44,7 @@ def actualizar_proveedor(proveedor_id: int, datos: ProveedorEntrada):
         return repositorio.obtener_completo(proveedor_id)
 
 
-@router.delete("/proveedores/{proveedor_id}", response_model=MensajeRespuesta, dependencies=[Depends(solo_administrador)])
+@router.delete("/proveedores/{proveedor_id}", response_model=MensajeRespuesta)
 def eliminar_proveedor(proveedor_id: int):
     with obtener_conexion() as con:
         RepositorioProveedor(con).eliminar(proveedor_id)
@@ -60,7 +59,7 @@ def listar_pedidos(estado: EstadoPedido | None = None):
 
 
 @router.post("/pedidos", response_model=PedidoRespuesta, status_code=status.HTTP_201_CREATED)
-def crear_pedido(datos: PedidoEntrada, usuario: dict = Depends(solo_personal)):
+def crear_pedido(datos: PedidoEntrada, usuario: dict = Depends(solo_administrador)):
     with obtener_conexion() as con:
         return RepositorioPedido(con).crear_pedido(datos.model_dump(), usuario["username"])
 
@@ -72,14 +71,14 @@ def ver_pedido(pedido_id: int):
 
 
 @router.post("/pedidos/{pedido_id}/en-camino", response_model=PedidoRespuesta)
-def pedido_en_camino(pedido_id: int, datos: EnCaminoEntrada, usuario: dict = Depends(solo_personal)):
-    """El proveedor lo despachó: el camión que lo trae, el conductor y cuándo llega."""
+def pedido_en_camino(pedido_id: int, datos: EnCaminoEntrada, usuario: dict = Depends(solo_administrador)):
+    """El proveedor lo despachó: cuándo llega y, si ya vino, su factura."""
     with obtener_conexion() as con:
         return RepositorioPedido(con).en_camino(pedido_id, datos.model_dump(), usuario["username"])
 
 
 @router.post("/pedidos/{pedido_id}/factura", response_model=PedidoRespuesta)
-def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada, usuario: dict = Depends(solo_personal)):
+def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada, usuario: dict = Depends(solo_administrador)):
     """La tanda (lote) y el costo de cada producto, como vienen en la factura del proveedor. Una sola vez.
     Con la factura completa, el pedido se paga con el dinero de la empresa."""
     with obtener_conexion() as con:
@@ -87,7 +86,7 @@ def factura_del_proveedor(pedido_id: int, datos: FacturaPedidoEntrada, usuario: 
 
 
 @router.post("/pedidos/{pedido_id}/pago", response_model=PedidoRespuesta)
-def pagar_pedido(pedido_id: int, usuario: dict = Depends(solo_personal)):
+def pagar_pedido(pedido_id: int, usuario: dict = Depends(solo_administrador)):
     """Se le paga al proveedor con el dinero de la empresa; queda el comprobante para la firma de quien pidió."""
     with obtener_conexion() as con:
         return RepositorioPedido(con).pagar(pedido_id, usuario["username"])
@@ -129,7 +128,7 @@ def cancelar_pedido(pedido_id: int):
 
 @router.get("/pedidos/{pedido_id}/pdf", response_class=Response)
 def comprobante_de_pedido(pedido_id: int):
-    """La «factura» del pedido: productos, códigos, tandas y el camión que lo transporta."""
+    """La «factura» del pedido: productos, códigos, tandas y los datos del envío."""
     with obtener_conexion() as con:
         return respuesta_pdf(RepositorioPedido(con).pdf(pedido_id), f"pedido-{RepositorioPedido.codigo(pedido_id)}.pdf")
 

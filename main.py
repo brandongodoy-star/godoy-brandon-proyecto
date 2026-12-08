@@ -5,10 +5,12 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from configuracion import NOMBRE_TALLER
 from database import inicializar_bd
+from proteccion import HOSTS, PRODUCCION, poner_encabezados, revisar_antes_de_publicar
 from routers import (
     asistente,
     auth,
@@ -16,6 +18,7 @@ from routers import (
     caja,
     clientes,
     cobros,
+    facturacion,
     mecanico,
     mecanicos,
     mensajes,
@@ -23,6 +26,7 @@ from routers import (
     notificaciones,
     ordenes,
     peticiones,
+    planilla,
     proveedores,
     reportes,
     repuestos,
@@ -38,6 +42,7 @@ from seguridad import crear_cuentas_iniciales
 async def ciclo_de_vida(app: FastAPI):
     inicializar_bd()
     crear_cuentas_iniciales()
+    revisar_antes_de_publicar()
     yield
 
 
@@ -46,7 +51,13 @@ app = FastAPI(
     description="Órdenes de reparación de vehículos, repuestos y mecánicos.",
     version="1.0.0",
     lifespan=ciclo_de_vida,
+    # En producción la documentación de la API no queda a la vista de cualquiera
+    docs_url=None if PRODUCCION else "/docs",
+    redoc_url=None if PRODUCCION else "/redoc",
+    openapi_url=None if PRODUCCION else "/openapi.json",
 )
+if HOSTS:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 
 app.include_router(auth.router)
 app.include_router(asistente.router)
@@ -61,6 +72,8 @@ app.include_router(movimientos.router)
 app.include_router(talleres.router)
 app.include_router(proveedores.router)
 app.include_router(caja.router)
+app.include_router(planilla.router)
+app.include_router(facturacion.router)
 app.include_router(ayudantes.router)
 app.include_router(tareas.router)
 app.include_router(tareas.router_auxiliar)
@@ -72,11 +85,10 @@ app.include_router(ordenes.router)
 
 
 @app.middleware("http")
-async def revisar_version_del_frontend(request: Request, call_next):
-    """Hace que el navegador pregunte siempre si la interfaz cambió y no use una copia vieja."""
+async def encabezados_de_seguridad(request: Request, call_next):
+    """Encabezados de seguridad en cada respuesta; la interfaz se revisa siempre por si cambió."""
     respuesta = await call_next(request)
-    if request.url.path == "/" or request.url.path.endswith((".html", ".js", ".css")):
-        respuesta.headers["Cache-Control"] = "no-cache"
+    poner_encabezados(request, respuesta)
     return respuesta
 
 

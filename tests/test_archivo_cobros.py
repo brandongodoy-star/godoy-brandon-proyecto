@@ -59,7 +59,7 @@ def test_pdf_y_excel_de_cada_periodo(cliente, recepcion, entrar):
         assert cliente.get(f"/cobros/archivo/{periodo}/xlsx", headers=recepcion).status_code == 403
         assert f"cobros-{periodo}.xlsx" in excel.headers["content-disposition"]
         hoja = zipfile.ZipFile(io.BytesIO(excel.content)).read("xl/worksheets/sheet1.xml").decode()
-        assert (f"V-{venta['id']:06d}" in hoja) == periodo.startswith("2022")
+        assert (venta["numero_factura"] in hoja) == periodo.startswith("2022")
     assert cliente.get("/cobros/archivo/1999/pdf", headers=recepcion).status_code == 404
     assert cliente.get("/cobros/archivo/2022-13/pdf", headers=recepcion).status_code == 400
     for ruta in ("/cobros/archivo", "/cobros/archivo/2022/pdf"):
@@ -84,7 +84,7 @@ def test_la_factura_es_aparte_del_comprobante_viejo(cliente, recepcion):
     with obtener_conexion() as con:
         con.execute("UPDATE ventas SET pdf = ?, factura = NULL WHERE id = ?", (b"comprobante viejo", venta["id"]))
     factura = cliente.get(f"/ventas/{venta['id']}/pdf", headers=recepcion).content
-    assert b"Factura de venta" in factura and b"Detalle" in factura
+    assert b"Factura" in factura and b"Valor en letras" in factura and b"CAI" in factura
     with obtener_conexion() as con:
         fila = con.execute("SELECT pdf, factura FROM ventas WHERE id = ?", (venta["id"],)).fetchone()
     assert tuple(fila) == (b"comprobante viejo", factura)

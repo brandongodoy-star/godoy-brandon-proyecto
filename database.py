@@ -8,7 +8,7 @@ RUTA_SCRIPT = os.path.join(CARPETA, "crear_bd.sql")
 CARPETA_MIGRACIONES = os.path.join(CARPETA, "migraciones")
 
 # Versión de la estructura que trae crear_bd.sql y migración que lleva a cada versión
-VERSION_BD = 17
+VERSION_BD = 21
 MIGRACIONES = {
     2: "002_roles_y_creditos.sql",
     3: "003_equipos.sql",
@@ -26,6 +26,10 @@ MIGRACIONES = {
     15: "015_datos_del_proveedor.sql",
     16: "016_fecha_de_entrega.sql",
     17: "017_gamas_y_clases.sql",
+    18: "018_mecanicos_ayudantes.sql",
+    19: "019_pagos_al_personal.sql",
+    20: "020_intentos_de_acceso.sql",
+    21: "021_facturacion_sar.sql",
 }
 
 

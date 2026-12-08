@@ -37,7 +37,7 @@ def test_base_nueva_carga_datos_de_prueba(ruta_bd):
     database.inicializar_bd()
     assert contar(ruta_bd, "clientes") == 10
     assert contar(ruta_bd, "vehiculos") == 12
-    assert contar(ruta_bd, "mecanicos") == 8
+    assert contar(ruta_bd, "mecanicos") == 10
     assert contar(ruta_bd, "repuestos") == 10
     assert contar(ruta_bd, "ordenes_servicio") == 11
     assert contar(ruta_bd, "detalle_orden") == 12

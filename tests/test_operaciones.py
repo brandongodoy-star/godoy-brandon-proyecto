@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
+from database import obtener_conexion
 
 numeros = count(1)
 
@@ -230,11 +231,13 @@ def test_cada_cobro_guarda_su_comprobante(cliente, recepcion, admin, proyecto):
 
     pdf = cliente.get(f"/pagos/{pago_id}/pdf", headers=recepcion)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-1.4")
-    assert f"factura-P-{pago_id:06d}.pdf" in pdf.headers["content-disposition"]
-    for texto in ("Factura de pago anticipado", "Visa terminada en 4821", "Sofía Núñez", proyecto["vehiculo"]["placa"]):
+    numero = cobro["pagos"][0]["numero_factura"]
+    assert f"factura-{numero}.pdf" in pdf.headers["content-disposition"]
+    for texto in (numero, "Anticipo del servicio de taller", "Visa terminada en 4821", "Sofía Núñez", "Consumidor final",
+                  proyecto["vehiculo"]["placa"], "CAI", "ISV 15 %"):
         assert texto.encode("cp1252") in pdf.content
     assert b"4111" not in pdf.content
-    assert "Factura de venta".encode("cp1252") in cliente.get(f"/ventas/{venta['id']}/pdf", headers=recepcion).content
+    assert venta["numero_factura"].encode() in cliente.get(f"/ventas/{venta['id']}/pdf", headers=recepcion).content
 
     # El historial de movimientos apunta a cada comprobante
     movimientos = cliente.get("/movimientos?tipo=anticipo&tipo=venta", headers=recepcion).json()
@@ -243,8 +246,8 @@ def test_cada_cobro_guarda_su_comprobante(cliente, recepcion, admin, proyecto):
     # En administración: el archivo con el PDF y la nota del sistema
     archivo = cliente.get("/comprobantes", headers=admin).json()
     del_pago = next(c for c in archivo if c["pdf"] == f"/pagos/{pago_id}/pdf")
-    assert (del_pago["tipo"], del_pago["numero"], del_pago["pagador"]) == ("anticipo", f"P-{pago_id:06d}", "Sofía Núñez")
-    assert del_pago["nota"] == f"Anticipo del proyecto #{orden_id} · Sofía Núñez · tarjeta"
+    assert (del_pago["tipo"], del_pago["numero"], del_pago["pagador"]) == ("anticipo", numero, "Sofía Núñez")
+    assert del_pago["nota"] == f"Anticipo del proyecto #{orden_id} · Sofía Núñez · tarjeta · factura {numero}"
     assert any(c["pdf"] == f"/ventas/{venta['id']}/pdf" and c["tipo"] == "venta" for c in archivo)
     assert cliente.get("/comprobantes", headers=recepcion).status_code == 403
 
@@ -252,5 +255,7 @@ def test_cada_cobro_guarda_su_comprobante(cliente, recepcion, admin, proyecto):
 def test_los_cobros_viejos_generan_su_comprobante(cliente, recepcion):
     # Los pagos de los datos de prueba no tenían PDF: se crea la primera vez que se pide
     r = cliente.get("/pagos/1/pdf", headers=recepcion)
-    assert r.status_code == 200 and b"P-000001" in r.content
+    with obtener_conexion() as con:
+        numero = con.execute("SELECT numero FROM facturas_sar WHERE pago_id = 1").fetchone()[0]
+    assert r.status_code == 200 and numero.encode() in r.content
     assert cliente.get("/pagos/99999/pdf", headers=recepcion).status_code == 404

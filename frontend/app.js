@@ -38,6 +38,7 @@ const ICONOS = {
   expandir: '<path d="m7 4 5 5 5-5M7 9l5 5 5-5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   registradora: '<rect x="3" y="11" width="18" height="9" rx="1.5"/><path d="M6 11V6h8v5M9 8.5h2M7 15h2M11 15h2M15 15h2"/><path d="M16 11V8h3v3"/>',
+  etiqueta: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   excel: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/>',
@@ -58,7 +59,7 @@ const ICONOS = {
   ordenes: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/>',
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
   vehiculos: '<path d="M4 15.5V12l1.8-4.6A2 2 0 0 1 7.7 6h8.6a2 2 0 0 1 1.9 1.4L20 12v3.5a1 1 0 0 1-1 1h-1M6 16.5H5a1 1 0 0 1-1-1M10 16.5h4M4 12h16"/><circle cx="8" cy="16.5" r="2"/><circle cx="16" cy="16.5" r="2"/>',
-  logo: '<use href="/logo.svg?v=110#marca" transform="scale(.375)"/>',
+  logo: '<use href="/logo.svg?v=121#marca" transform="scale(.375)"/>',
   mecanicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1l-5.7 5.7a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
   repuestos: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   usuarios: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
@@ -270,10 +271,16 @@ async function cargarDatos() {
         notificaciones: "/notificaciones", peticiones: "/peticiones", reportesTaller: "/reportes", cobros: "/cobros", mensajes: "/mensajes",
         ventas: "/ventas", movimientos: "/movimientos", anticipos: "/anticipos", puntuaciones: "/mecanicos/puntuaciones",
         talleres: "/talleres", tareas: "/tareas", entregas: "/peticiones/entregas", auxiliares: "/tareas/auxiliares",
-        historialCobros: "/cobros/historial", archivoCobros: "/cobros/archivo", proveedores: "/proveedores", pedidos: "/pedidos",
+        historialCobros: "/cobros/historial", archivoCobros: "/cobros/archivo",
         caja: "/caja/resumen", cierres: "/caja/cierres", avisosAuxiliares: "/avisos-auxiliares", mensajesAuxiliares: "/mensajes-auxiliares",
       };
-  if (estado.yo.rol === "administrador") Object.assign(rutas, { usuarios: "/usuarios", comprobantes: "/comprobantes" });
+  if (estado.yo.rol === "administrador") {
+    Object.assign(rutas, {
+      usuarios: "/usuarios", comprobantes: "/comprobantes", proveedores: "/proveedores", pedidos: "/pedidos",
+      planilla: `/planilla?periodo=${estado.periodoPlanilla ??= hoy().slice(0, 7)}`,
+      descuentos: "/descuentos", facturacion: "/facturacion", facturas: "/facturacion/facturas",
+    });
+  }
   const respuestas = await Promise.all(Object.values(rutas).map((ruta) => api(ruta)));
   estado.datos = Object.fromEntries(Object.keys(rutas).map((clave, i) => [clave, respuestas[i]]));
 }
@@ -297,6 +304,7 @@ const dialogo = $("#dialogo");
 const confirmacion = $("#confirmacion");
 
 function abrirDialogo(html, alPintar) {
+  dialogo.classList.remove("dialogo-caja");
   dialogo.innerHTML = html;
   pintarIconos(dialogo);
   dialogo.querySelectorAll("[data-cerrar]").forEach((b) => b.addEventListener("click", () => dialogo.close()));
@@ -734,7 +742,7 @@ const MODULOS = {
             <span class="avatar avatar-grande">${esc(iniciales(m.nombre))}</span>
             <div class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")}</span></div>
           </div>
-          <div class="fila-insignias">${insigniaNivel(m.creditos)}
+          <div class="fila-insignias">${insigniaNivel(m.creditos)}${m.solo_ayudante ? `<span class="insignia insignia-ayudante">${icono("perfil")}Solo ayudante</span>` : ""}
             ${!m.activo ? `<span class="insignia insignia-neutra">Inactivo</span>`
               : ocupado ? `<span class="insignia insignia-premium">${icono("ordenes")}Proyecto #${ocupado}</span>`
               : `<span class="insignia insignia-ok">${icono("check")}Disponible</span>`}</div>
@@ -751,13 +759,13 @@ const MODULOS = {
     },
     columnas: [
       { titulo: "Nombre", valor: (m) => `<div class="mecanico-mini"><span class="avatar">${esc(iniciales(m.nombre))}</span><div class="celda-doble"><strong>${esc(m.nombre)}</strong><span>${esc(m.especialidad || "Sin especialidad")}</span></div></div>` },
-      { titulo: "Nivel", valor: (m) => `${insigniaNivel(m.creditos)} <span class="texto-tenue">${m.creditos} cr.</span>` },
+      { titulo: "Nivel", valor: (m) => `${insigniaNivel(m.creditos)}${m.solo_ayudante ? " " + `<span class="insignia insignia-ayudante">${icono("perfil")}Solo ayudante</span>` : ""} <span class="texto-tenue">${m.creditos} cr.</span>` },
       { titulo: "Estado", valor: (m) => (m.activo ? `<span class="insignia insignia-ok">Activo</span>` : `<span class="insignia insignia-neutra">Inactivo</span>`) },
       { titulo: "Taller", valor: (m) => esc(porId(estado.datos.talleres, m.taller_id)?.nombre ?? "Sin taller") },
       { titulo: "Teléfono", valor: (m) => `<span class="mono">${esc(m.telefono || "—")}</span>` },
       { titulo: "En curso", clase: "numero", valor: (m) => cantidad(ordenesActivas(), "mecanico_id", m.id) },
     ],
-    texto: (m) => `${m.nombre} ${m.especialidad ?? ""} ${m.nivel} ${m.correo ?? ""} ${porId(estado.datos.talleres, m.taller_id)?.nombre ?? ""}`,
+    texto: (m) => `${m.nombre} ${m.especialidad ?? ""} ${m.nivel} ${m.solo_ayudante ? "ayudante" : ""} ${m.correo ?? ""} ${porId(estado.datos.talleres, m.taller_id)?.nombre ?? ""}`,
     nombre: (m) => m.nombre,
     ayudaEliminar: "Si ya tiene órdenes no se puede eliminar; en ese caso edítelo y desmarque «Activo».",
     campos: () => [
@@ -773,6 +781,7 @@ const MODULOS = {
         })),
       },
       { nombre: "activo", etiqueta: "Activo (puede recibir órdenes)", tipo: "checkbox", porDefecto: true, completo: true },
+      { nombre: "solo_ayudante", etiqueta: "Solo ayudante (va en el equipo de un líder, nunca dirige)", tipo: "checkbox", completo: true },
     ],
   },
   repuestos: {
@@ -865,7 +874,7 @@ const MODULOS = {
       const conCuenta = new Set(estado.datos.usuarios.map((u) => u.mecanico_id));
       return [
         { nombre: "username", etiqueta: "Usuario", requerido: true, minlength: 3, maxlength: 30, patron: "[A-Za-z0-9_]+", autocompletar: "off", ayuda: "Letras, números y guion bajo" },
-        { nombre: "password", etiqueta: "Contraseña inicial", tipo: "password", requerido: true, minlength: 6, maxlength: 72, autocompletar: "new-password" },
+        { nombre: "password", etiqueta: "Contraseña inicial (8 o más, con letras y números)", tipo: "password", requerido: true, minlength: 8, maxlength: 72, autocompletar: "new-password" },
         {
           nombre: "rol", etiqueta: "Rol", tipo: "select", numerico: false, requerido: true,
           opciones: Object.entries(ROLES).map(([valor, texto]) => ({ valor, texto })),
@@ -944,15 +953,24 @@ function pintarModulo(clave) {
             ${modulo.sinEditar || !puedeCambiar ? "" : `<button type="button" class="boton boton-secundario boton-chico" data-editar="${item.id}">${icono("editar")} Editar</button>`}
             ${puedeEliminar ? `<button type="button" class="boton boton-icono peligro" data-eliminar="${item.id}" aria-label="Eliminar">${icono("borrar")}</button>` : ""}
           </div>`;
+  // Sin buscar, cada tabla (o cada escala) muestra sus primeras filas y «+X …» para ver el resto
+  const nombresModulo = [modulo.singular, g?.plural ?? `${modulo.singular}s`];
+  const LIMITE_TABLA = 8;
+  const filasConMas = (llave, items) => {
+    if (termino || items.length <= LIMITE_TABLA + 1) return items.map(filaHTML).join("");
+    const completa = listasCompletas.has(llave);
+    return `${(completa ? items : items.slice(0, LIMITE_TABLA)).map(filaHTML).join("")}
+          <tr class="fila-mas"><td colspan="${columnas}">${botonVerMas(llave, items.length - LIMITE_TABLA, nombresModulo, completa)}</td></tr>`;
+  };
   // Con «Todas» se muestra un encabezado por escala; con un filtro, solo esa escala
   const cuerpo = g && filtroEscala === "todas"
     ? escalas.map((e) => {
         const deGrupo = filas.filter((item) => g.de(item) === e);
         if (!deGrupo.length) return "";
         return `<tr class="fila-grupo"><td colspan="${columnas}">${g.insignia(e)}
-          <span>${deGrupo.length} ${deGrupo.length === 1 ? g.singular : g.plural}</span></td></tr>${deGrupo.map(filaHTML).join("")}`;
+          <span>${deGrupo.length} ${deGrupo.length === 1 ? g.singular : g.plural}</span></td></tr>${filasConMas(`${claveFiltro}|${e}`, deGrupo)}`;
       }).join("")
-    : filas.map(filaHTML).join("");
+    : filasConMas(`${claveFiltro}|${filtroEscala}`, filas);
   const selectorClasificacion = modulo.clasificaciones ? `
         <div class="clasificar-por"><span>Clasificar por</span>
           ${modulo.clasificaciones.map(([valor, texto]) => `<button type="button" class="pestana-filtro ${valor === (estado.clasificacion?.[clave] ?? modulo.clasificaciones[0][0]) ? "activa" : ""}" data-clasificar="${valor}">${texto}</button>`).join("")}
@@ -975,7 +993,7 @@ function pintarModulo(clave) {
         <span class="conteo">${filas.length} de ${estado.datos[clave].length}</span>
       </div>
       ${filas.length && modulo.tarjeta ? `
-      <div class="coleccion-tarjetas">${filas.map((item) => `<article class="panel carta">${modulo.tarjeta(item)}${botonesTarjeta(item)}</article>`).join("")}</div>`
+      ${(termino ? (l, i, n, dibujar) => dibujar(i) : conMas)(`${claveFiltro}|tarjetas`, filas, nombresModulo, (lista) => `<div class="coleccion-tarjetas">${lista.map((item) => `<article class="panel carta">${modulo.tarjeta(item)}${botonesTarjeta(item)}</article>`).join("")}</div>`)}`
       : filas.length ? `
       <div class="tabla-contenedor"><table>
         <thead><tr>${modulo.columnas.map((c) => `<th class="${c.clase ?? ""}">${c.titulo}</th>`).join("")}<th></th></tr></thead>
@@ -1167,7 +1185,7 @@ function seccionUrgentes(lista) {
   const grupo = (titulo, icon, tono, items) => !items.length ? "" : `
     <div class="grupo-urgente" style="--tono:${tono}">
       <h3>${icono(icon)}${titulo}<span class="cuenta">${items.length}</span></h3>
-      <div class="rejilla-urgentes">${items.map(tarjetaOrden).join("")}</div>
+      ${conMas(`urgentes|${titulo}`, items, ["proyecto", "proyectos"], (lista) => `<div class="rejilla-urgentes">${lista.map(tarjetaOrden).join("")}</div>`)}
     </div>`;
   return `
     <section class="panel seccion-urgentes ${retrasados.length + porVencer.length ? "" : "sin-urgentes"}">
@@ -1325,7 +1343,7 @@ function camposOrden(orden) {
   const opcion = (m) => ({
     valor: m.id,
     texto: m.nombre,
-    detalle: `${m.nivel} · ${m.creditos} créditos · ${m.especialidad || "Sin especialidad"}`,
+    detalle: `${m.solo_ayudante ? "Solo ayudante · " : ""}${m.nivel} · ${m.creditos} créditos · ${m.especialidad || "Sin especialidad"}`,
     bloqueado: motivo(m),
     datos: { creditos: m.creditos, actual: yaEstan.has(m.id) ? "1" : "" },
   });
@@ -1349,7 +1367,8 @@ function camposOrden(orden) {
     },
     {
       nombre: "mecanico_id", etiqueta: "Líder", tipo: "radios", requerido: true, completo: true, buscable: true,
-      textoBuscar: "Buscar al líder…", opciones: porFama.map(opcion),
+      textoBuscar: "Buscar al líder…",
+      opciones: porFama.filter((m) => !m.solo_ayudante || m.id === orden?.mecanico_id).map(opcion),
       ayuda: "Técnico para gama media, Maestro para gama de lujo",
     },
     {
@@ -1620,6 +1639,106 @@ function camposPagador() {
   ];
 }
 
+/** Para la factura del SAR: el RTN del cliente (opcional) y un código de descuento (se canjea una sola vez). */
+function camposFactura() {
+  return [
+    {
+      nombre: "cliente_rtn", etiqueta: "RTN para la factura", maxlength: 16, patron: "[0-9\\- ]{14,16}", teclado: "numeric",
+      autocompletar: "off", ayuda: "Opcional, 14 dígitos. Sin RTN: «Consumidor final»",
+    },
+    { nombre: "codigo_descuento", etiqueta: "¿Trae código de descuento?", maxlength: 20, patron: "[A-Za-z0-9\\-]{4,20}", autocompletar: "off", ayuda: "Se canjea una sola vez" },
+  ];
+}
+
+/**
+ * Botón «Aplicar» junto al código de descuento: pregunta al sistema si sirve y cuánto descuenta.
+ * `montos()` da la base (lo que se cobra) y el tope (el saldo); `alAplicar(resultado | null)` ajusta el formulario.
+ * Devuelve { revisar, obtener }: `obtener()` da el código ya revisado o lo revisa antes de cobrar.
+ */
+function conectarCodigo(raiz, montos, alAplicar = () => {}) {
+  const campo = $("#campo-codigo_descuento", raiz);
+  const caja = campo.closest(".campo");
+  const ayuda = caja.querySelector(".ayuda");
+  const original = ayuda.textContent;
+  let aplicado = null;
+  // El campo y el botón «Aplicar» van en la misma fila
+  const fila = document.createElement("div");
+  fila.className = "fila-codigo";
+  campo.replaceWith(fila);
+  fila.append(campo);
+  fila.insertAdjacentHTML("beforeend", `<button type="button" class="boton boton-secundario aplicar-codigo">${icono("etiqueta")} Aplicar</button>`);
+  const boton = $(".aplicar-codigo", fila);
+  const decir = (texto, clase = "") => { ayuda.textContent = texto; ayuda.className = `ayuda ${clase}`; caja.dataset.codigo = clase; };
+  const revisar = async () => {
+    const codigo = campo.value.trim().toUpperCase();
+    aplicado = null;
+    if (!codigo) { decir(original); alAplicar(null); return null; }
+    const { base, tope } = montos();
+    if (!base) { decir("Primero elija qué se cobra", "negativo"); throw new Error("Elija primero qué se cobra para aplicar el código"); }
+    boton.disabled = true;
+    try {
+      aplicado = await api(`/descuentos/verificar?codigo=${encodeURIComponent(codigo)}&base=${base}&tope=${tope ?? base}`);
+    } catch (e) {
+      decir(e.message, "negativo");
+      alAplicar(null);
+      throw e;
+    } finally {
+      boton.disabled = false;
+    }
+    decir(`${aplicado.codigo} aplicado · ${aplicado.texto_valor} de descuento`, "positivo");
+    alAplicar(aplicado);
+    return aplicado;
+  };
+  boton.addEventListener("click", () => revisar().catch(() => {}));
+  // Enter en el código lo aplica en vez de cobrar
+  campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); revisar().catch(() => {}); } });
+  campo.addEventListener("input", () => { if (aplicado || caja.dataset.codigo) { aplicado = null; decir(original); alAplicar(null); } });
+  return { revisar: () => (campo.value.trim() ? revisar() : Promise.resolve(null)), obtener: async () => (campo.value.trim() ? aplicado ?? revisar() : null) };
+}
+
+const NOMBRES_PAGADOR = () => [...camposPagador().map((c) => c.nombre), "cliente_rtn"];
+const NOMBRES_METODO = () => camposMetodo().map((c) => c.nombre);
+
+/**
+ * Ventana de cobro en dos columnas: a la izquierda los pasos (qué se cobra, quién paga, cómo paga) y a la
+ * derecha el ticket con el desglose, el código de descuento y lo que se cobra.
+ * Devuelve `pintar({ concepto, filas, etiqueta, total, textoBoton })` para tener el ticket al día.
+ */
+function armarCaja(raiz, pasos) {
+  const formulario = $("#formulario-dialogo", raiz);
+  const envoltura = (nombre) => formulario.querySelector(`[name="${nombre}"]`)?.closest(".campo, fieldset");
+  const original = $(".rejilla-campos", formulario);
+  raiz.classList.add("dialogo-caja");
+  const caja = document.createElement("div");
+  caja.className = "caja";
+  caja.innerHTML = `<div class="caja-pasos">${pasos.map(([titulo], i) => `
+      <section class="paso-caja"><h3><span class="numero-paso">${i + 1}</span>${esc(titulo)}</h3><div class="rejilla-campos"></div></section>`).join("")}</div>
+    <aside class="ticket-caja" aria-label="Resumen del cobro">
+      <div class="ticket-concepto"></div>
+      <dl class="ticket-filas"></dl>
+      <div class="ticket-codigo"></div>
+      <div class="ticket-total" aria-live="polite"><span></span><strong></strong></div>
+    </aside>`;
+  const secciones = caja.querySelectorAll(".paso-caja .rejilla-campos");
+  pasos.forEach(([, nombres], i) => nombres.forEach((n) => { const e = envoltura(n); if (e) secciones[i].append(e); }));
+  $(".ticket-codigo", caja).append(envoltura("codigo_descuento"));
+  secciones[secciones.length - 1].append(...original.children); // lo que no se nombró va al último paso
+  original.replaceWith(caja);
+  const ticket = $(".ticket-caja", caja);
+  const boton = $("[type=submit]", formulario);
+  return ({ concepto, filas = [], etiqueta = "Total a cobrar", total, textoBoton }) => {
+    $(".ticket-concepto", ticket).innerHTML = concepto;
+    $(".ticket-filas", ticket).innerHTML = filas.filter(Boolean)
+      .map(([nombre, valor, clase = ""]) => `<div class="${clase}"><dt>${nombre}</dt><dd>${valor}</dd></div>`).join("");
+    $(".ticket-total span", ticket).textContent = etiqueta;
+    $(".ticket-total strong", ticket).textContent = total;
+    if (textoBoton) boton.textContent = textoBoton;
+  };
+}
+
+const conceptoProyecto = (c, v) => `<small>Proyecto #${c.id} · <span class="placa">${esc(c.placa ?? v?.placa ?? "")}</span></small>
+  <strong>${esc(v ? textoVehiculo(v) : `${c.marca} ${c.modelo}`)}</strong><span>${esc(c.cliente)}</span>`;
+
 /** Forma de pago y, según la que se elija, los datos de la tarjeta o de la transferencia. */
 function camposMetodo() {
   return [
@@ -1701,28 +1820,37 @@ async function entregarVehiculo(orden, cobro) {
   abrirFormulario({
     titulo: `Cobrar y entregar · proyecto #${orden.id}`,
     subtitulo: detalle,
-    campos: [...camposPagador(), ...camposMetodo()],
+    campos: [...camposPagador(), ...camposFactura(), ...camposMetodo()],
     valores: separarNombre(cobro.cliente),
     textoBoton: `Cobrar ${dinero(cobro.saldo)} y entregar`,
     enviar: async (datos) => {
-      const resultado = await api(`/ordenes/${orden.id}/entregar`, { metodo: "POST", datos: { pago: { ...datos, monto: cobro.saldo, tipo: "pago" } } });
+      // Con un código, se cobra el saldo que queda después del descuento
+      const conCodigo = await codigo.obtener();
+      const monto = conCodigo ? conCodigo.queda : cobro.saldo;
+      const resultado = await api(`/ordenes/${orden.id}/entregar`, { metodo: "POST", datos: { pago: { ...datos, monto, tipo: "pago" } } });
       const pago = resultado.pagos.reduce((a, b) => (b.id > a.id ? b : a));
       return {
         titulo: "Cobrado y entregado",
-        numero: `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
+        numero: pago.numero_factura ?? `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
         pagador: `${pago.pagador_nombres} ${pago.pagador_apellidos}`,
         concepto: `Proyecto #${resultado.id} · ${resultado.placa} · ${resultado.marca} ${resultado.modelo}`,
       };
     },
     alTerminar: (resultado) => { avisoEntregado(); ventanaCobrado(resultado); },
   });
+  const pintar = armarCaja(dialogo, [["Quién paga", NOMBRES_PAGADOR()], ["Forma de pago", NOMBRES_METODO()]]);
   conectarMetodoDePago(dialogo);
-  $(".rejilla-campos", dialogo).insertAdjacentHTML("beforebegin", `
-    <div class="resumen-entrega ${abonado ? "con-abono" : "sin-pago"}">
-      <div><small>Total</small><strong>${dinero(cobro.total)}</strong></div>
-      <div><small>${abonado ? "Abonado" : "Pagado"}</small><strong>${dinero(cobro.pagado)}</strong></div>
-      <div class="por-cobrar"><small>${abonado ? "Falta" : "Se cobra todo"}</small><strong>${dinero(cobro.saldo)}</strong></div>
-    </div>`);
+  const dibujar = (r) => {
+    const cobrar = r ? r.queda : cobro.saldo;
+    pintar({
+      concepto: conceptoProyecto({ ...cobro, id: orden.id }, v),
+      filas: [["Total del trabajo", dinero(cobro.total)], abonado && ["Ya abonado", `−${dinero(cobro.pagado)}`],
+        r && [`Código <span class="mono">${esc(r.codigo)}</span>`, `−${dinero(r.descuento)}`, "descuento"]],
+      etiqueta: "Se cobra al entregar", total: dinero(cobrar), textoBoton: `Cobrar ${dinero(cobrar)} y entregar`,
+    });
+  };
+  const codigo = conectarCodigo(dialogo, () => ({ base: cobro.total, tope: cobro.saldo }), dibujar);
+  dibujar(null);
   enfocarPrimerVacio($("#formulario-dialogo", dialogo));
 }
 
@@ -1763,8 +1891,8 @@ function registrarPago(cobro, tipo = "pago") {
     return;
   }
   const limiteDe = (c) => porId(estado.datos.ordenes, c.id)?.fecha_limite;
-  const resumen = (c) => (c ? `Total ${dinero(c.total)} · pagado ${dinero(c.pagado)} · saldo ${dinero(c.saldo)}${automatico
-    ? ` · se registra como ${tipoDe(c) === "anticipo" ? "ANTICIPO (el trabajo aún no está listo)" : "PAGO"}` : ""}` : "Elija un proyecto");
+  const resumen = (c) => (!c ? "Elija un proyecto" : automatico
+    ? `Se registra como ${tipoDe(c) === "anticipo" ? "anticipo: el trabajo aún no está listo" : "pago"}` : "");
   const campos = [
     ...(cobro ? [] : [{
       nombre: "orden_id", etiqueta: esAnticipo ? "Proyecto que recibe el anticipo" : "Proyecto a cobrar", tipo: "radios",
@@ -1782,6 +1910,7 @@ function registrarPago(cobro, tipo = "pago") {
       ayuda: resumen(cobro),
     },
     ...camposPagador(),
+    ...camposFactura(),
     ...camposMetodo(),
   ];
   const titulo = automatico ? "Cobro de trabajo de taller" : esAnticipo ? "Pago anticipado" : "Pago de trabajo de taller";
@@ -1796,33 +1925,64 @@ function registrarPago(cobro, tipo = "pago") {
     textoBoton: automatico ? "Registrar cobro" : esAnticipo ? "Registrar anticipo" : "Registrar pago",
     enviar: async ({ orden_id, ...datos }) => {
       const tipoFinal = tipoDe(cobro ?? porId(candidatos, orden_id));
+      await codigo.obtener(); // si el código no sirve, se avisa aquí y no se cobra
       const resultado = await api(`/ordenes/${orden_id ?? cobro.id}/pagos`, { metodo: "POST", datos: { ...datos, tipo: tipoFinal } });
       const pago = resultado.pagos.reduce((a, b) => (b.id > a.id ? b : a));
       return {
         titulo: tipoFinal === "anticipo" ? "Anticipo registrado" : "Pago registrado",
-        numero: `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
+        numero: pago.numero_factura ?? `P-${String(pago.id).padStart(6, "0")}`, pdf: `/pagos/${pago.id}/pdf`, monto: pago.monto, saldo: resultado.saldo,
         pagador: `${pago.pagador_nombres} ${pago.pagador_apellidos}`,
         concepto: `Proyecto #${resultado.id} · ${resultado.placa} · ${resultado.marca} ${resultado.modelo}`,
       };
     },
     alTerminar: ventanaCobrado,
   });
+  const pintar = armarCaja(dialogo, [["Qué se cobra", ["orden_id", "monto"]], ["Quién paga", NOMBRES_PAGADOR()], ["Forma de pago", NOMBRES_METODO()]]);
   conectarMetodoDePago(dialogo);
 
   // Al elegir el proyecto se ajustan el monto y los datos de quien paga
   const monto = $("#campo-monto", dialogo);
-  const ayudaMonto = monto.parentElement.querySelector(".ayuda");
+  // Sin texto de ayuda al abrir, la línea se crea para poder escribir en ella después
+  const ayudaMonto = monto.parentElement.querySelector(".ayuda")
+    ?? monto.parentElement.appendChild(Object.assign(document.createElement("span"), { className: "ayuda" }));
   // Atajos del monto: el saldo completo o la mitad; cualquier otro monto es un abono
   monto.insertAdjacentHTML("afterend", `<div class="atajos-monto">
     <button type="button" class="boton boton-secundario boton-chico" data-atajo="1">Saldo completo</button>
     <button type="button" class="boton boton-secundario boton-chico" data-atajo="0.5">La mitad</button>
     <span class="texto-tenue">o escriba un abono</span></div>`);
   let actual = cobro;
+  let conCodigo = null;
+  const saldoActual = () => conCodigo?.queda ?? actual.saldo;
   dialogo.querySelectorAll("[data-atajo]").forEach((b) => b.addEventListener("click", () => {
     if (!actual) return aviso("Primero elija el proyecto", "error");
-    const valor = actual.saldo * Number(b.dataset.atajo);
-    monto.value = Number.isInteger(actual.saldo) ? Math.max(1, Math.round(valor)) : Math.round(valor * 100) / 100;
+    const valor = saldoActual() * Number(b.dataset.atajo);
+    monto.value = Number.isInteger(saldoActual()) ? Math.max(1, Math.round(valor)) : Math.round(valor * 100) / 100;
+    dibujar();
   }));
+  // El ticket: lo que vale el trabajo, lo ya pagado, el código y cuánto se cobra ahora
+  const dibujar = () => {
+    if (!actual) return pintar({ concepto: `<span class="texto-tenue">Elija el proyecto que se cobra</span>`, total: "—" });
+    const pago = Number(monto.value) || 0;
+    const anticipo = tipoDe(actual) === "anticipo";
+    pintar({
+      concepto: conceptoProyecto(actual, porId(estado.datos.vehiculos, porId(estado.datos.ordenes, actual.id)?.vehiculo_id)),
+      filas: [["Total del trabajo", dinero(actual.total)], actual.pagado > 0 && ["Ya pagado", `−${dinero(actual.pagado)}`],
+        conCodigo && [`Código <span class="mono">${esc(conCodigo.codigo)}</span>`, `−${dinero(conCodigo.descuento)}`, "descuento"],
+        ["Saldo", dinero(saldoActual()), "saldo"], pago > 0 && pago < saldoActual() && ["Queda debiendo", dinero(saldoActual() - pago)]],
+      etiqueta: anticipo ? "Anticipo" : pago >= saldoActual() ? "Paga todo" : "Abono", total: dinero(pago),
+      textoBoton: pago > 0 ? `${anticipo ? "Registrar anticipo de" : "Cobrar"} ${dinero(pago)}` : "Registrar cobro",
+    });
+  };
+  monto.addEventListener("input", () => dibujar());
+  // Con un código, el saldo baja: el monto se ajusta al saldo nuevo
+  const codigo = conectarCodigo(dialogo, () => (actual ? { base: actual.total, tope: actual.saldo } : {}), (r) => {
+    conCodigo = r;
+    if (!actual) return;
+    monto.max = saldoActual();
+    if (Number(monto.value) > saldoActual() || (r && Number(monto.value) === actual.saldo)) monto.value = saldoActual();
+    ayudaMonto.textContent = resumen(actual);
+    dibujar();
+  });
   let precargado = cobro ? separarNombre(cobro.cliente) : {};
   dialogo.querySelectorAll('input[name="orden_id"]').forEach((radio) => radio.addEventListener("change", () => {
     const elegido = porId(candidatos, Number(radio.value));
@@ -1830,6 +1990,9 @@ function registrarPago(cobro, tipo = "pago") {
     Object.assign(monto, { min: Math.min(1, elegido.saldo), max: elegido.saldo, step: Number.isInteger(elegido.saldo) ? 1 : "any" });
     if (!esAnticipo && tipoDe(elegido) === "pago") monto.value = elegido.saldo;
     ayudaMonto.textContent = resumen(elegido);
+    conCodigo = null;
+    dibujar();
+    codigo.revisar().catch(() => {});
     // El nombre del cliente se precarga, pero no se pisa lo que ya escribió recepción
     const nuevo = separarNombre(elegido.cliente);
     for (const [clave, valor] of Object.entries(nuevo)) {
@@ -1838,6 +2001,7 @@ function registrarPago(cobro, tipo = "pago") {
     }
     precargado = nuevo;
   }));
+  dibujar();
 }
 
 /** Venta de un repuesto suelto (producto individual), sin proyecto de taller. */
@@ -1857,31 +2021,48 @@ function formularioVenta() {
       },
       { nombre: "cantidad", etiqueta: "Cantidad", tipo: "number", requerido: true, completo: true, min: 1, max: 100, paso: 1, porDefecto: 1, ayuda: "Elija un repuesto" },
       ...camposPagador(),
+      ...camposFactura(),
       ...camposMetodo(),
     ],
     textoBoton: "Registrar venta",
     enviar: async (datos) => {
+      await codigo.obtener();
       const venta = await api("/ventas", { metodo: "POST", datos });
       return {
-        titulo: "Venta registrada", numero: `V-${String(venta.id).padStart(6, "0")}`, pdf: `/ventas/${venta.id}/pdf`, monto: venta.total,
+        titulo: "Venta registrada", numero: venta.numero_factura ?? `V-${String(venta.id).padStart(6, "0")}`, pdf: `/ventas/${venta.id}/pdf`, monto: venta.total,
         pagador: `${venta.pagador_nombres} ${venta.pagador_apellidos}`, concepto: `${venta.repuesto} × ${venta.cantidad}`,
       };
     },
     alTerminar: ventanaCobrado,
   });
+  const pintar = armarCaja(dialogo, [["Qué se vende", ["repuesto_id", "cantidad"]], ["Quién paga", NOMBRES_PAGADOR()], ["Forma de pago", NOMBRES_METODO()]]);
   conectarMetodoDePago(dialogo);
 
   // Total en vivo y tope de la cantidad según lo que queda en el almacén
   const cantidad = $("#campo-cantidad", dialogo);
   const ayuda = cantidad.parentElement.querySelector(".ayuda");
+  const elegido = () => porId(disponibles, Number(dialogo.querySelector('input[name="repuesto_id"]:checked')?.value));
+  const bruto = () => (elegido() ? Math.round(elegido().precio * (Number(cantidad.value) || 0) * 100) / 100 : 0);
+  let conCodigo = null;
   const actualizar = () => {
-    const elegido = porId(disponibles, Number(dialogo.querySelector('input[name="repuesto_id"]:checked')?.value));
-    if (!elegido) return;
-    cantidad.max = Math.min(100, elegido.existencia);
-    ayuda.textContent = `Total: ${dinero(elegido.precio * (Number(cantidad.value) || 0))} · quedan ${elegido.existencia}`;
+    const r = elegido();
+    if (!r) return pintar({ concepto: `<span class="texto-tenue">Elija el repuesto que se vende</span>`, total: "—" });
+    cantidad.max = Math.min(100, r.existencia);
+    ayuda.textContent = `Quedan ${r.existencia} en el almacén`;
+    const total = conCodigo ? conCodigo.queda : bruto();
+    pintar({
+      concepto: `<small>Producto individual</small><strong>${esc(r.nombre)}</strong>`,
+      filas: [[`${dinero(r.precio)} × ${Number(cantidad.value) || 0}`, dinero(bruto())],
+        conCodigo && [`Código <span class="mono">${esc(conCodigo.codigo)}</span>`, `−${dinero(conCodigo.descuento)}`, "descuento"]],
+      total: dinero(total), textoBoton: `Cobrar ${dinero(total)}`,
+    });
   };
-  dialogo.querySelectorAll('input[name="repuesto_id"]').forEach((radio) => radio.addEventListener("change", actualizar));
-  cantidad.addEventListener("input", actualizar);
+  const codigo = conectarCodigo(dialogo, () => ({ base: bruto(), tope: bruto() }), (r) => { conCodigo = r; actualizar(); });
+  // Si cambia lo que se vende, el descuento se vuelve a calcular
+  const recalcular = () => { conCodigo = null; actualizar(); codigo.revisar().catch(() => {}); };
+  dialogo.querySelectorAll('input[name="repuesto_id"]').forEach((radio) => radio.addEventListener("change", recalcular));
+  cantidad.addEventListener("input", recalcular);
+  actualizar();
 }
 
 async function verPagos(ordenId) {
@@ -1892,13 +2073,14 @@ async function verPagos(ordenId) {
     ${encabezadoDialogo(`Pagos del proyecto #${cobro.id}`, `${esc(cobro.cliente)} · <span class="placa">${esc(cobro.placa)}</span>`)}
     <div class="dialogo-cuerpo">
       ${cobro.pagos.length ? `<div class="tabla-repuestos tabla-contenedor"><table>
-        <thead><tr><th>Fecha</th><th>Tipo</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
-        <tbody>${cobro.pagos.map((p) => `<tr><td>${fechaHora(p.fecha)}</td><td>${insigniaTipoPago(p.tipo)}</td><td>${quienPago(p)}</td>
+        <thead><tr><th>Fecha</th><th>Factura</th><th>Tipo</th><th>Pagó</th><th>Forma</th><th>Registró</th><th class="numero">Monto</th><th></th></tr></thead>
+        <tbody>${cobro.pagos.map((p) => `<tr><td>${fechaHora(p.fecha)}</td><td class="mono sin-saltos">${esc(p.numero_factura ?? "—")}</td><td>${insigniaTipoPago(p.tipo)}</td><td>${quienPago(p)}</td>
           <td>${detalleMetodo(p)}</td><td>${esc(p.registrado_por || "—")}</td><td class="numero">${dinero(p.monto)}</td>
           <td class="acciones-fila">${botonPdf(`/pagos/${p.id}/pdf`, "Factura")}
             ${puedeAnular ? `<button type="button" class="boton boton-icono peligro" data-anular="${p.id}" aria-label="Anular pago">${icono("borrar")}</button>` : ""}</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="vacio-chico" style="padding-left:0">Todavía no hay pagos.</p>`}
       <div class="totales">
+        ${cobro.descuento ? `<div><span>Código de descuento</span><span>−${dinero(cobro.descuento)}</span></div>` : ""}
         <div><span>Total</span><span>${dinero(cobro.total)}</span></div>
         <div><span>Pagado</span><span>${dinero(cobro.pagado)}</span></div>
         <div class="total"><span>Saldo</span><span>${dinero(cobro.saldo)}</span></div>
@@ -1926,12 +2108,12 @@ async function verPagos(ordenId) {
 }
 
 /**
- * Lo guardado, en desplegables: primero el año y adentro sus meses. Lo usan todas las secciones.
+ * Lo guardado, en desplegables: primero el año, adentro sus meses y en cada mes sus semanas. Lo usan todas las secciones.
  * `clave` identifica la lista (para recordar qué quedó abierto); `contenido` dibuja los registros de un mes.
  * `total` es el dato de la derecha, `extra(periodo)` agrega botones, `antiguos` pone primero lo más viejo
  * y `buscando` abre todo para que se vean los resultados. Un mes con algo `pendiente` (sin leer o por recibir) se abre y lo dice.
  */
-function porAnioYMes(clave, lista, { fechaDe = (x) => x.fecha, contenido, nombres = ["registro", "registros"], resumen, total, extra, pendiente = () => false, antiguos = false, buscando = false }) {
+function porAnioYMes(clave, lista, { fechaDe = (x) => x.fecha, contenido, nombres = ["registro", "registros"], resumen, total, extra, pendiente = () => false, antiguos = false, buscando = false, mas = true }) {
   const anios = new Map();
   for (const item of lista) {
     const mes = fechaDe(item).slice(0, 7);
@@ -1964,12 +2146,71 @@ function porAnioYMes(clave, lista, { fechaDe = (x) => x.fecha, contenido, nombre
           <summary>${icono("flecha")}<span class="nombre-mes">${MESES[Number(mes.slice(5)) - 1]}</span>
             ${mes === mesActual ? `<span class="insignia insignia-premium">Mes en curso</span>` : ""}${avisoPendientes(items)}
             <span class="texto-tenue">${texto(items)}</span>${derecha(items, mes, "monto-mes")}</summary>
-          <div class="cuerpo-mes">${contenido(items)}</div>
+          <div class="semanas-mes">${ordenar(porSemana(items, fechaDe)).map(([semana, deLaSemana], k) => `
+            <details class="semana-cobros" ${atributos(`${mes}|${semana}`, (i === 0 && j === 0 && k === 0) || deLaSemana.some(pendiente))}>
+              <summary>${icono("flecha")}<span class="nombre-semana">${nombreSemana(semana, mes)}</span>
+                ${semana === lunesDe(hoy()) ? `<span class="insignia insignia-premium">Esta semana</span>` : ""}${avisoPendientes(deLaSemana)}
+                <span class="texto-tenue">${texto(deLaSemana)}</span>${total ? `<strong class="monto-semana">${total(deLaSemana)}</strong>` : ""}</summary>
+              <div class="cuerpo-mes">${mas && !buscando ? conMas(`${clave}|${mes}|${semana}`, deLaSemana, nombres, contenido) : contenido(deLaSemana)}</div>
+            </details>`).join("")}</div>
         </details>`).join("")}</div>
     </details>`;
   }).join("")}</div>`;
 }
+
+/** Lunes (AAAA-MM-DD) de la semana de esa fecha: las semanas van de lunes a domingo. */
+function lunesDe(texto) {
+  const [a, m, d] = texto.slice(0, 10).split("-").map(Number);
+  const dia = new Date(Date.UTC(a, m - 1, d));
+  dia.setUTCDate(dia.getUTCDate() - ((dia.getUTCDay() + 6) % 7));
+  return dia.toISOString().slice(0, 10);
+}
+/** Los registros de un mes, separados por semana (la llave es el lunes de cada semana). */
+function porSemana(items, fechaDe) {
+  const semanas = new Map();
+  for (const item of items) {
+    const lunes = lunesDe(fechaDe(item));
+    if (!semanas.has(lunes)) semanas.set(lunes, []);
+    semanas.get(lunes).push(item);
+  }
+  return semanas;
+}
+/** «Del 1 al 6»: la semana recortada al mes, porque una semana puede empezar en el mes anterior. */
+function nombreSemana(lunes, mes) {
+  const inicio = new Date(`${lunes}T00:00:00Z`);
+  const fin = new Date(inicio); fin.setUTCDate(fin.getUTCDate() + 6);
+  const [a, m] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const desde = inicio.toISOString().slice(0, 7) === mes ? inicio.getUTCDate() : 1;
+  const hasta = fin.toISOString().slice(0, 7) === mes ? fin.getUTCDate() : ultimo;
+  return desde === hasta ? `Día ${desde}` : `Del ${desde} al ${hasta}`;
+}
 const periodosAbiertos = new Map();
+
+/**
+ * Una lista larga muestra sus primeros registros y un botón «+X …» para ver el resto (y «Ver menos» para volver).
+ * `dibujar(items)` arma la lista y `nombres` son el singular y el plural; recuerda qué listas quedaron completas.
+ */
+const listasCompletas = new Set();
+const LIMITE_LISTA = 6;
+const botonVerMas = (clave, resto, nombres, completa) => `
+    <button type="button" class="ver-mas-lista ${completa ? "abierta" : ""}" data-ver-mas="${esc(clave)}" aria-expanded="${completa}">
+      ${completa ? "<span>Ver menos</span>" : `<span class="pila-mas" aria-hidden="true"></span><strong>+${resto} ${resto === 1 ? nombres[0] : nombres[1]}</strong>`}${icono("flecha")}</button>`;
+function conMas(clave, items, nombres, dibujar, limite = LIMITE_LISTA) {
+  if (items.length <= limite + 1) return dibujar(items); // por uno solo no vale la pena esconderlo
+  const completa = listasCompletas.has(clave);
+  return `${dibujar(completa ? items : items.slice(0, limite))}${botonVerMas(clave, items.length - limite, nombres, completa)}`;
+}
+document.addEventListener("click", (evento) => {
+  const boton = evento.target.closest("[data-ver-mas]");
+  if (!boton) return;
+  const clave = boton.dataset.verMas;
+  const cerrando = listasCompletas.delete(clave);
+  if (!cerrando) listasCompletas.add(clave);
+  pintarVista();
+  // Al cerrar, que el botón quede a la vista para no perder el lugar
+  if (cerrando) document.querySelector(`[data-ver-mas="${CSS.escape(clave)}"]`)?.scrollIntoView({ block: "nearest" });
+});
 /** Un registro en una línea corta que se abre al tocarla; recuerda si quedó abierto. */
 function plegable(clave, clase, cabeza, cuerpo) {
   return `<details class="panel plegable ${clase}" data-periodo="${esc(clave)}" ${periodosAbiertos.get(clave) ? "open" : ""}>
@@ -1984,7 +2225,7 @@ document.addEventListener("click", (evento) => {
 });
 // Al abrir un mes de mensajes se ve lo más nuevo, que va abajo
 document.addEventListener("toggle", (evento) => {
-  if (evento.target.open && evento.target.matches?.(".mes-cobros")) bajarHilos(evento.target);
+  if (evento.target.open && evento.target.matches?.(".mes-cobros, .semana-cobros")) bajarHilos(evento.target);
 }, true);
 
 /** Historial de créditos de un mecánico, por año y mes. */
@@ -2040,7 +2281,7 @@ function tablaCobros(lista, filtro) {
   }
   const ordenada = ["todos", "pagado"].includes(filtro) ? lista.toSorted((a, b) => fechaDe(b).localeCompare(fechaDe(a))) : lista;
   return porAnioYMes(`cobros-${filtro}`, ordenada, {
-    fechaDe, antiguos: retrasados, buscando: Boolean(estado.buscarCobros?.trim()),
+    nombres: ["proyecto", "proyectos"], fechaDe, antiguos: retrasados, buscando: Boolean(estado.buscarCobros?.trim()),
     resumen: (items) => `${plural(items.length, "proyecto", "proyectos")} · pagado ${sumar(items, "pagado")}`,
     total: (items) => `Saldo ${sumar(items, "saldo")}`,
     contenido: (items) => `<div class="tabla-contenedor"><table>
@@ -2350,11 +2591,14 @@ function pintarBandeja() {
 
   // Cada apartado tiene dos partes: «Por atender» y su «Historial», donde solo queda lo ya procesado.
   // Nada aparece dos veces: los reportes viven solo en Reportes y el material enviado solo en Peticiones.
-  const seccion = (titulo, simbolo, n, cuerpo, extra = "") => `
-    <section class="panel seccion-bandeja">
-      <div class="panel-encabezado"><h2>${icono(simbolo)}${titulo}${n === null ? "" : ` <span class="conteo">${n}</span>`}</h2>${extra}</div>
+  const seccion = (titulo, simbolo, n, cuerpo, extra = "") => {
+    const llave = `bandeja|${pestana}|${titulo}`;
+    return `
+    <details class="panel seccion-bandeja seccion-plegable" data-periodo="${esc(llave)}" ${(periodosAbiertos.get(llave) ?? true) ? "open" : ""}>
+      <summary class="panel-encabezado"><h2><span class="flecha-plegable">${icono("flecha")}</span>${icono(simbolo)}${titulo}${n === null ? "" : ` <span class="conteo">${n}</span>`}</h2>${extra}</summary>
       ${cuerpo}
-    </section>`;
+    </details>`;
+  };
   const historial = (clave, items, opciones) => items.length
     ? porAnioYMes(clave, items, opciones) : `<p class="vacio-chico">Todavía no hay nada procesado.</p>`;
 
@@ -2364,7 +2608,7 @@ function pintarBandeja() {
     const resultado = (p) => p.estado === "rechazada" ? `<span class="insignia insignia-peligro">Rechazada</span>`
       : p.recibida_en ? `<span class="insignia insignia-ok">${icono("check")}Recibido</span>`
       : `<span class="insignia insignia-premium">${icono("camion")}En camino</span>`;
-    contenido = seccion("Por atender", "bandeja", pendientes.length, pendientes.length ? `<div class="rejilla-tarjetas rejilla-bandeja">${pendientes.map((p) => `
+    contenido = seccion("Por atender", "bandeja", pendientes.length, pendientes.length ? conMas("bandeja-peticiones", pendientes, ["petición", "peticiones"], (lista) => `<div class="rejilla-tarjetas rejilla-bandeja">${lista.map((p) => `
         <article class="panel tarjeta-bandeja">
           <div class="arriba"><span class="placa">${esc(p.placa)}</span><span class="numero-orden">Proyecto #${p.orden_id}</span></div>
           <strong class="pide">${esc(p.repuesto)} × ${p.cantidad}</strong>
@@ -2375,7 +2619,7 @@ function pintarBandeja() {
             <button type="button" class="boton boton-secundario boton-chico" data-rechazar="${p.id}">Rechazar</button>
             <button type="button" class="boton boton-primario boton-chico" data-enviar="${p.id}" ${p.existencia < p.cantidad ? "disabled" : ""} title="Se descuenta del almacén y llega al proyecto">${icono("enviar")} Aceptar y enviar</button>
           </div>
-        </article>`).join("")}</div>` : `<p class="vacio-chico">${icono("check")}Sin peticiones pendientes</p>`)
+        </article>`).join("")}</div>`) : `<p class="vacio-chico">${icono("check")}Sin peticiones pendientes</p>`)
       + seccion("Historial", "reloj", respondidas.length, historial("peticiones", respondidas, {
         fechaDe: (p) => p.fecha_respuesta ?? p.fecha, nombres: ["petición", "peticiones"],
         contenido: (items) => `<ul class="lista">${items.map((p) => `
@@ -2416,7 +2660,7 @@ function pintarBandeja() {
             ${botonLeido("data-leido-ayudante", m.id)}</span></div></li>` })),
     ].sort((a, b) => b.fecha.localeCompare(a.fecha));
     const porAtender = abiertos.length + nuevos.length;
-    const tarjetas = abiertos.length ? `<div class="rejilla-tarjetas rejilla-bandeja">${abiertos.map((r) => `
+    const tarjetas = abiertos.length ? conMas("bandeja-reportes", abiertos, ["reporte", "reportes"], (lista) => `<div class="rejilla-tarjetas rejilla-bandeja">${lista.map((r) => `
         <article class="panel tarjeta-bandeja ${r.tipo === "desempeno" ? "de-lider" : ""}">
           <div class="arriba">${etiqueta(r)}</div>
           <strong>${esc(r.titulo)}</strong>
@@ -2425,7 +2669,7 @@ function pintarBandeja() {
           <span class="texto-tenue de-quien">${esc(r.mecanico)} · ${fechaHora(r.fecha)}${r.orden_id ? ` · proyecto #${r.orden_id}` : ""}</span>
           <div class="acciones-tarjeta">${r.tiene_pdf ? botonPdf(`/reportes/${r.id}/pdf`) : ""}
             <button type="button" class="boton boton-primario boton-chico" data-resolver="${r.id}">${icono("check")} ${r.sobre_mecanico ? "Resolver y decidir créditos" : "Marcar resuelto"}</button></div>
-        </article>`).join("")}</div>` : "";
+        </article>`).join("")}</div>`) : "";
 
     // Historial: solo lo ya resuelto o leído, todo junto por año y mes
     const hechos = [
@@ -2458,7 +2702,7 @@ function pintarBandeja() {
     const filtros = [["todos", "Todo"], ["reportes", "Reportes"], ["avisos", "Avisos"], ["mensajes", "Mensajes"]];
 
     contenido = seccion("Por atender", "reporte", porAtender,
-        porAtender ? `${tarjetas}${nuevos.length ? `<ul class="lista">${nuevos.map((n) => n.html).join("")}</ul>` : ""}` : `<p class="vacio-chico">${icono("check")}Nada pendiente</p>`,
+        porAtender ? `${tarjetas}${nuevos.length ? conMas("bandeja-avisos", nuevos, ["aviso o mensaje", "avisos y mensajes"], (lista) => `<ul class="lista">${lista.map((n) => n.html).join("")}</ul>`) : ""}` : `<p class="vacio-chico">${icono("check")}Nada pendiente</p>`,
         `<span class="acciones-periodo">
           ${avisos.some((n) => !n.leida) ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-todas">Marcar avisos como leídos</button>` : ""}
           <button type="button" class="boton boton-secundario boton-chico" id="nuevo-mensaje-ayudante">${icono("camion")} A ayudantes</button>
@@ -2938,6 +3182,32 @@ function pintarPuntuaciones() {
   }));
 }
 
+// ===================== Gráficas por mes =====================
+// Cada gráfica muestra un mes; con las flechas se pasa al mes anterior o al siguiente
+const mesesGrafica = new Map();
+const mesDeGrafica = (clave) => mesesGrafica.get(clave) ?? hoy().slice(0, 7);
+function moverMes(periodo, pasos) {
+  const [a, m] = periodo.split("-").map(Number);
+  const fecha = new Date(Date.UTC(a, m - 1 + pasos, 1));
+  return fecha.toISOString().slice(0, 7);
+}
+function selectorMesGrafica(clave) {
+  const periodo = mesDeGrafica(clave);
+  const actual = hoy().slice(0, 7);
+  return `<div class="selector-mes" role="group" aria-label="Mes de la gráfica">
+    <button type="button" class="boton boton-icono" data-mes-grafica="${clave}" data-pasos="-1" aria-label="Mes anterior">${icono("flecha")}</button>
+    <span class="mes-grafica">${MESES[Number(periodo.slice(5)) - 1]} ${periodo.slice(0, 4)}</span>
+    <button type="button" class="boton boton-icono siguiente" data-mes-grafica="${clave}" data-pasos="1" aria-label="Mes siguiente" ${periodo >= actual ? "disabled" : ""}>${icono("flecha")}</button>
+  </div>`;
+}
+document.addEventListener("click", (evento) => {
+  const boton = evento.target.closest("[data-mes-grafica]");
+  if (!boton || boton.disabled) return;
+  const clave = boton.dataset.mesGrafica;
+  mesesGrafica.set(clave, moverMes(mesDeGrafica(clave), Number(boton.dataset.pasos)));
+  pintarVista();
+});
+
 // ===================== Personal: resumen =====================
 /**
  * Gráfica «Órdenes por estado»: una curva por estado que se levanta al entrar. La altura es la cantidad.
@@ -3082,8 +3352,8 @@ function pintarResumen() {
 
     <div class="rejilla-resumen tres">
       <section class="panel">
-        <div class="panel-encabezado"><h2>Proyectos por estado</h2></div>
-        <div class="panel-cuerpo">${graficaEstados(ordenes)}</div>
+        <div class="panel-encabezado"><h2>Proyectos por estado</h2>${selectorMesGrafica("estados")}</div>
+        <div class="panel-cuerpo">${graficaEstados(ordenes.filter((o) => o.fecha_ingreso.startsWith(mesDeGrafica("estados"))))}</div>
       </section>
 
       <section class="panel">
@@ -3166,7 +3436,7 @@ function pintarTrabajos() {
       <section class="grupo-trabajos" data-grupo-trabajos="${g.estado}">
         <h2><span>${esc(g.titulo)}</span> <span class="conteo">${grupo.length}</span></h2>
         ${!grupo.length ? `<p class="vacio-chico">${esc(g.vacio)}</p>`
-          : g.estado === "entregado" ? `<div class="panel">${porAnioYMes("trabajos", grupo, { fechaDe: (t) => t.fecha_ingreso, nombres: ["trabajo", "trabajos"], contenido: rejilla })}</div>` : rejilla(grupo)}
+          : g.estado === "entregado" ? `<div class="panel">${porAnioYMes("trabajos", grupo, { fechaDe: (t) => t.fecha_ingreso, nombres: ["trabajo", "trabajos"], contenido: rejilla })}</div>` : conMas(`trabajos|${g.estado}`, grupo, ["trabajo", "trabajos"], rejilla)}
       </section>`;
     }).join("")}`;
 
@@ -3430,7 +3700,7 @@ function pintarBandejaMecanico() {
           <button type="button" class="boton boton-primario boton-chico" id="escribir-recepcion" ${puedeEscribir ? "" : "disabled"}
             title="${puedeEscribir ? "Pida material, herramientas o avise algo" : "Solo con un proyecto activo"}">${icono("enviar")} Escribir a recepción</button>
         </div></div>
-      ${nuevos.length ? `<ul class="lista">${nuevos.map((m) => `
+      ${nuevos.length ? conMas("bandeja-mecanico", nuevos, ["mensaje", "mensajes"], (lista) => `<ul class="lista">${lista.map((m) => `
         <li class="no-leida"><div class="fila-lista fila-mensaje">
           <span class="avatar">${icono("bandeja")}</span>
           <span class="principal"><strong>${esc(m.asunto)}</strong>
@@ -3440,13 +3710,13 @@ function pintarBandejaMecanico() {
             ${botonProyecto(m)}
             ${m.peticion_id && !m.recibida_en ? botonRecibido(m.peticion_id)
               : `<button type="button" class="boton boton-icono" data-leido="${m.id}" aria-label="Marcar como leído (pasa al historial)" title="Marcar como leído (pasa al historial)">${icono("check")}</button>`}
-          </span></div></li>`).join("")}</ul>`
+          </span></div></li>`).join("")}</ul>`)
         : `<p class="vacio-chico">No tiene mensajes nuevos.</p>`}
     </section>
     <section class="panel">
       <div class="panel-encabezado"><h2>Historial con recepción</h2><span class="conteo">${mensajes.length} en total</span></div>
       <div class="barra-herramientas">${pestanasHistorial(filtro)}</div>
-      ${historial.length ? porAnioYMes("mis-mensajes", historial, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.peticion_id ? !m.recibida_en : m.direccion !== "a_recepcion" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => {
+      ${historial.length ? porAnioYMes("mis-mensajes", historial, { mas: false, nombres: ["mensaje", "mensajes"], pendiente: (m) => m.peticion_id ? !m.recibida_en : m.direccion !== "a_recepcion" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => {
         const propio = m.direccion === "a_recepcion";
         return burbujaMensaje(m, {
           propio,
@@ -3577,7 +3847,10 @@ function pintarPerfil() {
   const progreso = nivel.siguiente
     ? Math.min(100, ((p.creditos - nivel.minimo) / (nivel.siguiente.minimo - nivel.minimo)) * 100)
     : 100;
-  const totalCalificados = Object.values(p.estadisticas.calificaciones).reduce((a, b) => a + b, 0);
+  // «Mis números» es del mes elegido: los trabajos que entraron ese mes
+  const delMes = estado.datos.trabajos.filter((t) => String(t.fecha_ingreso).startsWith(mesDeGrafica("mis-numeros")));
+  const calificacionesMes = Object.fromEntries(CALIFICACIONES.map((c) => [c.clave, delMes.filter((t) => t.calificacion === c.clave).length]));
+  const totalCalificados = Object.values(calificacionesMes).reduce((a, b) => a + b, 0);
 
   $("#vista").innerHTML = `
     <section class="panel perfil-cabecera">
@@ -3586,7 +3859,7 @@ function pintarPerfil() {
         <h2>${esc(p.nombre)}</h2>
         <span class="texto-tenue">${esc(p.especialidad || "Sin especialidad")} · usuario <span class="mono">${esc(p.usuario)}</span></span>
       </div>
-      ${insigniaNivel(p.creditos)}
+      ${insigniaNivel(p.creditos)}${p.solo_ayudante ? `<span class="insignia insignia-ayudante">${icono("perfil")}Solo ayudante</span>` : ""}
     </section>
 
     <div class="rejilla-dos">
@@ -3617,8 +3890,8 @@ function pintarPerfil() {
           <form id="formulario-password" class="panel-cuerpo" novalidate>
             <div class="rejilla-campos">
               <div class="campo completo"><label for="password-actual">Contraseña actual</label><input id="password-actual" type="password" autocomplete="current-password" required /></div>
-              <div class="campo"><label for="password-nueva">Nueva contraseña</label><input id="password-nueva" type="password" autocomplete="new-password" required minlength="6" maxlength="72" /></div>
-              <div class="campo"><label for="password-repetida">Repita la nueva</label><input id="password-repetida" type="password" autocomplete="new-password" required minlength="6" maxlength="72" /></div>
+              <div class="campo"><label for="password-nueva">Nueva contraseña</label><input id="password-nueva" type="password" autocomplete="new-password" required minlength="8" maxlength="72" /></div>
+              <div class="campo"><label for="password-repetida">Repita la nueva</label><input id="password-repetida" type="password" autocomplete="new-password" required minlength="8" maxlength="72" /></div>
             </div>
             <p class="mensaje-error" id="error-password" aria-live="polite"></p>
             <button type="submit" class="boton boton-secundario">Guardar contraseña</button>
@@ -3638,14 +3911,14 @@ function pintarPerfil() {
         </section>
 
         <section class="panel">
-          <div class="panel-encabezado"><h2>Mis números</h2></div>
+          <div class="panel-encabezado"><h2>Mis números</h2>${selectorMesGrafica("mis-numeros")}</div>
           <div class="panel-cuerpo">
             <div class="leyenda">
-              <div><strong>${p.estadisticas.entregados}</strong><span>Entregados</span></div>
-              <div><strong>${p.estadisticas.en_reparacion + p.estadisticas.por_empezar}</strong><span>Pendientes</span></div>
+              <div><strong>${delMes.filter((t) => t.estado === "entregado").length}</strong><span>Entregados</span></div>
+              <div><strong>${delMes.filter((t) => t.estado !== "entregado").length}</strong><span>Pendientes</span></div>
             </div>
             <ul class="barras-calificacion">${CALIFICACIONES.map((c, fila) => {
-              const n = p.estadisticas.calificaciones[c.clave] ?? 0;
+              const n = calificacionesMes[c.clave];
               return `<li style="--fila:${fila}"><span>${esc(c.nombre)}</span><span class="barra"><span class="${c.puntos > 0 ? "positivo" : "negativo"}" style="width:${totalCalificados ? (n / totalCalificados) * 100 : 0}%"></span></span><strong>${n}</strong></li>`;
             }).join("")}</ul>
           </div>
@@ -3671,8 +3944,12 @@ function pintarPerfil() {
       return;
     }
     const datos = { password_actual: $("#password-actual").value, password_nueva: nueva };
-    if (await intentar(() => api("/auth/cambiar-password", { metodo: "POST", datos }))) {
-      aviso("Contraseña actualizada");
+    const cambio = await intentar(() => api("/auth/cambiar-password", { metodo: "POST", datos }));
+    if (cambio) {
+      // Las demás sesiones se cierran; esta sigue con su token nuevo
+      estado.token = cambio.access_token;
+      guardar("taller-token", estado.token);
+      aviso("Contraseña actualizada. Se cerraron las demás sesiones");
       formulario.reset();
     }
   });
@@ -3688,7 +3965,7 @@ const AYUDA_PERSONAL = {
       "Arriba está el taller: cada auto es un proyecto, en la bahía de su etapa. Tóquelo para abrirlo; los rojos ya pasaron su fecha límite. Caben seis por bahía, primero los más urgentes.",
       "En «Para atender» toque un cuadro para ir a resolverlo. Los grises con un check están al día.",
       "«Próximas entregas» ordena los proyectos por los días que faltan para su fecha límite.",
-      "En «Proyectos por estado» cada curva es una etapa: mientras más alta, más proyectos tiene. Lo rojo, debajo de la línea, son los vencidos.",
+      "En «Proyectos por estado» cada curva es una etapa: mientras más alta, más proyectos tiene. Lo rojo, debajo de la línea, son los vencidos. La gráfica es del mes que se ve arriba (los proyectos que entraron ese mes); cámbielo con las flechas.",
       "En «Mecánicos» se ve quién está libre; si está ocupado, toque la placa para abrir su proyecto. «Almacén» muestra los repuestos con menos unidades.",
     ],
     notas: ["Los números se actualizan cada vez que entra a la sección."],
@@ -3710,7 +3987,7 @@ const AYUDA_PERSONAL = {
       "«Entregar vehículo» cobra en ese momento: si ya está pagado solo se entrega; si dio abonos se cobra lo que falta; si no ha pagado nada se cobra todo.",
       "En cualquier formulario solo escriba: al completar un campo, o con Enter, el cursor pasa al siguiente; en el último, Enter guarda.",
       "Debajo del tablero, «Retrasados e importantes» junta los proyectos con la fecha límite vencida y los que vencen en los próximos dos días.",
-      "Los entregados se quedan en el tablero hasta el domingo; el lunes pasan a «Historial», ordenados por año y mes (y por década cuando ya haya diez años).",
+      "Los entregados se quedan en el tablero hasta el domingo; el lunes pasan a «Historial», ordenados por año, mes y semana (y por década cuando ya haya diez años).",
     ],
   },
   bandeja: {
@@ -3720,8 +3997,9 @@ const AYUDA_PERSONAL = {
       "Reportes y avisos: reportes, avisos automáticos (trabajo listo, avance) y mensajes de mecánicos y ayudantes. Resuelva los reportes (en los de un líder decida cuántos créditos bajarle, de 0 a 100), responda los mensajes y marque como leído lo que ya vio.",
     ],
     notas: [
+      "«Por atender» e «Historial» se abren o se cierran tocando su título. Si hay muchas tarjetas se ven las primeras y «+X reportes» (o peticiones, avisos…) muestra el resto.",
       "Cada apartado tiene «Por atender» arriba y su «Historial» abajo. Al historial solo pasa lo ya procesado: peticiones respondidas, reportes resueltos, avisos y mensajes leídos.",
-      "El historial guarda solo lo resuelto o leído, todo junto por año y mes; fíltrelo por Reportes, Avisos o Mensajes. El material enviado queda solo en Peticiones (con «En camino» o «Recibido»).",
+      "El historial guarda solo lo resuelto o leído, todo junto por año, mes y semana; fíltrelo por Reportes, Avisos o Mensajes. El material enviado queda solo en Peticiones (con «En camino» o «Recibido»).",
       "Arriba, cada estación muestra lo que falta atender: tóquela para verlo.",
     ],
   },
@@ -3738,6 +4016,9 @@ const AYUDA_PERSONAL = {
       "Un trabajo solo se cobra cuando está listo o entregado; antes solo acepta anticipos.",
       "Nunca escriba el número completo de la tarjeta ni el código de seguridad.",
       "Solo la administración puede anular un pago.",
+      "Cada pago, anticipo o venta sale con factura del SAR: número correlativo, CAI, ISV 15 % desglosado y total en letras. Los precios ya incluyen el ISV.",
+      "Si el cliente pide factura con RTN, escríbalo (14 dígitos); si no, la factura sale a «Consumidor final».",
+      "Si trae un código de descuento, escríbalo y toque «Aplicar»: se ve cuánto descuenta y el monto se ajusta. Cada código se canjea una sola vez; si ya se usó, venció o no existe, el sistema no lo acepta y dice por qué.",
     ],
   },
   anticipos: {
@@ -3786,7 +4067,7 @@ const AYUDA_PERSONAL = {
   mecanicos: {
     para: "Fichas de los mecánicos con su nivel, sus créditos y si están activos.",
     pasos: ["Use «Nuevo mecánico» para registrar su ficha.", "Si alguien deja de trabajar, edítelo y desmarque «Activo».", "Para que entre al sistema, la administración le crea una cuenta en «Cuentas»."],
-    notas: ["Los créditos no se editan aquí: cambian con las calificaciones o con el ajuste de Puntuaciones.", "«En curso» muestra cuántos proyectos activos tiene."],
+    notas: ["Los créditos no se editan aquí: cambian con las calificaciones o con el ajuste de Puntuaciones.", "«En curso» muestra cuántos proyectos activos tiene.", "Marque «Solo ayudante» para quien acompaña a un líder pero nunca dirige un proyecto: no aparece en la lista de líderes.", "Cuando alguien entra al equipo de un proyecto le llega un mensaje con el nombre del líder para que se dirija con él."],
   },
   usuarios: {
     para: "Cuentas de acceso al sistema. No hay registro público: la empresa las entrega.",
@@ -3819,7 +4100,7 @@ const AYUDA_MECANICO = {
   },
   perfil: {
     para: "Sus datos, su nivel, sus créditos y el historial de cómo los ganó.",
-    pasos: ["Revise su nivel y cuánto le falta para el siguiente.", "Vea en el historial cada trabajo y los créditos que le dio.", "Cambie su contraseña cuando lo necesite."],
+    pasos: ["Revise su nivel y cuánto le falta para el siguiente.", "«Mis números» es del mes que se ve arriba: cámbielo con las flechas.", "Vea en el historial cada trabajo y los créditos que le dio.", "Cambie su contraseña cuando lo necesite."],
     notas: ["Niveles: Aprendiz (autos de gama baja), Técnico desde 100 créditos (gama media) y Maestro desde 250 (gama de lujo).", "Si algún dato está mal, pida a recepción que lo corrija."],
   },
 };
@@ -3927,7 +4208,7 @@ Object.assign(AYUDA_PERSONAL, {
       "Use «Nuevo pedido»: elija el proveedor y agregue cada producto con su cantidad. El código, la tanda, el costo y el total salen solos de los datos del proveedor y no se cambian. Si es un producto que no está en el almacén, elija «Producto nuevo» y ponga su precio de venta.",
       "El pedido se paga al encargarlo, directo con el dinero de la empresa: presione «Pagar y hacer pedido». Después le pregunta si quiere imprimir el comprobante (sí o no); siempre queda guardado en el pedido.",
       "Con «Enviar por correo» se abre su programa de correo con el pedido listo para el proveedor y su correo en copia.",
-      "Cuando el proveedor lo despache, use «Marcar en camino» y anote el camión. Si el pedido lleva productos nuevos, ahí se copian de su factura su tanda y su costo.",
+      "Cuando el proveedor lo despache, use «Marcar en camino» y anote cuándo llega. Si el pedido lleva productos nuevos, ahí se copian de su factura su tanda y su costo.",
       "Si la factura de los productos nuevos llega aparte, use «Factura del proveedor».",
       "Si el pedido lleva productos nuevos, se paga solo al registrar su factura, también con el dinero de la empresa.",
       "Un pedido ya pagado no se cancela.",
@@ -3937,9 +4218,9 @@ Object.assign(AYUDA_PERSONAL, {
     notas: [
       "La tanda y el costo de cada producto se guardan en el almacén y se actualizan con cada pedido recibido.",
       "El comprobante de pago lleva la firma de quien hizo el pedido, con el nombre de su cuenta.",
-      "Cada pedido guarda su PDF con los productos, códigos, tandas, totales y el camión que lo trajo.",
+      "Cada pedido guarda su PDF con los productos, códigos, tandas, totales y los datos del envío.",
       "En «Historial de pedidos» cada mes tiene su total y su reporte en Excel de todo lo comprado.",
-      "En «Historial de pedidos» se busca por código, proveedor, producto, tanda o camión.",
+      "En «Historial de pedidos» se busca por código, proveedor, producto o tanda.",
       "Los pagos a proveedores no entran en el cierre de caja.",
       "El correo del taller se toma del archivo .correo_taller (no se sube a GitHub).",
     ],
@@ -3956,6 +4237,40 @@ AYUDA_PERSONAL.traslados.pasos = [
   "En «Entregas de material» vea quién llevó cada pieza y cuándo el mecánico confirmó que la recibió.",
 ];
 Object.assign(AYUDA_PERSONAL, {
+  facturacion: {
+    para: "La facturación según el SAR: el talonario autorizado (CAI), los datos fiscales del taller y todas las facturas emitidas.",
+    pasos: [
+      "Arriba vea cuántas facturas van en el mes, el ISV cobrado, cuántos números le quedan al talonario y cuántos días de vigencia tiene el CAI.",
+      "Cuando el SAR le autorice un CAI nuevo, toque «Registrar CAI nuevo» y escriba el CAI, el rango y la fecha límite de emisión.",
+      "Busque una factura por número, cliente, RTN o código; ábrala en PDF desde su fila.",
+      "Abajo, en «Códigos de descuento», cree códigos con «Nuevo código»: porcentaje o monto fijo, con vencimiento opcional.",
+    ],
+    notas: [
+      "El número tiene la forma 000-001-01-00000001: establecimiento, punto de emisión, tipo de documento (01 = factura) y correlativo, sin saltos ni repetidos.",
+      "Sin un CAI vigente (vencido o con el rango agotado) no se puede cobrar: registre el nuevo antes de la fecha límite.",
+      "Los precios del taller ya incluyen el ISV del 15 %: la factura separa el importe gravado y el impuesto sin cambiar lo que paga el cliente.",
+      "Una factura no se borra: si se anula el pago, queda marcada como anulada con su número.",
+      "El CAI, el RTN y la dirección que trae el sistema son de ejemplo: cámbielos por los reales antes de facturar (EMISOR en facturacion.py).",
+      "Los códigos de descuento se canjean al cobrar, en el ticket de la ventana de cobro. Cada uno sirve una sola vez y un proyecto lleva uno solo.",
+      "Si se anula el pago donde se usó un código, el código vuelve a quedar disponible.",
+    ],
+  },
+  planilla: {
+    para: "El pago mensual del personal: sueldo base, comisión, descuentos de ley y el neto de cada empleado.",
+    pasos: [
+      "Elija el mes arriba de la tabla; empieza en el mes en curso.",
+      "Presione «Pagar» en un empleado, elija la forma de pago y, si quiere, agregue un bono: se abre su boleta en PDF.",
+      "Con «Excel del mes» o «PDF del mes» baje el historial del mes, con los pagados, los pendientes y los totales.",
+    ],
+    notas: [
+      "Sueldo base: Administración L 25,000 · Recepción L 14,000 · Auxiliar L 12,000 · Mecánico Aprendiz L 11,000, Técnico L 14,500, Maestro L 18,000 · Solo ayudante L 10,000.",
+      "Comisión del mecánico: 12 % de la mano de obra de los proyectos entregados en el mes que dirigió y 6 % de los que acompañó.",
+      "Comisión de recepción: 1 % de lo que cobró en el mes (pagos, anticipos y ventas). El auxiliar gana L 100 por cada traslado o entrega terminada.",
+      "Descuentos sobre el sueldo base: IHSS 3.5 % y RAP 1.5 %. El bono no lleva descuentos.",
+      "A cada empleado se le paga una vez por mes; si se equivocó, anule el pago y vuelva a pagarlo.",
+      "La tabla agrupa al personal por rango: Administración, Recepción y caja, Operaciones y traslado, Mecánicos y Ayudantes. Toque un rango para abrirlo o cerrarlo; a la derecha va su subtotal. El Excel y el PDF del mes siguen el mismo orden, con un subtotal por rango.",
+    ],
+  },
   caja: {
     para: "El cierre de caja del día: lo cobrado por forma de pago y el efectivo que debe haber, para que nada quede en el aire.",
     pasos: [
@@ -3996,7 +4311,7 @@ const FLUJO_AUXILIAR = [
 Object.assign(AYUDA_AUXILIAR, {
   pedidos: {
     para: "Los pedidos de los proveedores que vienen en camino al taller y los que ya llegaron.",
-    pasos: ["Cuando llegue el camión, revise los productos y las cantidades.", "Presione «Confirmar que llegó»: el producto entra al almacén."],
+    pasos: ["Cuando llegue el pedido, revise los productos y las cantidades.", "Presione «Confirmar que llegó»: el producto entra al almacén."],
     notas: ["Si algo llegó dañado, avíselo en «Reportes y avisos» y elija el pedido."],
   },
   reportes: {
@@ -4311,7 +4626,7 @@ function tablaEntregas(entregas) {
   if (!entregas.length) return `<div class="vacio">${icono("camion")}<strong>Sin entregas todavía</strong></div>`;
   const sinConfirmar = (items) => items.filter((e) => !e.recibida_en).length;
   return porAnioYMes("entregas", entregas, {
-    fechaDe: (e) => e.fecha_respuesta ?? e.fecha,
+    nombres: ["entrega", "entregas"], fechaDe: (e) => e.fecha_respuesta ?? e.fecha,
     resumen: (items) => `${plural(items.length, "entrega", "entregas")}${sinConfirmar(items) ? ` · ${sinConfirmar(items)} sin confirmar` : ""}`,
     contenido: (items) => `<div class="tabla-contenedor"><table>
     <thead><tr><th>Aprobada</th><th>Material</th><th>Proyecto</th><th>Para</th><th>Traslado</th><th>Recibido</th></tr></thead>
@@ -4436,7 +4751,7 @@ function tarjetaPedido(p) {
     acciones.push(`<button type="button" class="boton boton-primario boton-chico" data-en-camino="${p.id}">${icono("camion")} Marcar en camino</button>`);
     if (!p.pagado) acciones.push(`<button type="button" class="boton boton-peligro boton-chico" data-cancelar-pedido="${p.id}">${icono("cerrar")} Cancelar</button>`);
   } else if (p.estado === "en_camino") {
-    acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-en-camino="${p.id}">${icono("editar")} Datos del camión</button>`);
+    acciones.push(`<button type="button" class="boton boton-secundario boton-chico" data-en-camino="${p.id}">${icono("editar")} Datos del envío</button>`);
     acciones.push(esAdmin()
       ? `<button type="button" class="boton boton-primario boton-chico" data-recibir-pedido="${p.id}">${icono("check")} Recibido</button>`
       : `<span class="texto-tenue para-quien">La administración confirma la llegada</span>`);
@@ -4452,8 +4767,7 @@ function tarjetaPedido(p) {
   return plegable(`pedido|${p.id}`, `tarjeta-pedido estado-${p.estado}`, cabezaPedido(p, true), `
       ${lineaPedido(p)}
       ${tablaFactura(p)}
-      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}
-        <span>${esc(p.conductor ?? "")}${p.empresa_transporte ? ` · ${esc(p.empresa_transporte)}` : ""}${p.factura_proveedor ? ` · factura ${esc(p.factura_proveedor)}` : ""}</span></div></div>` : ""}
+      ${envioPedido(p)}
       ${p.danos.length ? `<ul class="danos-pedido">${p.danos.map((n) => `
         <li>${icono("alerta")}<span><strong>${esc(n.numero)}</strong> · ${esc(n.producto)} × ${n.cantidad} · «${esc(n.descripcion)}»</span>
           ${botonPdf(`/danos/${n.id}/pdf`)}
@@ -4650,23 +4964,20 @@ function formularioPedido(proveedorId) {
 }
 
 /**
- * Diálogo del despacho: los datos del camión (si «conCamion») y la factura del proveedor.
+ * Diálogo del despacho: cuándo llega (si «enCamino») y la factura del proveedor.
+ * El transporte (camión, conductor) lo maneja el proveedor y no se anota aquí.
  * La tanda y el costo se escriben una sola vez; después la tabla queda solo para ver.
  */
-function dialogoFactura(p, conCamion) {
+function dialogoFactura(p, enCamino) {
   const cerrada = Boolean(p.factura_en);
   const campo = (id, etiqueta, atributos = "", valor = p[id]) =>
     `<div class="campo"><label for="f-${id}">${etiqueta}</label><input id="f-${id}" data-e="${id}" ${atributos} value="${esc(valor ?? "")}" /></div>`;
   abrirDialogo(`
     <form id="formulario-factura" class="dialogo-ancho" novalidate>
-      ${encabezadoDialogo(conCamion ? `${p.codigo} en camino` : `Factura de ${p.codigo}`, esc(p.proveedor))}
+      ${encabezadoDialogo(enCamino ? `${p.codigo} en camino` : `Factura de ${p.codigo}`, esc(p.proveedor))}
       <div class="dialogo-cuerpo">
-        ${conCamion ? `<h3 class="seccion-titulo">${icono("camion")} Camión</h3>
+        ${enCamino ? `<h3 class="seccion-titulo">${icono("calendario")} Envío</h3>
         <div class="rejilla-campos">
-          ${campo("camion_placa", "Placa del camión", 'required minlength="3" maxlength="15"')}
-          ${campo("camion_descripcion", "Camión", 'maxlength="60" placeholder="Marca, modelo y color"')}
-          ${campo("conductor", "Conductor", 'required minlength="3" maxlength="100"')}
-          ${campo("empresa_transporte", "Empresa de transporte", 'maxlength="100"')}
           ${campo("fecha_estimada", "Llegada estimada", `type="date" min="${hoy()}"`)}
         </div>` : ""}
         <h3 class="seccion-titulo">${icono(cerrada ? "candado" : "documento")} Factura del proveedor</h3>
@@ -4676,7 +4987,7 @@ function dialogoFactura(p, conCamion) {
       </div>
       <div class="dialogo-pie">
         <button type="button" class="boton boton-secundario" data-cerrar>Cancelar</button>
-        <button type="submit" class="boton boton-primario">${icono(conCamion ? "camion" : "check")} ${conCamion ? "Guardar: va en camino" : "Guardar factura"}</button>
+        <button type="submit" class="boton boton-primario">${icono(enCamino ? "camion" : "check")} ${enCamino ? "Guardar: va en camino" : "Guardar factura"}</button>
       </div>
     </form>`, (raiz) => {
     const leerFactura = conectarFactura(raiz);
@@ -4692,11 +5003,11 @@ function dialogoFactura(p, conCamion) {
       boton.disabled = true;
       try {
         datos.productos = leerFactura();
-        if (!conCamion && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto nuevo");
-        const resultado = await api(`/pedidos/${p.id}/${conCamion ? "en-camino" : "factura"}`, { metodo: "POST", datos });
+        if (!enCamino && !datos.productos) throw new Error("Escriba la tanda y el costo de cada producto nuevo");
+        const resultado = await api(`/pedidos/${p.id}/${enCamino ? "en-camino" : "factura"}`, { metodo: "POST", datos });
         dialogo.close();
         const recienPagado = resultado.pagado && !p.pagado;
-        aviso(conCamion ? `${p.codigo} va en camino al taller${recienPagado ? " y quedó pagado" : ""}`
+        aviso(enCamino ? `${p.codigo} va en camino al taller${recienPagado ? " y quedó pagado" : ""}`
           : `Factura de ${p.codigo} guardada${recienPagado ? " y pagada" : ""}`);
         await refrescar();
         if (recienPagado) preguntarImprimirComprobante(resultado);
@@ -4710,6 +5021,13 @@ function dialogoFactura(p, conCamion) {
 }
 
 const formularioEnCamino = (p) => dialogoFactura(p, true);
+
+/** Cuándo llega el pedido y su factura o guía, sin datos del transporte (eso es del proveedor). */
+function envioPedido(p) {
+  if (p.estado !== "en_camino" || !(p.fecha_estimada || p.factura_proveedor)) return "";
+  const partes = [p.fecha_estimada ? `Llega el ${fecha(p.fecha_estimada)}` : "", p.factura_proveedor ? `Factura ${esc(p.factura_proveedor)}` : ""].filter(Boolean);
+  return `<div class="envio-pedido">${icono("calendario")}<span>${partes.join(" · ")}</span></div>`;
+}
 
 async function formularioPagoPedido(p) {
   const seguro = await confirmar({ titulo: `¿Pagar ${p.codigo}?`, texto: `${p.proveedor} · ${dinero(p.total)} con el dinero de la empresa`,
@@ -4788,7 +5106,7 @@ function pintarProveedores() {
   const mesActual = hoy().slice(0, 7);
   const danados = pedidos.reduce((total, p) => total + p.danos.reduce((t, n) => t + n.cantidad, 0), 0);
   const porPagar = pedidos.filter((p) => p.factura_en && !p.pagado).length;
-  const historial = pedidos.filter((p) => !termino || `${p.codigo} ${p.proveedor} ${p.factura_proveedor ?? ""} ${p.camion_placa ?? ""} ${p.conductor ?? ""} ${p.productos.map((d) => `${d.producto} ${d.codigo} ${d.tanda ?? ""}`).join(" ")}`.toLowerCase().includes(termino));
+  const historial = pedidos.filter((p) => !termino || `${p.codigo} ${p.proveedor} ${p.factura_proveedor ?? ""} ${p.productos.map((d) => `${d.producto} ${d.codigo} ${d.tanda ?? ""}`).join(" ")}`.toLowerCase().includes(termino));
   let contenido;
   if (pestana === "curso") {
     contenido = enCurso.length ? porAnioYMes("pedidos-curso", enCurso, {
@@ -4799,7 +5117,7 @@ function pintarProveedores() {
   } else if (pestana === "historial") {
     contenido = `
       <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
-        <input id="buscar-pedidos" type="search" placeholder="Buscar por código, proveedor, producto, tanda, camión…" value="${esc(estado.buscarPedidos ?? "")}" aria-label="Buscar pedidos" autocomplete="off" /></label>
+        <input id="buscar-pedidos" type="search" placeholder="Buscar por código, proveedor, producto, tanda…" value="${esc(estado.buscarPedidos ?? "")}" aria-label="Buscar pedidos" autocomplete="off" /></label>
         <span class="conteo">${plural(historial.length, "pedido", "pedidos")}</span></div>
       ${historial.length ? porAnioYMes("pedidos", historial, {
         nombres: ["pedido", "pedidos"], buscando: Boolean(termino),
@@ -5101,7 +5419,7 @@ AYUDA_PERSONAL.traslados.notas.push("Use «Nuevo traslado» para mover material 
 AYUDA_PERSONAL.proveedores.notas.push(
   "Al correo del proveedor se le mandan los pedidos, los avisos de llegada y los reportes de daño.",
   "Cada pedido se guarda en el historial con su comprobante en PDF.",
-  "Los datos del camión quedan en el comprobante del pedido, y cada daño guarda un reporte en PDF para el proveedor.",
+  "El transporte lo maneja el proveedor: aquí solo se anota cuándo llega. Cada daño guarda un reporte en PDF para el proveedor.",
 );
 AYUDA_PERSONAL.mecanicos.notas.push("Los créditos no se editan en la ficha: cambian con la calificación de cada trabajo o con «Ajustar» en Puntuaciones.");
 for (const seccion of ["repuestos", "clientes", "mecanicos", "talleres", "usuarios", "movimientos", "proveedores", "administracion"]) {
@@ -5239,8 +5557,8 @@ function pintarPedidosAuxiliar() {
   const recibidos = pedidos.filter((p) => p.estado === "recibido");
   const tarjeta = (p, accion) => plegable(`pedido|${p.id}`, `tarjeta-pedido estado-${p.estado}`, cabezaPedido(p, false), `
       ${lineaPedido(p)}
-      <ul class="productos-pedido">${p.productos.map((d) => `<li><strong>${esc(d.producto)} × ${d.cantidad}</strong><span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span></li>`).join("")}</ul>
-      ${p.camion_placa ? `<div class="camion-pedido">${icono("camion")}<div><strong>${esc(p.camion_placa)}</strong>${p.camion_descripcion ? ` · ${esc(p.camion_descripcion)}` : ""}<span>${esc(p.conductor ?? "")}</span></div></div>` : ""}
+      ${conMas(`productos-pedido|${p.id}`, p.productos, ["producto", "productos"], (lista) => `<ul class="productos-pedido">${lista.map((d) => `<li><strong>${esc(d.producto)} × ${d.cantidad}</strong><span class="mono">${esc(d.codigo)}${d.tanda ? ` · tanda ${esc(d.tanda)}` : ""}</span></li>`).join("")}</ul>`, 3)}
+      ${envioPedido(p)}
       <div class="acciones-tarjeta">${accion}${botonPdf(`/pedidos/${p.id}/pdf`, "Comprobante")}</div>`);
   $("#vista").innerHTML = `
     ${estaciones([
@@ -5333,7 +5651,7 @@ function htmlMensajesDelAyudante() {
           ${nuevos.length ? `<button type="button" class="boton boton-secundario boton-chico" id="leer-mensajes-ayudante">Marcar todo como leído</button>` : ""}
           <button type="button" class="boton boton-primario boton-chico" id="escribir-recepcion-ayudante">${icono("enviar")} Escribir a recepción</button>
         </div></div>
-      ${historial.length ? porAnioYMes("mis-mensajes", historial, { nombres: ["mensaje", "mensajes"], pendiente: (m) => m.direccion === "a_auxiliar" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => burbujaMensaje(m, {
+      ${historial.length ? porAnioYMes("mis-mensajes", historial, { mas: false, nombres: ["mensaje", "mensajes"], pendiente: (m) => m.direccion === "a_auxiliar" && !m.leido, contenido: (items) => `<ul class="hilo hilo-alto">${items.map((m) => burbujaMensaje(m, {
         propio: m.direccion === "a_recepcion", quien: m.direccion === "a_recepcion" ? "Usted → Recepción" : m.remitente,
         nota: m.direccion === "a_recepcion" ? (m.leido ? "Leído por recepción" : "Enviado") : m.leido ? "" : "Nuevo",
         nuevo: m.direccion === "a_auxiliar" && !m.leido,
@@ -5362,11 +5680,318 @@ function conectarMensajesDelAyudante() {
   }));
 }
 
+// ===================== Pagos al personal (solo administración) =====================
+const METODOS_PLANILLA = { efectivo: "Efectivo", transferencia: "Transferencia", cheque: "Cheque" };
+const porciento = (tasa) => `${+(tasa * 100).toFixed(2)} %`;
+
+async function cambiarMesPlanilla(periodo) {
+  if (!periodo || periodo === estado.periodoPlanilla) return;
+  const planilla = await intentar(() => api(`/planilla?periodo=${periodo}`));
+  if (!planilla) return;
+  estado.periodoPlanilla = periodo;
+  estado.datos.planilla = planilla;
+  pintarVista();
+}
+
+// Rangos de trabajo de la planilla, en el orden en que se muestran
+const RANGOS_PLANILLA = [
+  ["administracion", "Administración", "perfil"],
+  ["recepcion", "Recepción y caja", "dinero"],
+  ["auxiliar", "Operaciones y traslado", "camion"],
+  ["mecanico", "Mecánicos", "mecanicos"],
+  ["ayudante", "Ayudantes de mecánico", "mecanicos"],
+];
+
+function pintarPlanilla() {
+  const p = estado.datos.planilla;
+  const termino = estado.busqueda.toLowerCase();
+  const empleados = p.empleados.filter((e) => `${e.nombre} ${e.puesto}`.toLowerCase().includes(termino));
+  const fila = (e) => {
+    const v = e.pago ?? e;
+    const clave = `${e.tipo}-${e.empleado_id}`;
+    const acciones = e.pago
+      ? `${botonPdf(`/planilla/pagos/${e.pago.id}/pdf`, "Boleta")}
+         <button type="button" class="boton boton-icono peligro" data-anular-planilla="${e.pago.id}" aria-label="Anular el pago de ${esc(e.nombre)}">${icono("borrar")}</button>`
+      : `<button type="button" class="boton boton-primario boton-chico" data-pagar-planilla="${clave}">${icono("dinero")} Pagar</button>`;
+    return `<tr class="${e.pago ? "" : "fila-pendiente"}">
+      <td><div class="mecanico-mini"><span class="avatar">${esc(iniciales(e.nombre))}</span><div class="celda-doble"><strong>${esc(e.nombre)}</strong><span>${esc(e.puesto)}</span></div></div></td>
+      <td class="numero">${dinero(v.sueldo_base)}</td>
+      <td class="numero"><div class="celda-doble"><strong>${dinero(v.comision + v.bono)}</strong><span class="detalle-corto" title="${esc(v.detalle_comision)}">${v.bono ? `incluye bono de ${dinero(v.bono)}` : esc(v.detalle_comision)}</span></div></td>
+      <td class="numero">−${dinero(v.ihss + v.rap)}</td>
+      <td class="numero"><strong>${dinero(v.total)}</strong></td>
+      <td>${e.pago
+        ? `<div class="celda-doble"><span class="insignia insignia-ok">${icono("check")}Pagado</span><span>${fecha(e.pago.fecha)} · ${esc(METODOS_PLANILLA[e.pago.metodo])}</span></div>`
+        : `<span class="insignia insignia-baja">Pendiente</span>`}</td>
+      <td class="acciones-fila">${acciones}</td>
+    </tr>`;
+  };
+  // Un grupo por rango: se abre o se cierra tocando su encabezado, con su subtotal a la derecha
+  const grupos = RANGOS_PLANILLA.map(([rango, nombre, simbolo]) => {
+    const del = empleados.filter((e) => e.rango === rango);
+    if (!del.length) return "";
+    const llave = `planilla|${rango}`;
+    const abierto = Boolean(termino) || (periodosAbiertos.get(llave) ?? true);
+    const faltan = del.filter((e) => !e.pago).length;
+    const neto = del.reduce((n, e) => n + (e.pago ?? e).total, 0);
+    return `<tbody class="grupo-planilla">
+      <tr class="fila-grupo"><td colspan="7"><button type="button" class="cabeza-rango ${abierto ? "abierta" : ""}" data-rango-planilla="${rango}" aria-expanded="${abierto}">
+        ${icono("flecha")}${icono(simbolo)}<strong>${nombre}</strong><span class="conteo">${del.length}</span>
+        ${faltan ? `<span class="insignia insignia-baja">${plural(faltan, "pendiente", "pendientes")}</span>` : `<span class="insignia insignia-ok">${icono("check")}Pagados</span>`}
+        <strong class="subtotal-rango">${dinero(neto)}</strong></button></td></tr>
+      ${abierto ? del.map(fila).join("") : ""}</tbody>`;
+  }).join("");
+  $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "listo", icono: "check", texto: "Pagados", n: p.pagados, detalle: dinero(p.total_pagado) },
+      { tono: "reparacion", icono: "reloj", texto: "Pendientes", n: p.pendientes, detalle: dinero(p.total_pendiente) },
+      { tono: "oro", icono: "dinero", texto: "Planilla del mes", n: p.empleados.length, detalle: dinero(p.total_pagado + p.total_pendiente) },
+    ], "Pagos al personal")}
+    <section class="panel">
+      <div class="panel-encabezado">
+        <h2>${esc(p.nombre)}</h2>
+        <div class="acciones-planilla">
+          <input type="month" class="campo-mes" id="mes-planilla" value="${p.periodo}" max="${hoy().slice(0, 7)}" aria-label="Mes de la planilla">
+          <button type="button" class="boton boton-secundario boton-chico" data-pdf-descargar="/planilla/excel?periodo=${p.periodo}" data-nombre="planilla-${p.periodo}.xlsx">${icono("excel")} Excel del mes</button>
+          ${botonPdf(`/planilla/pdf?periodo=${p.periodo}`, "PDF del mes")}
+        </div>
+      </div>
+      <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
+        <input id="busqueda" type="search" placeholder="Buscar empleado…" value="${esc(estado.busqueda)}" aria-label="Buscar empleado" />
+      </label></div>
+      ${empleados.length ? `<div class="tabla-contenedor"><table>
+        <thead><tr><th>Empleado</th><th class="numero">Sueldo base</th><th class="numero">Comisión y bono</th><th class="numero">IHSS y RAP</th><th class="numero">Neto</th><th>Estado</th><th></th></tr></thead>
+        ${grupos}
+      </table></div>` : `<div class="vacio">${icono("perfil")}<strong>Sin resultados</strong></div>`}
+    </section>`;
+
+  const vista = $("#vista");
+  conectarBusqueda();
+  $("#mes-planilla", vista).addEventListener("change", (evento) => cambiarMesPlanilla(evento.target.value));
+  vista.querySelectorAll("[data-rango-planilla]").forEach((boton) => boton.addEventListener("click", () => {
+    const llave = `planilla|${boton.dataset.rangoPlanilla}`;
+    periodosAbiertos.set(llave, !(periodosAbiertos.get(llave) ?? true));
+    pintarPlanilla();
+  }));
+  vista.querySelectorAll("[data-pagar-planilla]").forEach((boton) => boton.addEventListener("click", () => {
+    const e = p.empleados.find((x) => `${x.tipo}-${x.empleado_id}` === boton.dataset.pagarPlanilla);
+    formularioPagoPersonal(e, p);
+  }));
+  vista.querySelectorAll("[data-anular-planilla]").forEach((boton) => boton.addEventListener("click", async () => {
+    const e = p.empleados.find((x) => x.pago?.id === Number(boton.dataset.anularPlanilla));
+    const seguro = await confirmar({
+      titulo: `¿Anular el pago de ${e.nombre}?`,
+      texto: `Se borra la boleta ${e.pago.numero} de ${p.nombre.toLowerCase()} y vuelve a quedar pendiente.`,
+      boton: "Anular pago",
+    });
+    if (seguro && (await intentar(() => api(`/planilla/pagos/${e.pago.id}`, { metodo: "DELETE" })))) {
+      aviso(`Pago de ${e.nombre} anulado`);
+      await refrescar();
+    }
+  }));
+}
+
+function formularioPagoPersonal(e, p) {
+  abrirFormulario({
+    titulo: `Pagar a ${e.nombre}`,
+    subtitulo: `${e.puesto} · ${p.nombre} · neto ${dinero(e.total)}`,
+    campos: [
+      { nombre: "metodo", etiqueta: "Forma de pago", tipo: "select", numerico: false, requerido: true, porDefecto: "transferencia",
+        opciones: Object.entries(METODOS_PLANILLA).map(([valor, texto]) => ({ valor, texto })) },
+      { nombre: "referencia", etiqueta: "Referencia o número de cheque", maxlength: 60 },
+      { nombre: "bono", etiqueta: "Bono (L)", tipo: "number", min: 0, paso: "any", porDefecto: 0 },
+      { nombre: "nota", etiqueta: "Nota", tipo: "textarea", maxlength: 300, completo: true },
+    ],
+    textoBoton: "Registrar pago",
+    enviar: async (datos) => {
+      const pago = await api("/planilla/pagos", { metodo: "POST", datos: {
+        ...datos, bono: datos.bono || 0, periodo: p.periodo, tipo: e.tipo, empleado_id: e.empleado_id,
+      } });
+      aviso(`Pago ${pago.numero} registrado: ${dinero(pago.total)}`);
+      return pago;
+    },
+    alTerminar: (pago) => pago && abrirPdf(`/planilla/pagos/${pago.id}/pdf`),
+  });
+}
+
+// ===================== Códigos de descuento =====================
+const ESTADOS_CODIGO = { disponible: ["Disponible", "insignia-ok"], usado: ["Canjeado", "insignia-neutra"], vencido: ["Vencido", "insignia-peligro"] };
+const insigniaCodigo = (clave) => `<span class="insignia ${ESTADOS_CODIGO[clave][1]}">${ESTADOS_CODIGO[clave][0]}</span>`;
+
+/** Los códigos de descuento (solo administración), dentro de Facturación SAR. Se canjean al cobrar. */
+function panelCodigos() {
+  const codigos = estado.datos.descuentos;
+  const de = (clave) => codigos.filter((c) => c.estado === clave);
+  const fila = (c) => `<li><div class="fila-lista">
+      <span class="codigo-descuento mono">${esc(c.codigo)}</span>
+      <span class="principal"><strong>${esc(c.texto_valor)}${c.descripcion ? ` · ${esc(c.descripcion)}` : ""}</strong>
+        <span>${c.estado === "usado"
+          ? `${fechaHora(c.usado_en)} · ${esc(c.usado_por ?? "—")} · descontó ${dinero(c.monto_descontado ?? 0)}${c.factura ? ` · factura <span class="mono">${esc(c.factura)}</span>` : ""}${c.orden_id ? ` · proyecto #${c.orden_id}` : ""}`
+          : c.vence ? `Vence el ${fecha(c.vence)}` : "Sin vencimiento"}</span></span>
+      ${insigniaCodigo(c.estado)}
+      ${c.estado === "usado" ? "" : `<button type="button" class="boton boton-icono peligro" data-borrar-codigo="${c.id}" aria-label="Borrar el código ${esc(c.codigo)}">${icono("borrar")}</button>`}
+    </div></li>`;
+  const lista = (clave, items) => conMas(clave, items, ["código", "códigos"], (l) => `<ul class="lista">${l.map(fila).join("")}</ul>`);
+  const usados = de("usado");
+  const bloque = (titulo, items, html) => `<div class="bloque-codigos"><h3 class="seccion-titulo">${titulo} <span class="conteo">${items.length}</span></h3>${html}</div>`;
+  return `<section class="panel" id="codigos-descuento">
+      <div class="panel-encabezado"><h2>Códigos de descuento</h2>
+        <button type="button" class="boton boton-secundario boton-chico" id="nuevo-codigo">${icono("mas")} Nuevo código</button></div>
+      ${bloque("Disponibles", de("disponible"), de("disponible").length ? lista("codigos-disponibles", de("disponible")) : `<p class="vacio-chico">No hay códigos disponibles.</p>`)}
+      ${bloque("Canjeados", usados, usados.length ? porAnioYMes("codigos-canjeados", usados, {
+        fechaDe: (c) => c.usado_en, nombres: ["código", "códigos"], total: (items) => dinero(items.reduce((n, c) => n + (c.monto_descontado ?? 0), 0)),
+        contenido: (items) => `<ul class="lista">${items.map(fila).join("")}</ul>`,
+      }) : `<p class="vacio-chico">Todavía no se ha canjeado ninguno.</p>`)}
+      ${de("vencido").length ? bloque("Vencidos", de("vencido"), lista("codigos-vencidos", de("vencido"))) : ""}
+    </section>`;
+}
+
+function conectarCodigos(vista) {
+  $("#nuevo-codigo", vista).addEventListener("click", () => formularioCodigo());
+  vista.querySelectorAll("[data-borrar-codigo]").forEach((boton) => boton.addEventListener("click", async () => {
+    const c = porId(estado.datos.descuentos, Number(boton.dataset.borrarCodigo));
+    if (await confirmar({ titulo: `¿Borrar el código ${c.codigo}?`, texto: "Ya no se podrá canjear.", boton: "Borrar" })
+      && (await intentar(() => api(`/descuentos/${c.id}`, { metodo: "DELETE" })))) {
+      aviso(`Código ${c.codigo} borrado`);
+      await refrescar();
+    }
+  }));
+}
+
+/** Un código difícil de adivinar: TG- y 6 letras o números (sin 0, O, 1 ni I para no confundirlos). */
+function codigoAlAzar() {
+  const letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return `TG-${[...crypto.getRandomValues(new Uint8Array(6))].map((n) => letras[n % letras.length]).join("")}`;
+}
+
+function formularioCodigo() {
+  abrirFormulario({
+    titulo: "Nuevo código de descuento",
+    subtitulo: "Se canjea una sola vez",
+    campos: [
+      { nombre: "codigo", etiqueta: "Código", requerido: true, minlength: 4, maxlength: 20, patron: "[A-Za-z0-9\\-]{4,20}", autocompletar: "off", porDefecto: codigoAlAzar() },
+      {
+        nombre: "tipo", etiqueta: "Tipo", tipo: "select", numerico: false, requerido: true, porDefecto: "porcentaje",
+        opciones: [{ valor: "porcentaje", texto: "Porcentaje (%)" }, { valor: "monto", texto: "Monto fijo (L)" }],
+      },
+      { nombre: "valor", etiqueta: "Valor", tipo: "number", requerido: true, min: 1, max: 100000, paso: "any" },
+      { nombre: "vence", etiqueta: "Vence", tipo: "date", min: hoy() },
+      { nombre: "descripcion", etiqueta: "Descripción", maxlength: 120, completo: true },
+    ],
+    textoBoton: "Crear código",
+    enviar: async (datos) => {
+      const c = await api("/descuentos", { metodo: "POST", datos: { ...datos, codigo: datos.codigo.toUpperCase(), vence: datos.vence || null } });
+      aviso(`Código ${c.codigo} creado`);
+      return c;
+    },
+  });
+}
+
+// ===================== Facturación SAR =====================
+const numeroDeFactura = (t, correlativo) => `${t.establecimiento}-${t.punto_emision}-${t.tipo_documento}-${String(correlativo).padStart(8, "0")}`;
+
+function pintarFacturacion() {
+  const { emisor, talonario: t, mes } = estado.datos.facturacion;
+  const facturas = estado.datos.facturas;
+  const termino = estado.busqueda.toLowerCase();
+  const lista = facturas.filter((f) => `${f.numero} ${f.cliente_nombre} ${f.cliente_rtn ?? ""} ${f.descripcion} ${f.codigo_descuento ?? ""}`.toLowerCase().includes(termino));
+  const cupo = t ? t.rango_final - t.rango_inicial + 1 : 0;
+  const usados = t ? t.siguiente - t.rango_inicial : 0;
+  const alerta = !t ? `<span class="insignia insignia-peligro">Sin CAI vigente</span>`
+    : t.vencido ? `<span class="insignia insignia-peligro">Vencido</span>`
+    : t.agotado ? `<span class="insignia insignia-peligro">Rango agotado</span>`
+    : t.dias_para_vencer <= 30 || t.restantes <= 100 ? `<span class="insignia insignia-baja">Pida el próximo CAI</span>` : `<span class="insignia insignia-ok">Vigente</span>`;
+  const sumar = (items, campo) => items.filter((f) => !f.anulada).reduce((n, f) => n + f[campo], 0);
+  const tabla = (items) => `<div class="tabla-contenedor"><table>
+    <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Concepto</th><th class="numero">Gravado 15 %</th><th class="numero">ISV</th><th class="numero">Total</th><th></th></tr></thead>
+    <tbody>${items.map((f) => `<tr class="${f.anulada ? "fila-anulada" : ""}">
+      <td class="mono sin-saltos">${esc(f.numero)}</td>
+      <td>${celdaFechaHora(f.fecha)}</td>
+      <td><div class="celda-doble"><strong>${esc(f.cliente_nombre)}</strong><span class="mono">${f.cliente_rtn ? `RTN ${esc(f.cliente_rtn)}` : "Consumidor final"}</span></div></td>
+      <td><div class="celda-doble"><strong>${esc(f.descripcion)}</strong><span>${f.anulada ? `<span class="insignia insignia-peligro">Anulada</span> ${esc(f.motivo_anulacion ?? "")}`
+        : f.codigo_descuento ? `Código ${esc(f.codigo_descuento)} · −${dinero(f.descuento)}` : ""}</span></div></td>
+      <td class="numero">${dinero(f.gravado_15)}</td><td class="numero">${dinero(f.isv_15)}</td><td class="numero"><strong>${dinero(f.total)}</strong></td>
+      <td class="acciones-fila">${f.pdf ? botonPdf(f.pdf, "PDF") : ""}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+
+  $("#vista").innerHTML = `
+    ${estaciones([
+      { tono: "listo", icono: "factura", texto: "Facturas del mes", n: mes.emitidas, detalle: dinero(mes.total) },
+      { tono: "oro", icono: "dinero", texto: "ISV 15 % del mes", n: dinero(mes.isv), detalle: `Descuentos ${dinero(mes.descuentos)}` },
+      { tono: t && !t.vencido && !t.agotado ? "recibido" : "peligro", icono: "documento", texto: "Números disponibles", n: t ? Math.max(0, t.restantes) : 0, detalle: t ? `de ${cupo}` : "Sin CAI" },
+      { tono: t && t.dias_para_vencer > 30 ? "entregado" : "reparacion", icono: "calendario", texto: "Días de vigencia", n: t ? Math.max(0, t.dias_para_vencer) : 0, detalle: t ? `hasta el ${fecha(t.fecha_limite)}` : "" },
+    ], "Facturación SAR")}
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Talonario vigente ${alerta}</h2>
+        <button type="button" class="boton boton-secundario boton-chico" id="nuevo-cai">${icono("mas")} Registrar CAI nuevo</button></div>
+      <div class="datos-sar">
+        ${t ? `<dl class="datos-fiscales">
+          <div class="ancho"><dt>CAI</dt><dd class="mono">${esc(t.cai)}</dd></div>
+          <div class="ancho"><dt>Rango autorizado</dt><dd class="mono">${esc(t.desde)} al ${esc(t.hasta)}</dd></div>
+          <div><dt>Siguiente número</dt><dd class="mono">${t.agotado ? "Agotado" : esc(numeroDeFactura(t, t.siguiente))}</dd></div>
+          <div><dt>Fecha límite de emisión</dt><dd>${fecha(t.fecha_limite)}</dd></div>
+          <div class="ancho"><dt>${usados} de ${cupo} números usados</dt><dd><span class="barra-uso"><span style="width:${cupo ? Math.min(100, (usados / cupo) * 100) : 0}%"></span></span></dd></div>
+        </dl>` : `<p class="vacio-chico">${icono("alerta")}No hay un talonario vigente: no se puede cobrar hasta registrar el CAI.</p>`}
+        <dl class="datos-fiscales emisor">
+          <div class="ancho"><dt>Emisor</dt><dd><strong>${esc(emisor.razon_social)}</strong></dd></div>
+          <div><dt>RTN</dt><dd class="mono">${esc(emisor.rtn)}</dd></div>
+          <div><dt>Teléfono</dt><dd>${esc(emisor.telefono)}</dd></div>
+          <div class="ancho"><dt>Dirección</dt><dd>${esc(emisor.direccion)}</dd></div>
+          <div class="ancho"><dt>Correo</dt><dd>${esc(emisor.correo)}</dd></div>
+        </dl>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-encabezado"><h2>Facturas emitidas <span class="conteo">${facturas.length}</span></h2></div>
+      <div class="barra-herramientas"><label class="buscador">${icono("buscar")}
+        <input id="busqueda" type="search" placeholder="Buscar número, cliente, RTN o código…" value="${esc(estado.busqueda)}" aria-label="Buscar factura" />
+      </label></div>
+      ${lista.length ? porAnioYMes("facturas-sar", lista, {
+        nombres: ["factura", "facturas"], buscando: Boolean(termino), total: (items) => dinero(sumar(items, "total")),
+        contenido: tabla,
+      }) : `<div class="vacio">${icono("factura")}<strong>${termino ? "Sin resultados" : "Todavía no hay facturas"}</strong></div>`}
+    </section>
+    ${panelCodigos()}`;
+
+  conectarBusqueda();
+  $("#nuevo-cai").addEventListener("click", () => formularioTalonario(t));
+  conectarCodigos($("#vista"));
+}
+
+function formularioTalonario(t) {
+  const desde = t ? t.siguiente : 1;
+  abrirFormulario({
+    titulo: "Registrar CAI nuevo",
+    subtitulo: "Desde que se guarda, las facturas salen con este CAI",
+    campos: [
+      {
+        nombre: "cai", etiqueta: "CAI", requerido: true, completo: true, minlength: 37, maxlength: 37, autocompletar: "off",
+        patron: "[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{2}", ayuda: "Como 3F7A1C-9B2E4D-6A8F0B-1C3D5E-7F9A2B-4C",
+      },
+      { nombre: "establecimiento", etiqueta: "Establecimiento", requerido: true, minlength: 3, maxlength: 3, patron: "\\d{3}", teclado: "numeric", porDefecto: t?.establecimiento ?? "000" },
+      { nombre: "punto_emision", etiqueta: "Punto de emisión", requerido: true, minlength: 3, maxlength: 3, patron: "\\d{3}", teclado: "numeric", porDefecto: t?.punto_emision ?? "001" },
+      {
+        nombre: "tipo_documento", etiqueta: "Tipo de documento", tipo: "select", numerico: false, requerido: true, porDefecto: "01",
+        opciones: [{ valor: "01", texto: "01 · Factura" }],
+      },
+      { nombre: "rango_inicial", etiqueta: "Rango inicial", tipo: "number", requerido: true, min: desde, max: 99999999, paso: 1, porDefecto: desde },
+      { nombre: "rango_final", etiqueta: "Rango final", tipo: "number", requerido: true, min: desde, max: 99999999, paso: 1, porDefecto: desde + 4999 },
+      { nombre: "fecha_autorizacion", etiqueta: "Fecha de autorización", tipo: "date", requerido: true, max: hoy(), porDefecto: hoy() },
+      { nombre: "fecha_limite", etiqueta: "Fecha límite de emisión", tipo: "date", requerido: true, min: hoy() },
+    ],
+    textoBoton: "Registrar CAI",
+    enviar: async (datos) => {
+      const nuevo = await api("/facturacion/talonarios", { metodo: "POST", datos: { ...datos, cai: datos.cai.toUpperCase() } });
+      aviso(`CAI registrado: facturas del ${nuevo.desde} al ${nuevo.hasta}`);
+      return nuevo;
+    },
+  });
+}
+
 // ===================== Menú con submenús =====================
 // Las secciones de recepción y administración se agrupan, de lo más usado a lo menos
 const GRUPOS_MENU = [
   { clave: "taller", titulo: "Taller", vistas: ["resumen", "ordenes", "bandeja", "puntuaciones"] },
-  { clave: "dinero", titulo: "Dinero", vistas: ["cobros", "historial", "caja", "movimientos"] },
+  { clave: "dinero", titulo: "Dinero", vistas: ["cobros", "historial", "caja", "movimientos", "facturacion", "planilla"] },
   { clave: "inventario", titulo: "Inventario y compras", vistas: ["repuestos", "proveedores", "traslados"] },
   { clave: "registros", titulo: "Registros", vistas: ["vehiculos", "clientes", "mecanicos", "talleres"] },
   { clave: "administracion", titulo: "Administración", vistas: ["administracion", "usuarios"] },
@@ -5386,7 +6011,11 @@ const VISTAS_PERSONAL = {
   caja: { titulo: "Cierre de caja", icono: "registradora", pintar: pintarCaja, cuenta: () => (estado.datos.caja.cerrada ? "✓" : estado.datos.caja.cobros) },
   movimientos: { titulo: "Movimientos", icono: "reloj", pintar: pintarMovimientos },
   proveedores: { titulo: "Proveedores", icono: "fabrica", pintar: pintarProveedores, boton: "Nuevo pedido", nuevo: () => formularioPedido(),
-    cuenta: () => estado.datos.pedidos.filter((p) => p.estado === "en_camino").length },
+    cuenta: () => estado.datos.pedidos.filter((p) => p.estado === "en_camino").length, soloAdministrador: true },
+  planilla: { titulo: "Pagos al personal", icono: "dinero", pintar: pintarPlanilla, soloAdministrador: true,
+    cuenta: () => estado.datos.planilla.pendientes },
+  facturacion: { titulo: "Facturación SAR", icono: "factura", pintar: pintarFacturacion, soloAdministrador: true,
+    cuenta: () => { const t = estado.datos.facturacion.talonario; return !t || t.vencido || t.agotado ? "!" : undefined; } },
   traslados: { titulo: "Traslados", icono: "camion", pintar: pintarTraslados, boton: "Nuevo traslado", nuevo: () => formularioTarea(),
     cuenta: () => estado.datos.tareas.filter((t) => t.estado !== "realizada").length },
   repuestos: { titulo: "Almacén", icono: "repuestos" },
@@ -5609,7 +6238,7 @@ async function mostrarApp(salida) {
   $("#nombre-usuario").textContent = nombre;
   $("#avatar-usuario").textContent = iniciales(nombre);
   $("#rol-usuario").textContent = esMecanico()
-    ? `Mecánico · ${estado.datos.perfil.nivel.nombre}`
+    ? `${estado.datos.perfil.solo_ayudante ? "Ayudante" : "Mecánico"} · ${estado.datos.perfil.nivel.nombre}`
     : ROLES[estado.yo.rol];
   estado.vista = "";
   irSegunDireccion();

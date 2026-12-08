@@ -212,18 +212,73 @@ def restablecer_password(username: str, codigo: str, nueva: str) -> None:
         con.execute("UPDATE recuperaciones SET usada = 1 WHERE usuario_id = ?", (fila["usuario_id"],))
 
 
+# Hash de una contraseña al azar: se compara contra él cuando la cuenta no existe, para que
+# la respuesta tarde lo mismo y no delate qué nombres de usuario hay
+_HASH_FALSO = encriptar_password(secrets.token_hex(16))
+
+
 def autenticar(username: str, password: str):
     """Devuelve el usuario si la contraseña coincide; si no, None."""
     usuario = buscar_usuario(username)
-    if usuario is None or not verificar_password(password, usuario["password_hash"]):
+    if usuario is None:
+        verificar_password(password, _HASH_FALSO)
+        return None
+    if not verificar_password(password, usuario["password_hash"]):
         return None
     return usuario
 
 
+# ---------- Bloqueo por intentos fallidos ----------
+MAX_INTENTOS = 5  # fallos seguidos con la misma cuenta
+MAX_INTENTOS_IP = 30  # fallos desde la misma dirección, con cualquier cuenta
+MINUTOS_BLOQUEO = 15
+
+
+def revisar_bloqueo(username: str, ip: str) -> None:
+    """Si hubo demasiados fallos en los últimos minutos, no deja ni intentar (aunque la contraseña sea buena)."""
+    desde = f"-{MINUTOS_BLOQUEO} minutes"
+    with obtener_conexion() as con:
+        por_cuenta = con.execute(
+            "SELECT COUNT(*), MIN(fecha) FROM intentos_acceso WHERE username = ? AND fecha >= datetime('now', 'localtime', ?)",
+            (username.lower(), desde),
+        ).fetchone()
+        por_ip = con.execute(
+            "SELECT COUNT(*) FROM intentos_acceso WHERE ip = ? AND fecha >= datetime('now', 'localtime', ?)", (ip, desde)
+        ).fetchone()[0]
+    if por_cuenta[0] >= MAX_INTENTOS or por_ip >= MAX_INTENTOS_IP:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Demasiados intentos fallidos. Por seguridad, espere {MINUTOS_BLOQUEO} minutos y vuelva a intentar.",
+            headers={"Retry-After": str(MINUTOS_BLOQUEO * 60)},
+        )
+
+
+def anotar_fallo(username: str, ip: str) -> None:
+    with obtener_conexion() as con:
+        con.execute("INSERT INTO intentos_acceso (username, ip) VALUES (?, ?)", (username.lower()[:60], ip))
+        # Lo viejo ya no sirve para nada
+        con.execute("DELETE FROM intentos_acceso WHERE fecha < datetime('now', 'localtime', '-1 day')")
+
+
+def limpiar_fallos(username: str) -> None:
+    with obtener_conexion() as con:
+        con.execute("DELETE FROM intentos_acceso WHERE username = ?", (username.lower(),))
+
+
 # ---------- Token JWT ----------
+def huella_password(password_hash: str) -> str:
+    """Huella corta de la contraseña guardada: si la contraseña cambia, la huella también."""
+    return hmac.new(CLAVE_SECRETA.encode(), password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def crear_token(username: str) -> str:
-    expira = datetime.now(timezone.utc) + timedelta(minutes=MINUTOS_EXPIRACION)
-    return jwt.encode({"sub": username, "exp": expira}, CLAVE_SECRETA, algorithm=ALGORITMO)
+    usuario = buscar_usuario(username)
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario o contraseña incorrectos")
+    ahora = datetime.now(timezone.utc)
+    datos = {"sub": username, "iat": ahora, "exp": ahora + timedelta(minutes=MINUTOS_EXPIRACION),
+             "pv": huella_password(usuario["password_hash"])}
+    return jwt.encode(datos, CLAVE_SECRETA, algorithm=ALGORITMO)
 
 
 def obtener_usuario_actual(token: str = Depends(oauth2_esquema)) -> dict:
@@ -235,12 +290,13 @@ def obtener_usuario_actual(token: str = Depends(oauth2_esquema)) -> dict:
     )
     try:
         datos = jwt.decode(
-            token, CLAVE_SECRETA, algorithms=[ALGORITMO], options={"require": ["exp", "sub"]}
+            token, CLAVE_SECRETA, algorithms=[ALGORITMO], options={"require": ["exp", "sub", "pv"]}
         )
     except jwt.PyJWTError:
         raise no_autorizado
     usuario = buscar_usuario(datos["sub"])
-    if usuario is None:
+    # Si la contraseña cambió después de iniciar sesión, esa sesión ya no vale
+    if usuario is None or not hmac.compare_digest(datos["pv"], huella_password(usuario["password_hash"])):
         raise no_autorizado
     usuario.pop("password_hash")
     return usuario

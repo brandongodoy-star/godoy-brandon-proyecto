@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from creditos import nivel_de
 
@@ -21,6 +21,11 @@ class Entrada(BaseModel):
 
 class MensajeRespuesta(BaseModel):
     mensaje: str
+
+
+class PasswordCambiada(MensajeRespuesta):
+    # Las sesiones abiertas con la contraseña vieja dejan de valer; esta es la nueva de quien la cambió
+    access_token: str
 
 
 # ---------- Clientes ----------
@@ -73,6 +78,8 @@ class MecanicoEntrada(Entrada):
     fecha_contratacion: date | None = None
     # Taller (sede) donde trabaja; ahí le llevan las piezas
     taller_id: int | None = Field(default=None, gt=0)
+    # Solo ayudante: acompaña al líder de un proyecto pero nunca lo dirige
+    solo_ayudante: bool = False
 
     @field_validator("fecha_contratacion")
     @classmethod
@@ -177,9 +184,20 @@ class TotalOrden(BaseModel):
 
 
 # ---------- Cuentas ----------
+def _password_segura(valor: str) -> str:
+    """Contraseña nueva: al menos 8 caracteres, con letras y números."""
+    if not any(c.isalpha() for c in valor) or not any(c.isdigit() for c in valor):
+        raise ValueError("La contraseña debe tener letras y números")
+    return valor
+
+
+# Toda contraseña nueva (cuenta nueva, cambio o recuperación) pasa por aquí
+PasswordNueva = Annotated[str, Field(min_length=8, max_length=72), AfterValidator(_password_segura)]
+
+
 class UsuarioEntrada(Entrada):
     username: str = Field(min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
-    password: str = Field(min_length=6, max_length=72)
+    password: PasswordNueva
     rol: Rol
     nombre: str | None = Field(default=None, max_length=100)
     mecanico_id: int | None = Field(default=None, gt=0)
@@ -203,7 +221,7 @@ class CorreoCuenta(Entrada):
 
 class CambioPassword(Entrada):
     password_actual: str = Field(min_length=1, max_length=72)
-    password_nueva: str = Field(min_length=6, max_length=72)
+    password_nueva: PasswordNueva
 
 
 class RecuperarEntrada(Entrada):
@@ -212,7 +230,7 @@ class RecuperarEntrada(Entrada):
 
 class RestablecerEntrada(RecuperarEntrada):
     codigo: str = Field(pattern=r"^\d{6}$")
-    password_nueva: str = Field(min_length=6, max_length=72)
+    password_nueva: PasswordNueva
 
 
 # ---------- Área del mecánico ----------
@@ -319,6 +337,8 @@ class PerfilMecanico(BaseModel):
     correo: str | None = None
     fecha_contratacion: date | None = None
     creditos: int
+    # Solo ayudante: acompaña al líder pero nunca dirige un proyecto
+    solo_ayudante: bool = False
     nivel: Nivel
     estadisticas: EstadisticasMecanico
     historial: list[MovimientoCredito]
@@ -486,6 +506,21 @@ class DatosDePago(Entrada):
     autorizacion: str | None = Field(default=None, max_length=20)
     banco: str | None = Field(default=None, max_length=60)
     referencia: str | None = Field(default=None, max_length=60)
+    # Para la factura del SAR: el RTN del cliente si lo pide (sin él, sale «Consumidor final»)
+    cliente_rtn: str | None = Field(default=None, pattern=r"^\d{14}$")
+    # Código de descuento: se canjea una sola vez
+    codigo_descuento: str | None = Field(default=None, max_length=20)
+
+    @field_validator("cliente_rtn", mode="before")
+    @classmethod
+    def rtn_sin_guiones(cls, valor):
+        # «0801-1990-123456» o «0801 1990 123456» se guardan como 08011990123456
+        return valor.replace("-", "").replace(" ", "") or None if isinstance(valor, str) else valor
+
+    @field_validator("codigo_descuento", mode="before")
+    @classmethod
+    def codigo_en_mayusculas(cls, valor):
+        return valor.strip().upper() or None if isinstance(valor, str) else valor
 
     @model_validator(mode="after")
     def datos_segun_el_metodo(self):
@@ -552,6 +587,8 @@ class PagoRespuesta(DatosDePagoRespuesta):
     orden_id: int
     monto: float
     tipo: Literal["pago", "anticipo"]
+    numero_factura: str | None = None  # número de la factura del SAR
+    descuento: float = 0
 
 
 class VentaRespuesta(DatosDePagoRespuesta):
@@ -561,6 +598,8 @@ class VentaRespuesta(DatosDePagoRespuesta):
     cantidad: int
     precio_unitario: float
     total: float
+    numero_factura: str | None = None
+    descuento: float = 0
 
 
 TipoMovimiento = Literal[
@@ -627,6 +666,7 @@ class CobroProyecto(BaseModel):
     total: float
     pagado: float
     saldo: float
+    descuento: float = 0  # lo que bajó un código de descuento (el total ya lo trae restado)
     estado_pago: EstadoPago
     ultimo_pago: str | None = None  # fecha y hora del último pago o anticipo
     # Deuda: corre desde que el trabajo quedó listo. Cada mes completo sin pagar es un mes de retraso.
@@ -858,12 +898,8 @@ class FacturaPedidoEntrada(Entrada):
 
 
 class EnCaminoEntrada(Entrada):
-    """El proveedor ya lo despachó: el camión que lo trae, cuándo llega y, si ya vino, su factura."""
+    """El proveedor ya lo despachó: cuándo llega y, si ya vino, su factura. El transporte es cosa del proveedor."""
 
-    camion_placa: str = Field(min_length=3, max_length=15)
-    camion_descripcion: str | None = Field(default=None, max_length=60)
-    conductor: str = Field(min_length=3, max_length=100)
-    empresa_transporte: str | None = Field(default=None, max_length=100)
     factura_proveedor: str | None = Field(default=None, max_length=40)
     fecha_estimada: date | None = None
     productos: list[FacturaProductoEntrada] | None = Field(default=None, max_length=30)
@@ -915,10 +951,6 @@ class PedidoRespuesta(BaseModel):
     fecha: str
     factura_proveedor: str | None = None
     factura_en: str | None = None
-    camion_placa: str | None = None
-    camion_descripcion: str | None = None
-    conductor: str | None = None
-    empresa_transporte: str | None = None
     fecha_envio: str | None = None
     fecha_estimada: str | None = None
     recibido_por: str | None = None
@@ -1041,3 +1073,175 @@ class RespuestaAsistente(BaseModel):
     lineas: list[str] = []
     acciones: list[AccionAsistente] = []
     sugerencias: list[str] = []
+
+
+# ---------- Planilla (pagos al personal) ----------
+class PagoPersonalEntrada(Entrada):
+    periodo: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    # «mecanico»: empleado_id es la ficha del mecánico · «usuario»: la cuenta (administración, recepción o auxiliar)
+    tipo: Literal["mecanico", "usuario"]
+    empleado_id: int = Field(gt=0)
+    metodo: Literal["efectivo", "transferencia", "cheque"]
+    referencia: str | None = Field(default=None, max_length=60)
+    bono: float = Field(default=0, ge=0, le=100000)
+    nota: str | None = Field(default=None, max_length=300)
+
+
+class PagoPersonalRespuesta(BaseModel):
+    id: int
+    numero: str
+    periodo: str
+    tipo: Literal["mecanico", "usuario"]
+    empleado_id: int | None = None
+    empleado: str
+    puesto: str
+    sueldo_base: float
+    comision: float
+    detalle_comision: str | None = None
+    bono: float
+    ihss: float
+    rap: float
+    total: float
+    metodo: str
+    referencia: str | None = None
+    nota: str | None = None
+    pagado_por: str | None = None
+    fecha: str
+
+
+class EmpleadoPlanilla(BaseModel):
+    tipo: Literal["mecanico", "usuario"]
+    empleado_id: int
+    nombre: str
+    rango: Literal["administracion", "recepcion", "auxiliar", "mecanico", "ayudante"]
+    puesto: str
+    sueldo_base: float
+    comision: float
+    detalle_comision: str
+    bono: float
+    ihss: float
+    rap: float
+    total: float
+    pago: PagoPersonalRespuesta | None = None
+
+
+class PlanillaRespuesta(BaseModel):
+    periodo: str
+    nombre: str
+    empleados: list[EmpleadoPlanilla]
+    pagados: int
+    pendientes: int
+    total_pagado: float
+    total_pendiente: float
+    tasas: dict
+
+
+# ---------- Facturación del SAR y códigos de descuento ----------
+class TalonarioEntrada(Entrada):
+    """Un CAI que autorizó el SAR, con su rango de números y la fecha límite de emisión."""
+
+    cai: str = Field(min_length=37, max_length=37)
+    establecimiento: str = Field(default="000", pattern=r"^\d{3}$")
+    punto_emision: str = Field(default="001", pattern=r"^\d{3}$")
+    tipo_documento: str = Field(default="01", pattern=r"^\d{2}$")
+    rango_inicial: int = Field(ge=1, le=99999999)
+    rango_final: int = Field(ge=1, le=99999999)
+    fecha_autorizacion: date
+    fecha_limite: date
+
+    def model_dump(self, **kwargs):
+        datos = super().model_dump(**kwargs)
+        return {**datos, "fecha_autorizacion": self.fecha_autorizacion.isoformat(), "fecha_limite": self.fecha_limite.isoformat()}
+
+
+class TalonarioRespuesta(BaseModel):
+    id: int
+    cai: str
+    establecimiento: str
+    punto_emision: str
+    tipo_documento: str
+    rango_inicial: int
+    rango_final: int
+    siguiente: int
+    desde: str
+    hasta: str
+    restantes: int
+    emitidas: int
+    fecha_autorizacion: str
+    fecha_limite: str
+    vencido: bool
+    agotado: bool
+    dias_para_vencer: int
+    activo: bool
+    registrado_por: str | None = None
+    fecha: str
+
+
+class FacturaRespuesta(BaseModel):
+    id: int
+    numero: str
+    cai: str
+    fecha: str
+    cliente_nombre: str
+    cliente_rtn: str | None = None
+    descripcion: str
+    subtotal: float
+    descuento: float
+    exento: float
+    gravado_15: float
+    isv_15: float
+    total: float
+    total_letras: str
+    codigo_descuento: str | None = None
+    pago_id: int | None = None
+    venta_id: int | None = None
+    orden_id: int | None = None
+    anulada: bool
+    motivo_anulacion: str | None = None
+    pdf: str | None = None
+
+
+class ResumenFacturacion(BaseModel):
+    emisor: dict[str, str]
+    tasa_isv: float
+    talonario: TalonarioRespuesta | None = None
+    talonarios: list[TalonarioRespuesta]
+    mes: dict[str, float]
+
+
+class CodigoEntrada(Entrada):
+    codigo: str = Field(min_length=4, max_length=20, pattern=r"^[A-Za-z0-9-]+$")
+    descripcion: str | None = Field(default=None, max_length=120)
+    tipo: Literal["porcentaje", "monto"]
+    valor: float = Field(gt=0, le=100000)
+    vence: date | None = None
+
+    def model_dump(self, **kwargs):
+        datos = super().model_dump(**kwargs)
+        return {**datos, "vence": self.vence.isoformat() if self.vence else None}
+
+
+class CodigoRespuesta(BaseModel):
+    id: int
+    codigo: str
+    descripcion: str | None = None
+    tipo: Literal["porcentaje", "monto"]
+    valor: float
+    texto_valor: str
+    vence: str | None = None
+    estado: Literal["disponible", "usado", "vencido"]
+    creado_por: str | None = None
+    creado_en: str
+    usado_en: str | None = None
+    usado_por: str | None = None
+    orden_id: int | None = None
+    pago_id: int | None = None
+    venta_id: int | None = None
+    monto_descontado: float | None = None
+    factura: str | None = None
+
+
+class CodigoVerificado(CodigoRespuesta):
+    # Si se mandó el monto a cobrar: cuánto descontaría el código y cuánto quedaría
+    descuento: float | None = None
+    queda: float | None = None

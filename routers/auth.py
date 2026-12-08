@@ -1,19 +1,22 @@
 from html import escape
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from configuracion import NOMBRE_TALLER
 from correo import enviar_correo
-from modelos import CambioPassword, MensajeRespuesta, RecuperarEntrada, RestablecerEntrada
+from modelos import CambioPassword, MensajeRespuesta, PasswordCambiada, RecuperarEntrada, RestablecerEntrada
 from seguridad import (
     MINUTOS_CODIGO,
+    anotar_fallo,
     autenticar,
     cambiar_password,
     crear_token,
+    limpiar_fallos,
     obtener_usuario_actual,
     pedir_codigo,
     restablecer_password,
+    revisar_bloqueo,
 )
 
 # No hay registro público: las cuentas las crea la administración en /usuarios
@@ -21,14 +24,18 @@ router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
 @router.post("/login")
-def login(formulario: OAuth2PasswordRequestForm = Depends()):
+def login(request: Request, formulario: OAuth2PasswordRequestForm = Depends()):
+    ip = request.client.host if request.client else "desconocida"
+    revisar_bloqueo(formulario.username, ip)
     usuario = autenticar(formulario.username, formulario.password)
     if usuario is None:
+        anotar_fallo(formulario.username, ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario o contraseña incorrectos",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    limpiar_fallos(formulario.username)
     return {
         "access_token": crear_token(usuario["username"]),
         "token_type": "bearer",
@@ -41,10 +48,11 @@ def usuario_actual(usuario: dict = Depends(obtener_usuario_actual)):
     return usuario
 
 
-@router.post("/cambiar-password", response_model=MensajeRespuesta)
+@router.post("/cambiar-password", response_model=PasswordCambiada)
 def cambiar_mi_password(datos: CambioPassword, usuario: dict = Depends(obtener_usuario_actual)):
+    """Cambia la contraseña y cierra las demás sesiones abiertas: esta recibe un token nuevo."""
     cambiar_password(usuario["id"], datos.password_actual, datos.password_nueva)
-    return {"mensaje": "Contraseña actualizada"}
+    return {"mensaje": "Contraseña actualizada", "access_token": crear_token(usuario["username"])}
 
 
 def correo_con_codigo(datos: dict) -> None:

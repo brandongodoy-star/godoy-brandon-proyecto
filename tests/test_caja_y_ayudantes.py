@@ -141,8 +141,8 @@ def test_ayudante_ocupado_y_pedidos_que_llegan(cliente, recepcion, admin, auxili
     assert (ayudante["tarea_en_curso"], ayudante["titulo_en_curso"]) == (tarea["id"], "Ordenar la bodega 3")
 
     # El ayudante ve lo que viene en camino y confirma que llegó (un pedido propio de esta prueba)
-    pedido = crear(cliente, recepcion, "/pedidos", {"proveedor_id": 2, "productos": [{"repuesto_id": 4, "codigo": "BUJ-1", "cantidad": 4}]})
-    cliente.post(f"/pedidos/{pedido['id']}/en-camino", json={"camion_placa": "C 111222", "conductor": "Luis Sosa"}, headers=recepcion)
+    pedido = crear(cliente, admin, "/pedidos", {"proveedor_id": 2, "productos": [{"repuesto_id": 4, "codigo": "BUJ-1", "cantidad": 4}]})
+    cliente.post(f"/pedidos/{pedido['id']}/en-camino", json={"fecha_estimada": "2026-12-10"}, headers=admin)
     assert any(p["id"] == pedido["id"] for p in cliente.get("/auxiliar/pedidos", headers=auxiliar).json())
     recibido = cliente.post(f"/auxiliar/pedidos/{pedido['id']}/recibido", headers=auxiliar).json()
     assert (recibido["estado"], recibido["recibido_por"]) == ("recibido", "auxiliar")

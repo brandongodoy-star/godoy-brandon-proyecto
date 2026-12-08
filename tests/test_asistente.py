@@ -61,7 +61,7 @@ def test_datos_del_taller_para_recepcion(cliente, recepcion):
     caja = preguntar(cliente, recepcion, "¿Cómo va la caja hoy?")
     assert "caja de hoy" in caja["texto"] and vistas(caja) == ["caja"]
     assert vistas(preguntar(cliente, recepcion, "¿Qué repuestos se están acabando?"))[0] == "repuestos"
-    assert vistas(preguntar(cliente, recepcion, "pedidos de proveedores"))[0] == "proveedores"
+    assert "administración" in preguntar(cliente, recepcion, "pedidos de proveedores")["texto"]
     assert vistas(preguntar(cliente, recepcion, "mecánicos libres"))[0] == "mecanicos"
 
 
@@ -126,8 +126,8 @@ def test_tolera_errores_de_escritura(cliente, recepcion):
     assert preguntar(cliente, recepcion, "carros listso")["acciones"]
 
 
-def test_guia_dudosa_tambien_pregunta(cliente, recepcion):
-    r = preguntar(cliente, recepcion, "¿Cómo hago para crar un traslado o un pedido?")
+def test_guia_dudosa_tambien_pregunta(cliente, admin):
+    r = preguntar(cliente, admin, "¿Cómo hago para crar un traslado o un pedido?")
     assert r["texto"].endswith("¿Es esto lo que busca?") and all(s.startswith("¿Cómo hago para") for s in r["sugerencias"])
 
 

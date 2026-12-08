@@ -302,7 +302,7 @@ ESTADOS_PEDIDO = {"pedido": "Pedido al proveedor", "en_camino": "En camino al ta
 
 
 def pedido_pdf(p: dict) -> bytes:
-    """«Factura» o comprobante del pedido: proveedor, productos con código y tanda, y el camión que lo trae."""
+    """«Factura» o comprobante del pedido: proveedor, productos con código y tanda, y los datos del envío."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
     doc = _Documento(f"{NOMBRE_TALLER} · Pedido {p['codigo']} generado el {generado}")
     _encabezado(doc, "Comprobante de pedido a proveedor", p["codigo"])
@@ -326,11 +326,7 @@ def pedido_pdf(p: dict) -> bytes:
     _tabla_productos(doc, p)
 
 
-    _seccion(doc, "Transporte", [
-        ("Camión (placa)", p.get("camion_placa") or "Todavía no se asigna"),
-        ("Camión", p.get("camion_descripcion") or "—"),
-        ("Conductor", p.get("conductor") or "—"),
-        ("Empresa de transporte", p.get("empresa_transporte") or "—"),
+    _seccion(doc, "Envío", [
         ("Factura o guía", p.get("factura_proveedor") or "—"),
         ("Salió del proveedor", p.get("fecha_envio") or "—"),
         ("Llegada estimada", p.get("fecha_estimada") or "—"),
@@ -406,7 +402,7 @@ def pago_pedido_pdf(p: dict) -> bytes:
 
 
 def dano_pdf(d: dict) -> bytes:
-    """Reporte al proveedor de un producto que llegó dañado, con su código, tanda y el camión que lo trajo."""
+    """Reporte al proveedor de un producto que llegó dañado, con su código y su tanda."""
     generado = datetime.now().strftime("%d/%m/%Y %H:%M")
     doc = _Documento(f"{NOMBRE_TALLER} · Reporte de daño {d['numero']} generado el {generado}")
     _encabezado(doc, "Reporte de producto dañado al proveedor", d["numero"])
@@ -417,10 +413,6 @@ def dano_pdf(d: dict) -> bytes:
     _seccion(doc, "Pedido", [
         ("Pedido", d["pedido"]), ("Proveedor", d["proveedor"]), ("Factura o guía", d.get("factura_proveedor") or "—"),
         ("Recibido el", d.get("fecha_recibido") or "—"),
-    ])
-    _seccion(doc, "Transporte", [
-        ("Camión (placa)", d.get("camion_placa") or "—"), ("Camión", d.get("camion_descripcion") or "—"),
-        ("Conductor", d.get("conductor") or "—"), ("Empresa de transporte", d.get("empresa_transporte") or "—"),
     ])
     doc.espacio(40)
     doc.texto(MARGEN, doc.y, "Qué pasó", 12, negrita=True)
@@ -560,4 +552,163 @@ def cierre_pdf(c: dict) -> bytes:
         doc.tabla([("Hora", 60), ("Comprobante", 85), ("Concepto", 190), ("Forma", 80), ("Monto", 85)],
                   [[d["fecha"][11:16], d["numero"], d["concepto"], d["metodo"], _dinero(d["monto"])] for d in c["detalle"]])
     _seccion(doc, "Registro", [("Cerró", c.get("cerrado_por") or "—"), ("Cerrado el", c.get("cerrado_en") or "—"), ("Notas", c.get("notas") or "—")])
+    return doc.bytes()
+
+
+def boleta_pdf(b: dict) -> bytes:
+    """Boleta de pago de un empleado: sueldo base, comisión, bono, descuentos de ley y neto pagado."""
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"{NOMBRE_TALLER} · Boleta de pago {b['numero']} generada el {generado}")
+    _encabezado(doc, "Boleta de pago al personal", b["numero"])
+
+    doc.rectangulo(MARGEN, doc.y - 46, ANCHO - 2 * MARGEN, 52, (0.99, 0.94, 0.90))
+    doc.texto(MARGEN + 16, doc.y - 14, "NETO PAGADO", 8.5, negrita=True, color=GRIS)
+    doc.texto(MARGEN + 16, doc.y - 36, _dinero(b["total"]), 20, negrita=True, color=NARANJA)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 14, "MES", 8.5, negrita=True, color=GRIS)
+    doc.texto(ANCHO - MARGEN - 190, doc.y - 32, b["mes"], 11.5)
+    doc.y -= 74
+
+    _seccion(doc, "Empleado", [("Nombre", b["empleado"]), ("Puesto", b["puesto"])])
+    _seccion(doc, "Ingresos", [
+        ("Sueldo base", _dinero(b["sueldo_base"])),
+        ("Comisión", _dinero(b["comision"])),
+        ("Cómo se calculó", b["detalle_comision"]),
+        ("Bono", _dinero(b["bono"])),
+    ])
+    _seccion(doc, "Descuentos", [
+        (f"IHSS ({b['tasa_ihss']})", _dinero(b["ihss"])),
+        (f"RAP ({b['tasa_rap']})", _dinero(b["rap"])),
+    ])
+    _seccion(doc, "Pago", [
+        ("Neto pagado", _dinero(b["total"])),
+        ("Forma de pago", b["metodo"] + (f" · {b['referencia']}" if b.get("referencia") else "")),
+        ("Pagado por", b.get("pagado_por") or "—"),
+        ("Fecha", b["fecha"]),
+        ("Nota", b.get("nota") or "—"),
+    ])
+    doc.espacio(14)
+    doc.parrafo("Documento interno del taller. Los descuentos de ley se calculan sobre el sueldo base.", 9)
+    return doc.bytes()
+
+
+def factura_sar_pdf(f: dict) -> bytes:
+    """Factura con los requisitos del SAR: datos y RTN del emisor, CAI, número correlativo, fecha,
+    datos del cliente, detalle, descuentos, importes gravado y exento, ISV 15 % y 18 %, total en letras,
+    rango autorizado y fecha límite de emisión."""
+    from facturacion import COPIAS, LEYENDA, fecha_corta
+
+    e = f["emisor"]
+    generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+    doc = _Documento(f"{e['razon_social']} · Factura {f['numero']} · impresa el {generado}")
+    doc.membrete("Factura")
+    doc.texto(ANCHO - MARGEN - 150, ALTO - 44, "FACTURA No.", 8.5, negrita=True, color=(1, 0.93, 0.88))
+    doc.texto(ANCHO - MARGEN - 150, ALTO - 62, f["numero"], 13, negrita=True, color=(1, 1, 1))
+    doc.y = ALTO - 112
+
+    # Emisor (izquierda) y datos de la factura (derecha)
+    arriba = doc.y
+    doc.texto(MARGEN, doc.y, e["razon_social"], 12, negrita=True)
+    doc.y -= 15
+    doc.texto(MARGEN, doc.y, f"RTN {e['rtn']}", 10)
+    doc.y -= 14
+    for renglon in _partir(e["direccion"], 9.5, 270):
+        doc.texto(MARGEN, doc.y, renglon, 9.5, color=GRIS)
+        doc.y -= 12.5
+    doc.texto(MARGEN, doc.y, f"Tel. {e['telefono']} · {e['correo']}", 9.5, color=GRIS)
+    izquierda = doc.y
+    x = MARGEN + 300
+    doc.y = arriba
+    for etiqueta, valor in (("CAI", f["cai"]), ("Fecha de emisión", datetime.fromisoformat(f["fecha"][:19].replace(" ", "T")).strftime("%d/%m/%Y %H:%M")),
+                            ("Fecha límite de emisión", fecha_corta(f["fecha_limite"]))):
+        doc.texto(x, doc.y, etiqueta.upper(), 7.5, negrita=True, color=GRIS)
+        doc.texto(x, doc.y - 12, valor, 9.5, negrita=etiqueta == "CAI")
+        doc.y -= 28
+    doc.y = min(doc.y, izquierda) - 14
+    doc.linea(doc.y + 6)
+    doc.y -= 12
+
+    if f.get("anulada"):
+        doc.rectangulo(MARGEN, doc.y - 30, ANCHO - 2 * MARGEN, 36, (0.99, 0.90, 0.90))
+        doc.texto(MARGEN + 14, doc.y - 18, f"FACTURA ANULADA · {f.get('motivo_anulacion') or ''}", 12, negrita=True, color=(0.75, 0.1, 0.1))
+        doc.y -= 46
+
+    def titulo(texto: str) -> None:
+        doc.espacio(40)
+        doc.texto(MARGEN, doc.y, texto, 11.5, negrita=True)
+        doc.y -= 7
+        doc.linea(doc.y)
+        doc.y -= 15
+
+    def pares(columna: list[tuple[str, str]], x: float, ancho_etiqueta: float = 70) -> float:
+        """Etiqueta y valor en renglones cortos; devuelve hasta dónde bajó."""
+        y = doc.y
+        for etiqueta, valor in columna:
+            doc.texto(x, y, etiqueta.upper(), 7.5, negrita=True, color=GRIS)
+            doc.texto(x + ancho_etiqueta, y, valor, 9.5)
+            y -= 14
+        return y
+
+    # Cliente (izquierda) y datos de exoneración (derecha), como en la factura impresa
+    titulo("Cliente")
+    izquierda = pares([
+        ("Nombre", f["cliente_nombre"]),
+        ("RTN", f["cliente_rtn"] or "Consumidor final"),
+        *([("Identidad", f["identidad"])] if f.get("identidad") else []),
+        *([("Correo", f["correo"])] if f.get("correo") else []),
+    ], MARGEN, 62)
+    derecha = pares([
+        ("No. orden de compra exenta", "—"),
+        ("No. constancia de exonerado", "—"),
+        ("No. registro SAG", "—"),
+    ], MARGEN + 300, 150)
+    doc.y = min(izquierda, derecha) - 8
+
+    doc.espacio(60)
+    doc.tabla([("Descripción", 230), ("Cant.", 45), ("Precio unit.", 85), ("Descuento", 70), ("Total", 70)], f["lineas"])
+
+    # Totales a la derecha, como los pide el SAR
+    filas = [
+        ("Subtotal", f["subtotal"]),
+        ("Descuentos y rebajas otorgados", f["descuento"]),
+        ("Importe exonerado", 0),
+        ("Importe exento", f["exento"]),
+        ("Importe gravado 15 %", f["gravado_15"]),
+        ("Importe gravado 18 %", 0),
+        ("ISV 15 %", f["isv_15"]),
+        ("ISV 18 %", 0),
+    ]
+    doc.espacio(14 * len(filas) + 50)
+    for etiqueta, valor in filas:
+        doc.texto(ANCHO - MARGEN - 260, doc.y, etiqueta, 9, color=GRIS)
+        doc.texto(ANCHO - MARGEN - 90, doc.y, _dinero(valor), 9)
+        doc.y -= 13.5
+    doc.y -= 8
+    doc.rectangulo(ANCHO - MARGEN - 270, doc.y - 8, 270, 24, (0.99, 0.94, 0.90))
+    doc.texto(ANCHO - MARGEN - 260, doc.y, "TOTAL A PAGAR", 10, negrita=True)
+    doc.texto(ANCHO - MARGEN - 90, doc.y, _dinero(f["total"]), 11, negrita=True, color=NARANJA)
+    doc.y -= 26
+    doc.parrafo(f"Valor en letras: {f['total_letras']}", 9.5)
+    doc.y -= 4
+
+    # Forma de pago, código de descuento y estado de la cuenta, en renglones cortos
+    titulo("Forma de pago")
+    detalle = [*f["forma"], ("Registró", f.get("registrado_por") or "—")]
+    if f.get("codigo_descuento"):
+        detalle.append(("Código de descuento", f"{f['codigo_descuento']} (−{_dinero(f['descuento'])})"))
+    doc.parrafo(" · ".join(f"{etiqueta}: {valor}" for etiqueta, valor in detalle), 9.5)
+    if f.get("referencia"):
+        doc.y -= 4
+        titulo("Estado de la cuenta")
+        doc.parrafo(" · ".join(f"{etiqueta}: {valor}" for etiqueta, valor in f["referencia"]), 9.5)
+
+    # Pie fiscal: rango autorizado, fecha límite y leyendas
+    doc.espacio(70)
+    doc.y -= 6
+    doc.linea(doc.y + 6)
+    doc.y -= 10
+    doc.parrafo(f"Rango autorizado: del {f['rango_desde']} al {f['rango_hasta']} · Fecha límite de emisión: {fecha_corta(f['fecha_limite'])}", 8.5)
+    doc.parrafo(f"CAI {f['cai']} · {COPIAS}", 8.5)
+    doc.y -= 2
+    doc.texto(MARGEN, doc.y, LEYENDA, 10, negrita=True, color=NARANJA)
+    doc.y -= 16
     return doc.bytes()

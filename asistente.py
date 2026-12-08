@@ -212,14 +212,14 @@ def p_caja(con, _u):
                      [("Ir al cierre de caja", "caja")])
 
 
-def p_inventario(con, _u):
+def p_inventario(con, u):
     filas = con.execute("SELECT nombre, existencia FROM repuestos WHERE existencia <= ? ORDER BY existencia, nombre",
                         (POCA_EXISTENCIA,)).fetchall()
     if not filas:
         return respuesta("Todos los repuestos tienen buena existencia.", acciones=[("Ver almacén", "repuestos")])
     return respuesta(f"{plural(len(filas), 'repuesto se está acabando', 'repuestos se están acabando')}:",
                      [f"{f['nombre']}: {'agotado' if f['existencia'] == 0 else f'quedan {f[1]}'}" for f in filas],
-                     [("Ver almacén", "repuestos"), ("Hacer un pedido", "proveedores")])
+                     [("Ver almacén", "repuestos")] + ([("Hacer un pedido", "proveedores")] if u["rol"] == "administrador" else []))
 
 
 def p_mecanicos(con, _u):
@@ -234,7 +234,9 @@ def p_mecanicos(con, _u):
     return respuesta(texto, lineas, [("Ver mecánicos", "mecanicos"), ("Ver puntuaciones", "puntuaciones")])
 
 
-def p_pedidos(con, _u):
+def p_pedidos(con, u):
+    if u["rol"] != "administrador":
+        return respuesta("Los pedidos a proveedores los maneja la administración.")
     filas = con.execute(
         """SELECT p.id, p.estado, p.fecha_estimada, pr.nombre FROM pedidos p JOIN proveedores pr ON pr.id = p.proveedor_id
            WHERE p.estado <> 'recibido' ORDER BY p.id""").fetchall()
@@ -529,12 +531,12 @@ def a_tareas(con, u):
 
 def a_pedidos(con, _u):
     filas = con.execute(
-        """SELECT p.id, p.fecha_estimada, p.camion_placa, pr.nombre FROM pedidos p JOIN proveedores pr ON pr.id = p.proveedor_id
+        """SELECT p.id, p.fecha_estimada, pr.nombre FROM pedidos p JOIN proveedores pr ON pr.id = p.proveedor_id
            WHERE p.estado = 'en_camino' ORDER BY p.fecha_estimada""").fetchall()
     if not filas:
         return respuesta("No viene ningún pedido en camino.", acciones=[("Ver pedidos", "pedidos")])
     return respuesta(f"{plural(len(filas), 'pedido viene', 'pedidos vienen')} en camino:", [
-        f"PED-{f['id']:06d} · {f['nombre']}" + (f" — camión {f['camion_placa']}" if f["camion_placa"] else "")
+        f"PED-{f['id']:06d} · {f['nombre']}"
         + (f", llega {f['fecha_estimada']}" if f["fecha_estimada"] else "") for f in filas], [("Ver pedidos", "pedidos")])
 
 
@@ -580,7 +582,7 @@ GUIAS = {
           "Presione «Cerrar caja del día»; queda un PDF en el historial.", "Con la caja cerrada no se registran más cobros ese día."], "caja"),
         (("pedido", "proveedor", "compr"), "Pedir producto a un proveedor",
          ["Vaya a Proveedores y presione «Nuevo pedido».", "Elija el proveedor y los productos con su cantidad.",
-          "Cuando el proveedor lo despache, márquelo «En camino» con el camión.", "Al llegar, se confirma la recepción y entra al almacén."], "proveedores"),
+          "Cuando el proveedor lo despache, márquelo «En camino» con su fecha de llegada.", "Al llegar, se confirma la recepción y entra al almacén."], "proveedores"),
         (("traslad", "auxiliar", "llev", "trae"), "Crear un traslado",
          ["Vaya a Traslados y presione «Nuevo traslado».", "Elija el tipo: llevar pieza, recibir producto o mover un vehículo.",
           "Asígnelo a un auxiliar o déjelo para cualquiera.", "El auxiliar lo acepta y lo marca como realizado."], "traslados"),
@@ -623,7 +625,7 @@ GUIAS = {
         (("realiz", "termin", "list", "marc"), "Terminar una tarea",
          ["Vaya a Trabajos.", "Presione «Marcar como realizada» y, si quiere, anote algo."], "trabajos"),
         (("pedido", "recib", "llega", "camion"), "Recibir un pedido",
-         ["Vaya a Pedidos.", "Revise el producto y presione «Recibido» cuando llegue el camión."], "pedidos"),
+         ["Vaya a Pedidos.", "Revise el producto y presione «Recibido» cuando llegue el pedido."], "pedidos"),
         (("report", "avis", "problema", "dano"), "Avisar un problema",
          ["Vaya a Reportes y avisos y escriba lo que pasó.", "La administración lo ve y lo marca como visto."], "reportes"),
     ],
@@ -712,7 +714,7 @@ def responder(con: sqlite3.Connection, usuario: dict, pregunta: str) -> dict:
         return POR_PLACA[grupo](con, usuario, (placa.group(1) + placa.group(2)).upper())
 
     if PIDE_PASOS.search(texto):
-        guias = [g for g in GUIAS[grupo] if usuario["rol"] == "administrador" or g[3] not in ("usuarios", "administracion")]
+        guias = [g for g in GUIAS[grupo] if usuario["rol"] == "administrador" or g[3] not in ("usuarios", "administracion", "proveedores", "planilla")]
         segura, candidatas = elegir([(g[0], g) for g in guias], ampliado)
         if segura:
             _, titulo, pasos, vista = candidatas[0]
